@@ -109,6 +109,16 @@ namespace {
                                            const std::string& compiler) {
         DependencyDefaults result;
 
+        // The package's own library directory comes first so that its freshly
+        // built libraries take precedence over any older copy (e.g. a system
+        // install) reachable through the compiler or dependency paths.
+        if (package_has_property(package.name, "ldflags", abstract_packages, compiler)) {
+            append_unique(result.linker_flags, template_value(package.name, "ldflags"));
+        }
+        if (package_has_property(package.name, "lib", abstract_packages, compiler)) {
+            append_unique(result.library_paths, template_value(package.name, "lib"));
+        }
+
         if (package_has_property("compiler", "ldflags", abstract_packages, compiler)) {
             append_unique(result.linker_flags, template_value("compiler", "ldflags"));
         }
@@ -134,14 +144,6 @@ namespace {
             // installation prefix regardless of whether it is explicitly declared
             // in the package's properties list.
             result.prefix_paths.push_back(template_value(dependency, "prefix"));
-        }
-
-        // The package itself should be added to the library paths
-        if (package_has_property(package.name, "ldflags", abstract_packages, compiler)) {
-            append_unique(result.linker_flags, template_value(package.name, "ldflags"));
-        }
-        if (package_has_property(package.name, "lib", abstract_packages, compiler)) {
-            append_unique(result.library_paths, template_value(package.name, "lib"));
         }
 
         return result;

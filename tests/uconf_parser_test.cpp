@@ -659,6 +659,55 @@ recipe:
                   std::string::npos);
     }
 
+    TEST_F(TemporaryUserConfigParserDatabase,
+           PlacesOwnLibraryFirstAndSkipsDefaultSystemLibraryPaths) {
+        write_package("os-library", R"(
+recipe:
+  name: os-library
+  type: package
+  properties:
+    lib: /usr/lib64/
+    libs: -los
+)");
+        write_package("library", R"(
+recipe:
+  name: library
+  type: package
+  properties:
+    lib: ${library.prefix}/lib
+)");
+        write_package("application", R"(
+recipe:
+  name: application
+  type: package
+  toolchain: autotools
+  dependencies: [os-library, library]
+  build:
+    preprocessing: echo [${os-library.ldflags}]
+    configurations:
+      options:
+        - name: enable-feature
+  properties:
+    lib: ${application.prefix}/lib
+)");
+
+        const BashCommandPlan plan =
+            parse_user_config(gen_user_config({"application"}, false, "system"), settings());
+
+        ASSERT_EQ(plan.size(), 1U);
+        ASSERT_GE(plan[0].commands.size(), 2U);
+        EXPECT_EQ(plan[0].commands[0], "echo []");
+        const std::string& command = plan[0].commands[1];
+        const std::size_t ldflags  = command.find("LDFLAGS=\"");
+        ASSERT_NE(ldflags, std::string::npos);
+        const std::size_t own       = command.find("-L/opt/env/application/lib", ldflags);
+        const std::size_t dependent = command.find("-L/opt/env/library/lib", ldflags);
+        ASSERT_NE(own, std::string::npos);
+        ASSERT_NE(dependent, std::string::npos);
+        EXPECT_LT(own, dependent);
+        EXPECT_EQ(command.find("/usr/lib64"), std::string::npos);
+    }
+
     TEST_F(TemporaryUserConfigParserDatabase, UsesCompilerSpecificAutotoolsLinkerFlags) {
         write_package("nvhpc-compilers", R"(
 recipe:

@@ -20,188 +20,191 @@ recipe:
         - zlib
 
     build:
+        # WRF's CMake build (WRF >= 4.5), driven by hand instead of the Kez cmake toolchain:
+        # WRF passes its compilers and base Fortran flags (-fconvert=big-endian, needed for
+        # the big-endian physics tables) through a generated toolchain file, which the
+        # CMAKE_*_FLAGS injected by the Kez cmake toolchain would replace.
+        # arch/configure_reader.py writes the WRF_STANZA stanza to _build/wrf_config.cmake;
+        # compilers and flags are set in that file (WRF reads them as plain variables there,
+        # so -D would be shadowed), then cmake configure, build, install.
         configurations:
             environment:
-                - name: NETCDF
-                  description: Path to the NetCDF installation (C + Fortran combined)
-                  default: ${netcdf.prefix}
-
-                - name: HDF5
-                  description: Path to HDF5 installation
-                  default: ${hdf5.prefix}
-
-                - name: PHDF5
-                  description: Path to parallel HDF5 installation
-                  default: ${hdf5.prefix}
-
-                - name: PNETCDF
-                  description: >
-                      Path to the parallel netCDF (pnetcdf) installation.  When
-                      set, WRF builds its parallel NetCDF I/O layer and enables
-                      io_form=2 (pnetcdf) for history/restart output.
-                  default: ${pnetcdf.prefix}
-
-                - name: WRFIO_NCD_NO_LARGE_FILE_SUPPORT
-                  description: Disable large file support for NetCDF I/O
-                  default: '1'
-
-                - name: NETCDF4
-                  description: Enable NetCDF-4/HDF5 features
-                  default: '1'
-
                 - name: PATH
-                  description: Prepend MPI binary directory to PATH for MPI compiler wrappers
-                  default: ${mpi.prefix}/bin:$PATH
+                  description: Compiler and MPI wrappers, needed by configure_reader.py to accept the stanza
+                  default: $(dirname ${compiler.fort}):${mpi.prefix}/bin:$PATH
 
-                - name: J
-                  description: Number of parallel make jobs, max 20
-                  default: -j 8
+                - name: CMAKE_PREFIX_PATH
+                  description: Prefixes searched by WRF's find modules (nc-config, nf-config, pnetcdf-config, zlib)
+                  default: ${netcdf.prefix}:${pnetcdf.prefix}:${zlib.prefix}
 
             options:
-                - name: WRF_CONFIG_SELECTION
-                  description: >
-                      Select the appropriate configuration for the build system.
-                       1. (serial)   2. (smpar)   3. (dmpar)   4. (dm+sm)   PGI (pgf90/gcc)
-                       5. (serial)   6. (smpar)   7. (dmpar)   8. (dm+sm)   PGI (pgf90/pgcc): SGI MPT
-                       9. (serial)  10. (smpar)  11. (dmpar)  12. (dm+sm)   PGI (pgf90/gcc): PGI accelerator
-                      13. (serial)  14. (smpar)  15. (dmpar)  16. (dm+sm)   INTEL (ifort/icc)
-                                                              17. (dm+sm)   INTEL (ifort/icc): Xeon Phi (MIC architecture)
-                      18. (serial)  19. (smpar)  20. (dmpar)  21. (dm+sm)   INTEL (ifort/icc): Xeon (SNB with AVX mods)
-                      22. (serial)  23. (smpar)  24. (dmpar)  25. (dm+sm)   INTEL (ifort/icc): SGI MPT
-                      26. (serial)  27. (smpar)  28. (dmpar)  29. (dm+sm)   INTEL (ifort/icc): IBM POE
-                      30. (serial)               31. (dmpar)                PATHSCALE (pathf90/pathcc)
-                      32. (serial)  33. (smpar)  34. (dmpar)  35. (dm+sm)   GNU (gfortran/gcc)
-                      36. (serial)  37. (smpar)  38. (dmpar)  39. (dm+sm)   IBM (xlf90_r/cc_r)
-                      40. (serial)  41. (smpar)  42. (dmpar)  43. (dm+sm)   PGI (ftn/gcc): Cray XC CLE
-                      44. (serial)  45. (smpar)  46. (dmpar)  47. (dm+sm)   CRAY CCE (ftn $(NOOMP)/cc): Cray XE and XC
-                      48. (serial)  49. (smpar)  50. (dmpar)  51. (dm+sm)   INTEL (ftn/icc): Cray XC
-                      52. (serial)  53. (smpar)  54. (dmpar)  55. (dm+sm)   PGI (pgf90/pgcc)
-                      56. (serial)  57. (smpar)  58. (dmpar)  59. (dm+sm)   PGI (pgf90/gcc): -f90=pgf90
-                      60. (serial)  61. (smpar)  62. (dmpar)  63. (dm+sm)   PGI (pgf90/pgcc): -f90=pgf90
-                      64. (serial)  65. (smpar)  66. (dmpar)  67. (dm+sm)   INTEL (ifort/icc): HSW/BDW
-                      68. (serial)  69. (smpar)  70. (dmpar)  71. (dm+sm)   INTEL (ifort/icc): KNL MIC
-                      72. (serial)  73. (smpar)  74. (dmpar)  75. (dm+sm)   AMD (flang/clang) :  AMD ZEN1/ ZEN2/ ZEN3 Architectures
-                      76. (serial)  77. (smpar)  78. (dmpar)  79. (dm+sm)   INTEL (ifx/icx) : oneAPI LLVM
-                      80. (serial)  81. (smpar)  82. (dmpar)  83. (dm+sm)   FUJITSU (frtpx/fccpx): FX10/FX100 SPARC64 IXfx/Xlfx
+                - name: WRF_STANZA
+                  description: arch/configure.defaults stanza DESCRIPTION, e.g. "GNU (gfortran/gcc)", "INTEL (ifx/icx)"
                   user_configurable: true
                   enabled_format: ''
                   disabled_format: ''
                   enabled_value:
-                      default: 35
+                      default: GNU (gfortran/gcc)
+
+                - name: WRF_FCFLAGS
+                  description: >
+                      Fortran flags for every model source, including the files WRF
+                      would build at -O0.  Append e.g. -ffast-math, -fopt-info-vec-missed,
+                      or -fprofile-generate=DIR / -fprofile-use=DIR for PGO.
+                  user_configurable: true
+                  enabled_format: ''
+                  disabled_format: ''
+                  enabled_value:
+                      default: -O3 -march=native -mtune=native -funroll-loops
+
+                - name: WRF_CFLAGS
+                  description: C flags appended to the stanza CFLAGS_LOCAL (RSL_LITE, I/O helpers)
+                  user_configurable: true
+                  enabled_format: ''
+                  disabled_format: ''
+                  enabled_value:
+                      default: -O3 -march=native -mtune=native -funroll-loops
+
+                - name: WRF_LDFLAGS
+                  description: Executable link flags; keep the compiler runtime rpath, add PGO flags here too
+                  user_configurable: true
+                  enabled_format: ''
+                  disabled_format: ''
+                  enabled_value:
+                      default: ${compiler.ldflags}
+
+                - name: USE_MPI
+                  description: Distributed memory (MPI) [ ON | OFF ]
+                  user_configurable: true
+                  enabled_format: ''
+                  disabled_format: ''
+                  enabled_value:
+                      default: 'ON'
+
+                - name: USE_OPENMP
+                  description: Shared memory (OpenMP) [ ON | OFF ]
+                  user_configurable: true
+                  enabled_format: ''
+                  disabled_format: ''
+                  enabled_value:
+                      default: 'ON'
+
+                - name: USE_IPO
+                  description: Link-time optimization [ ON | OFF ]
+                  user_configurable: true
+                  enabled_format: ''
+                  disabled_format: ''
+                  enabled_value:
+                      default: 'ON'
+
+                - name: USE_PNETCDF
+                  description: Parallel netCDF I/O, io_form=11 [ ON | OFF ] (requires USE_MPI=ON)
+                  user_configurable: true
+                  enabled_format: ''
+                  disabled_format: ''
+                  enabled_value:
+                      default: 'ON'
+
+                - name: ENABLE_PNETCDF_QUILT
+                  description: PnetCDF quilt I/O servers [ ON | OFF ]
+                  user_configurable: true
+                  enabled_format: ''
+                  disabled_format: ''
+                  enabled_value:
+                      default: 'OFF'
+
+                - name: FORCE_NETCDF_CLASSIC
+                  description: Build without netCDF-4 features [ ON | OFF ] (runtime alternative - use_netcdf_classic)
+                  user_configurable: true
+                  enabled_format: ''
+                  disabled_format: ''
+                  enabled_value:
+                      default: 'OFF'
+
+                - name: BUILD_RRTMG_FAST
+                  description: Fast RRTMG radiation kernels, used when ra_lw/sw_physics=4 [ ON | OFF ]
+                  user_configurable: true
+                  enabled_format: ''
+                  disabled_format: ''
+                  enabled_value:
+                      default: 'OFF'
 
                 - name: WRF_NESTING
-                  description: Nesting level (0=none, 1=basic, 2=preset moves, 3=vortex following)
+                  description: Nesting [ NONE | BASIC | MOVES | VORTEX ]; nested domains need BASIC or higher
                   user_configurable: true
                   enabled_format: ''
                   disabled_format: ''
                   enabled_value:
-                      default: 1
+                      default: BASIC
 
-                - name: WRF_BUILD_TARGET
-                  description: |-
-                      em_real (3d real case)
-                      em_quarter_ss (3d ideal case)
-                      em_b_wave (3d ideal case)
-                      em_les (3d ideal case)
-                      em_heldsuarez (3d ideal case)
-                      em_tropical_cyclone (3d ideal case)
-                      em_hill2d_x (2d ideal case)
-                      em_squall2d_x (2d ideal case)
-                      em_squall2d_y (2d ideal case)
-                      em_grav2d_x (2d ideal case)
-                      em_seabreeze2d_x (2d ideal case)
-                      em_scm_xy (1d ideal case)
+                - name: WRF_CASE
+                  description: Case [ EM_REAL | EM_FIRE | EM_TROPICAL_CYCLONE | EM_LES | EM_QUARTER_SS | ... ]
                   user_configurable: true
                   enabled_format: ''
                   disabled_format: ''
                   enabled_value:
-                      default: em_real
+                      default: EM_REAL
 
-                - name: WRF_FCOPTIM
-                  description: >
-                      Fortran optimization flags for the model.  Overrides
-                      FCOPTIM in configure.wrf.
-                  user_configurable: true
-                  enabled_format: ''
-                  disabled_format: ''
-                  enabled_value:
-                      default: -O3 -march=native -mtune=native
-
-                - name: WRF_FCNOOPT
-                  description: >
-                      Fortran no-optimization flags.  WRF compiles a curated
-                      list of I/O, registry and restart routines
-                      (arch/noopt_exceptions) with these flags precisely
-                      because they do not optimize reliably; raising them
-                      miscompiles the model and has hung runs at the restart
-                      write.  Keep at the stanza default (-O0) unless you know
-                      what you are doing.
-                  user_configurable: true
-                  enabled_format: ''
-                  disabled_format: ''
-                  enabled_value:
-                      default: -O0
-
-                - name: WRF_FCREDUCEDOPT
-                  description: >
-                      Fortran reduced optimization flags (used for the RUC land
-                      surface, module_sf_ruclsm.F).  Overrides FCREDUCEDOPT in
-                      configure.wrf, whose stanza default tracks FCOPTIM.
-                  user_configurable: true
-                  enabled_format: ''
-                  disabled_format: ''
-                  enabled_value:
-                      default: -O3 -march=native -mtune=native
-
-                - name: WRF_CFLAGS_LOCAL
-                  description: >
-                      Extra C compiler flags.  Appended to CFLAGS_LOCAL in
-                      configure.wrf, preserving stanza flags like -c and -w
-                      that are required for correct compilation.
-                  user_configurable: true
-                  enabled_format: ''
-                  disabled_format: ''
-                  enabled_value:
-                      default: -O3 -march=native -mtune=native
-
-                - name: WRF_LDFLAGS_LOCAL
-                  description: >
-                      Extra linker flags.  Appended to LDFLAGS_LOCAL in
-                      configure.wrf.
-                  enabled_format: ''
-                  disabled_format: ''
-                  enabled_value:
-                      default: ${hdf5.ldflags} ${zlib.ldflags} ${netcdf.ldflags} ${pnetcdf.ldflags}
-
-            command: >-
-                printf "${wrf.config.WRF_CONFIG_SELECTION}\n${wrf.config.WRF_NESTING}\n" | ./configure &&
-                sed -i "s|^\(FCOPTIM[[:space:]]*=[[:space:]]*\).*|\1${wrf.config.WRF_FCOPTIM}|" configure.wrf &&
-                sed -i "s|^\(FCNOOPT[[:space:]]*=[[:space:]]*\).*|\1${wrf.config.WRF_FCNOOPT}|" configure.wrf &&
-                sed -i "s|^\(FCREDUCEDOPT[[:space:]]*=[[:space:]]*\).*|\1${wrf.config.WRF_FCREDUCEDOPT}|" configure.wrf &&
-                sed -i "s|^\(CFLAGS_LOCAL[[:space:]]*=[[:space:]]*\)\([^#]*\)|\1\2 ${wrf.config.WRF_CFLAGS_LOCAL} |" configure.wrf &&
-                sed -i "s|^\(LDFLAGS_LOCAL[[:space:]]*=[[:space:]]*\)\(.*\)|\1\2 ${wrf.config.WRF_LDFLAGS_LOCAL}|" configure.wrf &&
-                ./compile ${wrf.config.WRF_BUILD_TARGET}
+            command: |-
+                rm -rf _build && mkdir -p _build
+                tc=$PWD/_build/wrf_config.cmake
+                ./arch/configure_reader.py -c arch/configure.defaults -t cmake/template/arch_config.cmake -o "$tc" -x -p "${wrf.config.WRF_STANZA}"
+                sed -i \
+                    -e "s|^set( CMAKE_Fortran_COMPILER .*|set( CMAKE_Fortran_COMPILER \"${compiler.fort}\" )|" \
+                    -e "s|^set( CMAKE_C_COMPILER .*|set( CMAKE_C_COMPILER \"${compiler.c}\" )|" \
+                    -e "s|^set( MPI_Fortran_COMPILER .*|set( MPI_Fortran_COMPILER \"${mpi.fort}\" )|" \
+                    -e "s|^set( MPI_C_COMPILER .*|set( MPI_C_COMPILER \"${mpi.c}\" )|" \
+                    -e "s|^set( WRF_FCOPTIM .*|set( WRF_FCOPTIM \"${wrf.config.WRF_FCFLAGS}\" )|" \
+                    -e "s|^set( WRF_FCNOOPT .*|set( WRF_FCNOOPT \"${wrf.config.WRF_FCFLAGS}\" )|" \
+                    -e "s|^\(set( CMAKE_C_FLAGS_INIT *\"[^\"]*\)\"|\1 ${wrf.config.WRF_CFLAGS}\"|" \
+                    "$tc"
+                cat "$tc"
+                cmake -S . -B _build \
+                    -DCMAKE_TOOLCHAIN_FILE="$tc" \
+                    -DCMAKE_INSTALL_PREFIX="${wrf.prefix}" \
+                    -DCMAKE_BUILD_TYPE=Release \
+                    -DCMAKE_CXX_COMPILER="${compiler.cxx}" \
+                    -DCMAKE_EXE_LINKER_FLAGS="${wrf.config.WRF_LDFLAGS}" \
+                    -DWRF_CORE=ARW \
+                    -DWRF_NESTING=${wrf.config.WRF_NESTING} \
+                    -DWRF_CASE=${wrf.config.WRF_CASE} \
+                    -DUSE_DOUBLE=OFF \
+                    -DUSE_MPI=${wrf.config.USE_MPI} \
+                    -DUSE_OPENMP=${wrf.config.USE_OPENMP} \
+                    -DUSE_IPO=${wrf.config.USE_IPO} \
+                    -DUSE_PNETCDF=${wrf.config.USE_PNETCDF} \
+                    -DENABLE_PNETCDF_QUILT=${wrf.config.ENABLE_PNETCDF_QUILT} \
+                    -DFORCE_NETCDF_CLASSIC=${wrf.config.FORCE_NETCDF_CLASSIC} \
+                    -DBUILD_RRTMG_FAST=${wrf.config.BUILD_RRTMG_FAST}
+                grep -qF "set(CMAKE_Fortran_COMPILER \"${compiler.fort}\")" _build/CMakeFiles/*/CMakeFortranCompiler.cmake
+                cmake --build _build --parallel $KEZ_NPROC
+                cmake --install _build
 
         postprocessing: |-
-            mkdir -p ${wrf.prefix}/bin ${wrf.prefix}/run
-            for f in wrf real ndown tc ideal wrfplus; do
-                [ -f "main/${f}.exe" ] && cp -v "main/${f}.exe" "${wrf.prefix}/bin/"
+            for exe in wrf real; do
+                test -x "${wrf.prefix}/bin/$exe"
             done
-            cp -rv run/* ${wrf.prefix}/run/ 2>/dev/null || true
-            # run/ ships symlinks that point outside it: *.exe -> ../main/*.exe and
-            # NoahmpTable.TBL / snicar_*.nc -> ../phys/noahmp/parameters/*.  cp -r copies
-            # them verbatim, but the installed prefix has no main/ or phys/, so they all
-            # dangle.  Materialise each dangling link into a real copy from the source tree,
-            # leaving valid same-directory links (e.g. CAMtr_volume_mixing_ratio) alone.
-            for link in "${wrf.prefix}"/run/*; do
+            for f in "${wrf.prefix}"/bin/*; do
+                case "$f" in *.exe) ;; *) ln -sfn "$(basename "$f")" "$f.exe" ;; esac
+            done
+            # run/ and test/em_real/ contain links into the build tree (main/, phys/noahmp/,
+            # run/CAMtr_*), which Kez deletes after install. Replace every dangling link with
+            # a real copy from the source tree; *.exe links point at bin/.
+            for link in "${wrf.prefix}"/run/* "${wrf.prefix}"/test/*/*; do
                 if [ -L "$link" ] && [ ! -e "$link" ]; then
                     name=$(basename "$link")
+                    target=$(readlink "$link")
                     rm -f "$link"
-                    if [ -e "run/$name" ]; then cp -pv "run/$name" "$link"; fi
+                    case "$name" in
+                        *.exe) ln -sfn "${wrf.prefix}/bin/$name" "$link" ;;
+                        *) cp -pL "run/$(basename "$target")" "$link" 2>/dev/null || cp -pL "run/$name" "$link" ;;
+                    esac
                 fi
             done
-            for d in test/em_real test/em_ideal; do
-                [ -d "$d" ] && mkdir -p "${wrf.prefix}/${d}" && cp -v "$d/"*.exe "${wrf.prefix}/${d}/" 2>/dev/null || true
-            done
+            test -z "$(find "${wrf.prefix}"/run "${wrf.prefix}"/test -xtype l)"
+            mkdir -p "${wrf.prefix}/share/wrf-build"
+            cp -v _build/wrf_config.cmake _build/CMakeCache.txt "${wrf.prefix}/share/wrf-build/"
 
     properties:
+        lib: ${wrf.prefix}/lib
+        include: ${wrf.prefix}/include

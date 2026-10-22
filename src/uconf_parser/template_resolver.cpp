@@ -12,6 +12,7 @@
 #include <optional>
 #include <string>
 #include <uconf_parser/parser_internal.hpp>
+#include <unordered_set>
 #include <utility>
 #include <utils/bash_utils.hpp>
 #include <utils/colored_io.hpp>
@@ -168,8 +169,36 @@ namespace {
         return "-L" + path + " -Xlinker -rpath," + path;
     }
 
-    /** @brief Formats a library path as -L and -rpath flags, using NVIDIA-specific syntax when the active compiler is an NVIDIA compiler. */
+    /**
+     * @brief Checks whether a path is a default linker/loader search directory.
+     *
+     * These directories are searched implicitly by the linker and the dynamic
+     * loader. Adding them explicitly as -L/-rpath entries places them ahead of
+     * later Kez prefixes and lets system copies of a library (e.g. an OS UCX in
+     * /usr/lib64) shadow the Kez-built ones.
+     */
+    bool is_default_library_path(std::string path) {
+        while (path.size() > 1 && path.back() == '/') {
+            path.pop_back();
+        }
+        static const std::unordered_set<std::string> default_paths = {
+            "/lib",
+            "/lib64",
+            "/usr/lib",
+            "/usr/lib64",
+            "/lib/x86_64-linux-gnu",
+            "/lib/aarch64-linux-gnu",
+            "/usr/lib/x86_64-linux-gnu",
+            "/usr/lib/aarch64-linux-gnu",
+        };
+        return default_paths.count(path) != 0;
+    }
+
+    /** @brief Formats a library path as -L and -rpath flags, using NVIDIA-specific syntax when the active compiler is an NVIDIA compiler. Default system directories yield no flags. */
     std::string format_library_path(const std::string& path, UserConfigParserContext& context) {
+        if (is_default_library_path(path)) {
+            return "";
+        }
         return is_nvidia_compiler(current_compiler(context).first)
                    ? format_nvidia_library_path(path)
                    : "-L" + path + " -Wl,-rpath," + path;
