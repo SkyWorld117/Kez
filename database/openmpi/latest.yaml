@@ -102,6 +102,22 @@ recipe:
                   enabled_value:
                       default: ${ucx.prefix}
 
+                - name: with-gpfs
+                  description: Enable GPFS support for OMPIO
+                  user_configurable: true
+                  enabled:
+                      default: false
+
+                - name: with-io-romio-flags
+                  description: Enable GPFS file system support for ROMIO
+                  enabled:
+                      default: false
+                      conditions:
+                          - condition: ${openmpi.config.with-gpfs} true
+                            value: true
+                  enabled_value:
+                      default: --with-file-system=gpfs
+
                 - name: without-ucc
                   description: Build without UCC support
 
