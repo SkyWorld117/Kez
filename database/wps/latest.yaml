@@ -1,0 +1,282 @@
+---
+recipe:
+    name: wps
+    description: >
+        The Weather Research and Forecasting Pre-Processing System (WPS):
+        geogrid interpolates terrestrial data onto the model grids, ungrib
+        decodes GRIB1/GRIB2 meteorology into intermediate files, and metgrid
+        horizontally interpolates them for the WRF model.  The executables are
+        installed in <prefix>/bin and the geogrid/metgrid tables, ungrib
+        variable tables and namelist templates in <prefix>/run.
+    type: package
+
+    source:
+        type: tarball
+        releases:
+            - version: 4.7.0
+              url: https://github.com/wrf-model/WPS/archive/refs/tags/v4.7.0.tar.gz
+
+    dependencies:
+        # geogrid and metgrid link WRF's compiled I/O libraries (libwrfio_nf.a
+        # and friends), so WPS requires a compiled WRF tree; the wrf recipe
+        # installs the external/ I/O libraries, frame objects and generated
+        # headers that WPS consumes.
+        - wrf
+        - netcdf
+        - mpi
+        # ungrib's GRIB2 decoder uses the JasPer 1.x/2.x API; JasPer 3.x removed
+        # it.  libpng and zlib are the other two GRIB2 compression backends.
+        - jasper@<3
+        - libpng
+        - zlib
+        # WPS links libnetcdf, which netcdf-c 4.10.x only pairs correctly with
+        # the 1.14.x HDF5 LTS (the 2.x pairing hangs WRF/WPS restart writes).
+        - hdf5@<2
+
+    build:
+        configurations:
+            environment:
+                - name: NETCDF
+                  description: Path to the NetCDF installation (C + Fortran combined)
+                  default: ${netcdf.prefix}
+
+                - name: WRF_DIR
+                  description: Path to the compiled WRF installation whose I/O libraries WPS links against
+                  default: ${wrf.prefix}
+
+                - name: JASPERLIB
+                  description: Directory holding libjasper, which enables GRIB2 support in ungrib
+                  default: ${jasper.lib}
+
+                - name: JASPERINC
+                  description: Directory holding the JasPer headers
+                  default: ${jasper.include}
+
+                - name: PATH
+                  description: Prepend the Kez compiler and MPI wrappers to PATH
+                  default: ${compiler.prefix}/bin:${mpi.prefix}/bin:$PATH
+
+                - name: LD_LIBRARY_PATH
+                  description: >
+                      Compiler, MPI and I/O library paths.  The configure script
+                      compiles and runs a small NetCDF test program, so the
+                      NetCDF runtime dependencies must be resolvable.
+                  default: ${compiler.lib}:${mpi.lib}:${netcdf.lib}:${jasper.lib}:${libpng.lib}:${zlib.lib}:$LD_LIBRARY_PATH
+
+            options:
+                - name: WPS_BUILD_TYPE
+                  description: >
+                      Parallel programming model.  Only geogrid and metgrid use
+                      MPI; ungrib is always built serially by upstream design.
+                        serial           = MPI disabled, GRIB2 enabled
+                        serial_NO_GRIB2  = MPI disabled, GRIB2 disabled
+                        dmpar            = MPI enabled, GRIB2 enabled
+                        dmpar_NO_GRIB2   = MPI enabled, GRIB2 disabled
+                  user_configurable: true
+                  enabled_format: ''
+                  disabled_format: ''
+                  enabled_value:
+                      default: dmpar
+
+                - name: WPS_CONFIG_SELECTION
+                  description: >
+                      Numeric WPS configure stanza.  The default "auto" picks
+                      the stanza from the Kez compiler and WPS_BUILD_TYPE:
+                      gfortran -> GNU, ifx -> Intel oneAPI, ifort -> Intel
+                      classic, nvfortran -> PGI.  Set a number from the
+                      configure menu only to override that choice.
+                  user_configurable: true
+                  enabled_format: ''
+                  disabled_format: ''
+                  enabled_value:
+                      default: auto
+
+                - name: WPS_FFLAGS
+                  description: >
+                      Extra Fortran optimization flags, appended to the flags
+                      of the configure stanza (which only use -O).  "auto"
+                      selects -O2 with vectorization for GCC, -O2 -xHost for
+                      Intel and -O2 -fast for NVHPC.  Set to a space to keep
+                      the stanza defaults.
+                  user_configurable: true
+                  enabled_format: ''
+                  disabled_format: ''
+                  enabled_value:
+                      default: auto
+
+                - name: WPS_LDFLAGS
+                  description: >
+                      Linker flags.  Kez dependency flags carry the RPATHs that
+                      the WPS executables need at run time, since the configure
+                      stanza only records -L paths.
+                  enabled_format: ''
+                  disabled_format: ''
+                  enabled_value:
+                      default: ${compiler.ldflags} ${mpi.ldflags} ${netcdf.ldflags} ${jasper.ldflags} ${libpng.ldflags} ${zlib.ldflags}
+
+                - name: WPS_OMP_FLAG
+                  description: >
+                      OpenMP link flag.  WRF's I/O libraries, which geogrid and
+                      metgrid link, are compiled with WRF's OpenMP flags when
+                      WRF is built with WRF_BUILD_TYPE=smpar or dm+sm, so the
+                      WPS executables must link the OpenMP runtime even though
+                      WPS itself has no OpenMP code.  "auto" picks the flag of
+                      the Kez compiler.  Set to a space when WRF was built
+                      without OpenMP.
+                  user_configurable: true
+                  enabled_format: ''
+                  disabled_format: ''
+                  enabled_value:
+                      default: auto
+
+            command: |-
+                set -e
+                # WPS numbers its configure menu per architecture stanza and
+                # build type.  Derive the number the same way the WRF recipe
+                # does so that no interactive selection is needed.
+                fc=$(basename "${compiler.fort}")
+                family=gnu
+                base=1
+                case "$fc" in
+                    gfortran) family=gnu; base=1 ;;
+                    ifx) family=intel; base=17 ;;
+                    ifort) family=intel-classic; base=21 ;;
+                    nvfortran) family=pgi; base=5 ;;
+                    *)
+                        echo "unsupported WPS compiler: ${compiler.fort}" >&2
+                        echo "WPS only ships GNU, Intel and NVHPC configure stanzas;" >&2
+                        echo "LLVM/flang has no stanza and is not supported." >&2
+                        exit 1
+                        ;;
+                esac
+
+                # WPS has no aarch64 stanzas: its configure script only lists
+                # the stanzas whose architecture string matches `uname -m`, so
+                # the menu would be empty on ARM64.  The GNU and NVHPC stanzas
+                # only carry architecture-independent flags, so let them match
+                # both architectures (stanza order, and therefore the menu
+                # numbering, is unchanged).
+                if [ "$(uname -m)" = aarch64 ]; then
+                    sed -i "s|^#ARCH    Linux x86_64, gfortran|#ARCH    Linux x86_64 aarch64, gfortran|" arch/configure.defaults
+                    sed -i "s|^#ARCH    Linux x86_64, PGI compiler|#ARCH    Linux x86_64 aarch64, PGI compiler|" arch/configure.defaults
+                fi
+
+                case "${wps.config.WPS_BUILD_TYPE}" in
+                    serial) offset=0 ;;
+                    serial_NO_GRIB2) offset=1 ;;
+                    dmpar) offset=2 ;;
+                    dmpar_NO_GRIB2) offset=3 ;;
+                    *)
+                        echo "invalid WPS_BUILD_TYPE: ${wps.config.WPS_BUILD_TYPE}" >&2
+                        exit 1
+                        ;;
+                esac
+                selection="${wps.config.WPS_CONFIG_SELECTION}"
+                if [ "$selection" = auto ]; then
+                    selection=$((base + offset))
+                fi
+
+                printf "%s\n" "$selection" | ./configure
+
+                # Use the compiler and MPI wrappers selected by Kez, not
+                # whatever happened to be first on PATH when WPS was configured.
+                sed -i "s|^\(SFC[[:space:]]*=[[:space:]]*\).*|\1${compiler.fort}|" configure.wps
+                sed -i "s|^\(SCC[[:space:]]*=[[:space:]]*\).*|\1${compiler.c}|" configure.wps
+                sed -i "s|^\(DM_FC[[:space:]]*=[[:space:]]*\).*|\1${mpi.fort}|" configure.wps
+                sed -i "s|^\(DM_CC[[:space:]]*=[[:space:]]*\).*|\1${mpi.c}|" configure.wps
+
+                # The Intel stanzas hard-code /lib/cpp, which does not exist on
+                # 64-bit-only distributions; prefer the system cpp everywhere.
+                if [ -x /usr/bin/cpp ]; then
+                    sed -i "s|^\(CPP[[:space:]]*=[[:space:]]*\).*|\1/usr/bin/cpp -P -traditional|" configure.wps
+                else
+                    sed -i "s|^\(CPP[[:space:]]*=[[:space:]]*\).*|\1${compiler.c} -E -P|" configure.wps
+                fi
+
+                # Record the exact GRIB2 backend locations.  The configure
+                # script derives them from JASPERLIB/JASPERINC but loses the
+                # libpng and zlib paths, which differ from the jasper prefix.
+                case "${wps.config.WPS_BUILD_TYPE}" in
+                    *_NO_GRIB2) ;;
+                    *)
+                        sed -i "s|^\(COMPRESSION_LIBS[[:space:]]*=[[:space:]]*\).*|\1-L${jasper.lib} -L${libpng.lib} -L${zlib.lib} -ljasper -lpng -lz|" configure.wps
+                        sed -i "s|^\(COMPRESSION_INC[[:space:]]*=[[:space:]]*\).*|\1-I${jasper.include} -I${libpng.include} -I${zlib.include}|" configure.wps
+                        ;;
+                esac
+
+                fflags="${wps.config.WPS_FFLAGS}"
+                if [ "$fflags" = auto ]; then
+                    case "$family" in
+                        gnu) fflags="-O2 -ftree-vectorize -funroll-loops" ;;
+                        intel) fflags="-O2 -xHost" ;;
+                        intel-classic) fflags="-O2 -xHost" ;;
+                        pgi) fflags="-O2 -fast" ;;
+                    esac
+                fi
+                if [ -n "$fflags" ]; then
+                    sed -i "s|^\(FFLAGS[[:space:]]*=[[:space:]]*\)\(.*\)|\1\2 $fflags|" configure.wps
+                    sed -i "s|^\(F77FLAGS[[:space:]]*=[[:space:]]*\)\(.*\)|\1\2 $fflags|" configure.wps
+                fi
+                # geogrid and metgrid use WRF's module_internal_header_util,
+                # whose module file lives in the WRF frame directory, which the
+                # configure script forgets to add to the module search path.
+                sed -i "s|^\(FFLAGS[[:space:]]*=[[:space:]]*\)\(.*\)|\1\2 -I\$(WRF_DIR)/frame|" configure.wps
+                sed -i "s|^\(F77FLAGS[[:space:]]*=[[:space:]]*\)\(.*\)|\1\2 -I\$(WRF_DIR)/frame|" configure.wps
+
+                # WRF's I/O libraries inherit WRF's OpenMP flags, so the WPS
+                # executables have to link the OpenMP runtime as well.
+                omp="${wps.config.WPS_OMP_FLAG}"
+                if [ "$omp" = auto ]; then
+                    case "$family" in
+                        gnu) omp="-fopenmp" ;;
+                        intel) omp="-qopenmp" ;;
+                        intel-classic) omp="-qopenmp" ;;
+                        pgi) omp="-mp" ;;
+                    esac
+                fi
+                sed -i "s|^\(LDFLAGS[[:space:]]*=[[:space:]]*\).*|\1${wps.config.WPS_LDFLAGS} $omp|" configure.wps
+
+                # Build the three components plus the utilities that do not need
+                # NCAR graphics (plotfmt and plotgrids are therefore skipped).
+                # Upstream drives this with a csh script; the same make calls are
+                # issued here so that csh is not a build dependency.
+                build_target() {
+                    dir=$1
+                    target=$2
+                    cpp_target=$3
+                    # DEV_TOP is consumed by the ungrib makefile and must be the
+                    # top-level source directory, not the component directory.
+                    top=$PWD
+                    ( cd "$dir" && make -i -r WRF_DIR_PRE= DEV_TOP="$top" TARGET="$target" CPP_TARGET="$cpp_target" all )
+                    if [ ! -e "$dir/src/$target" ]; then
+                        echo "failed to build $target" >&2
+                        exit 1
+                    fi
+                    ln -sf "$dir/src/$target" "$target"
+                }
+                build_target geogrid geogrid.exe GEOGRID
+                build_target ungrib ungrib.exe UNGRIB
+                build_target metgrid metgrid.exe METGRID
+                for target in g1print g2print; do
+                    build_target ungrib "$target.exe" GRIBUTIL
+                done
+                for target in rd_intermediate mod_levs avg_tsfc calc_ecmwf_p height_ukmo int2nc; do
+                    build_target util "$target.exe" UTIL
+                done
+
+        postprocessing: |-
+            mkdir -p ${wps.prefix}/bin ${wps.prefix}/run
+            for e in geogrid/src/geogrid.exe ungrib/src/ungrib.exe metgrid/src/metgrid.exe \
+                     ungrib/src/g1print.exe ungrib/src/g2print.exe util/src/*.exe; do
+                [ -e "$e" ] && cp -v "$e" "${wps.prefix}/bin/"
+            done
+            # Runtime assets.  geogrid and metgrid look for their tables in the
+            # geogrid/ and metgrid/ subdirectories of the run directory by
+            # default (opt_geogrid_tbl_path / opt_metgrid_tbl_path), so keep the
+            # upstream directory layout and let users link the directories into
+            # their run directory.
+            mkdir -p ${wps.prefix}/run/geogrid ${wps.prefix}/run/metgrid
+            cp -v geogrid/GEOGRID.TBL* ${wps.prefix}/run/geogrid/
+            cp -v metgrid/METGRID.TBL* ${wps.prefix}/run/metgrid/
+            cp -v geogrid/gribmap.txt link_grib.csh namelist.wps namelist.wps.all_options namelist.wps.fire namelist.wps.global util/*.ncl "${wps.prefix}/run/"
+            cp -rv ungrib/Variable_Tables "${wps.prefix}/run/"

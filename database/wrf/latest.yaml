@@ -313,3 +313,14 @@ recipe:
             for d in test/em_real test/em_ideal; do
                 [ -d "$d" ] && mkdir -p "${wrf.prefix}/${d}" && cp -v "$d/"*.exe "${wrf.prefix}/${d}/" 2>/dev/null || true
             done
+            # WPS builds geogrid and metgrid against the compiled WRF I/O
+            # libraries: it links external/io_{netcdf,grib1,grib_share,int}
+            # together with a few WRF framework objects, and compiles against
+            # the module files and headers that were generated during the WRF
+            # build.  Installing them makes the prefix usable as WPS's WRF_DIR.
+            mkdir -p "${wrf.prefix}/frame"
+            cp -a external "${wrf.prefix}/"
+            cp -a inc "${wrf.prefix}/"
+            for f in frame/*.o frame/*.mod; do
+                [ -e "$f" ] && cp -v "$f" "${wrf.prefix}/frame/"
+            done

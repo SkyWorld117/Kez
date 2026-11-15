@@ -1,0 +1,4 @@
+---
+patches:
+    - name: cmake-minimum-version.patch
+      enabled: true
