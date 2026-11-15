@@ -1,0 +1,20 @@
+--- a/compile
++++ b/compile
+@@ -436,14 +436,12 @@
+       set first2chars = `echo $J | cut -c 1-2`         # Are 1st two chars are -j?
+       set second_word = `echo $J | cut -d" " -f2`      # Is second word a number?
+       if    ( "$first2chars" == "-j" ) then
+-         if ( ( "$second_word" >= "2"  )  && \
+-              ( "$second_word" <= "20" ) ) then
+-            echo setting parallel make $J
+-         else if ( "$second_word" == "1" ) then
++         if ( "$second_word" == "1" ) then
+             echo setting serial make $J
++         else if ( "$second_word" =~ [0-9]* ) then
++            echo setting parallel make $J
+          else
+             echo "badly formed -j option for parallel make: $J"
+-            echo "or you set the number of processors above 20 "
+             echo setting parallel make -j 2            # Set default to 2
+             setenv J "-j 2"
+          endif

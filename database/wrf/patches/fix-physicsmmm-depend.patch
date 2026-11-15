@@ -1,6 +1,6 @@
 --- a/main/depend.common
 +++ b/main/depend.common
-@@ -3038,6 +3038,13 @@
+@@ -3038,6 +3038,37 @@
  	ccpp_kind_types.o
  
  
@@ -10,6 +10,30 @@
 +
 +physics_mmm/bl_shinhong.o: \
 +	ccpp_kind_types.o
++
++
++physics_mmm/mynn_shared.o: \
++	ccpp_kind_types.o
++
++
++physics_mmm/bl_mynn_subroutines.o: \
++	ccpp_kind_types.o \
++	physics_mmm/mynn_shared.o
++
++
++physics_mmm/bl_mynn.o: \
++	ccpp_kind_types.o \
++	physics_mmm/bl_mynn_subroutines.o
++
++
++physics_mmm/sf_mynn.o: \
++	ccpp_kind_types.o \
++	physics_mmm/mynn_shared.o
++
++
++module_cu_gfl_deep.o: \
++	module_cu_gfl_common.o
++
 +
  # End of DEPENDENCIES for phys
  

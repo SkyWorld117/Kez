@@ -2,3 +2,5 @@
 patches:
     - name: fix-physicsmmm-depend.patch
       enabled: true
+    - name: parallel-jobs.patch
+      enabled: true
