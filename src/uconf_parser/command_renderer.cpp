@@ -154,12 +154,17 @@ std::vector<std::string> generate_package_commands(const ParsedUserPackage& pack
         commands.push_back("mkdir -p " + shell_single_quote(prefix.string()));
         return commands;
     }
-    if (!package.transformed_build.has_value()) {
+    if (!package.database_config->build.has_value() || !package.transformed_build.has_value()) {
+        return commands;
+    }
+    const Build& recipe_build = *package.database_config->build;
+    if (!recipe_build.preprocessing.has_value() && !recipe_build.postprocessing.has_value() &&
+        !recipe_build.configurations.has_value() && recipe_build.stages.empty()) {
         return commands;
     }
     if ((package.database_config->type == PackageType::Compiler ||
          package.database_config->type == PackageType::MPI) &&
-        !yaml_has(package.user_config, "build")) {
+        !parser_is_install_target(package.requested_name, context)) {
         return commands;
     }
     if (package.database_config->type == PackageType::Vendor) {

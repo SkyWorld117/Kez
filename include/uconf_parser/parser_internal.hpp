@@ -298,6 +298,17 @@ void precompute_parser_values(UserConfigParserContext& context);
 std::string resolve_parser_scalar(const std::string& value, UserConfigParserContext& context);
 
 /**
+ * @brief Check whether a concrete package is a top-level installation target.
+ *
+ * Resolves abstract selections and aliases in @c recipe.targets.
+ *
+ * @param requested_name Concrete package name used by the parsed install plan.
+ * @param context Parser state containing the targets, selections, and aliases.
+ * @return True when a target resolves to @p requested_name.
+ */
+bool parser_is_install_target(const std::string& requested_name, UserConfigParserContext& context);
+
+/**
  * @brief Resolve the installation prefix for a given package.
  *
  * Returns the absolute path under which the package's build artifacts are
@@ -375,6 +386,11 @@ void append_source_commands(const ParsedUserPackage& package, UserConfigParserCo
 
 /**
  * @brief Render all shell commands for one parsed package.
+ *
+ * Native packages require a non-empty database build description. Compiler and
+ * MPI packages additionally must be installation targets; an omitted user
+ * @c build map does not disable their database commands. Python distributions
+ * retain their shared-environment setup commands independently of native builds.
  *
  * @param package Parsed package and transformed build description.
  * @param context Parser state used for templates and resolved values.

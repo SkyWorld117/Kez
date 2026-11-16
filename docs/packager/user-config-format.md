@@ -167,15 +167,19 @@ During parsing, each enabled patch is validated:
 
 ### `kez.<package>.build`
 
-The `build` section is **omitted** for packages of type `Compiler` or `MPI`
-**unless** the package is among the resolved targets. Resolved targets are the
-packages the user originally requested, with abstract package names replaced by
-their concrete implementations — so requesting an abstract target like `mpi`
-that resolves to `openmpi` will include `openmpi`'s build section even though
-it is an `mpi`-type package.
+The `build` section contains editable settings and is omitted when none remain.
+The renderer checks the database recipe for a non-empty `build` section to
+decide whether to generate native build commands; an omitted or empty user
+`build` map does not disable commands in the recipe.
 
-For all other types (`Package`, `System`, `Vendor`, `External`), the build
-section is included whenever the recipe defines a `build` key.
+For packages of type `Compiler` or `MPI`, builds are rendered and editable build
+settings are included only when the package is among the resolved targets.
+Resolved targets are the packages the user originally requested, with abstract
+package names replaced by their concrete implementations. For example, requesting
+`mpi` that resolves to `openmpi` selects `openmpi`'s database build commands.
+
+Compiler and MPI dependencies reuse existing installations instead of rendering
+their database build commands.
 
 ### `build.configurations.environment`
 

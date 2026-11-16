@@ -176,6 +176,124 @@ recipe:
         return YAML::Node();
     }
 
+    TEST_F(TemporaryUserConfigParserDatabase, RendersDatabaseBuildsWithoutUserBuildSections) {
+        write_file(path_ / "manifest.yaml", R"(
+paths:
+  mpis: mpis
+  vendors: vendors
+system-stack:
+  gcc: 11.5.0
+)");
+        for (const std::string type : {"package", "compiler", "mpi", "vendor"}) {
+            SCOPED_TRACE(type);
+            const std::string package = "prebuilt-" + type;
+            write_package(package, "recipe:\n  name: " + package + "\n  type: " + type + R"(
+  source:
+    type: script
+    releases:
+      - version: 1.0
+  build:
+    postprocessing: install-prebuilt
+)");
+            const YAML::Node config = gen_user_config({package}, false, "system");
+            EXPECT_FALSE(config["kez"][package]["build"].IsDefined());
+            const BashCommandPlan plan = parse_user_config(config, settings());
+            ASSERT_EQ(plan.size(), 1U);
+            EXPECT_NE(
+                std::find(plan[0].commands.begin(), plan[0].commands.end(), "install-prebuilt"),
+                plan[0].commands.end());
+
+            if (type == "mpi") {
+                write_package("mpi", R"(
+recipe:
+  name: mpi
+  type: abstract
+  implementations: [prebuilt-mpi]
+)");
+                YAML::Node abstract_config                            = YAML::Clone(config);
+                abstract_config["recipe"]["targets"][0]               = "mpi";
+                abstract_config["recipe"]["abstract_packages"]["mpi"] = package;
+                const BashCommandPlan abstract_plan =
+                    parse_user_config(abstract_config, settings());
+                ASSERT_EQ(abstract_plan.size(), 1U);
+                EXPECT_EQ(abstract_plan[0].package, package);
+            }
+            if (type != "compiler" && type != "mpi") {
+                continue;
+            }
+
+            // Dependencies still reuse managed installations instead of rebuilding them.
+            write_package("consumer-" + type, "recipe:\n  name: consumer-" + type + R"(
+  type: package
+  dependencies: [)" + package + R"(]
+  build:
+    postprocessing: install-consumer
+)");
+            const YAML::Node consumer = gen_user_config({"consumer-" + type}, false, "system");
+            EXPECT_FALSE(consumer["kez"][package]["build"].IsDefined());
+            const BashCommandPlan consumer_plan = parse_user_config(consumer, settings());
+            ASSERT_EQ(consumer_plan.size(), 1U);
+            EXPECT_EQ(consumer_plan[0].package, "consumer-" + type);
+        }
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, RendersFixedConfigurationAndStagesWithoutUserBuild) {
+        write_package("prebuilt", R"(
+recipe:
+  name: prebuilt
+  type: compiler
+  source:
+    type: script
+    releases:
+      - version: 1.0
+  build:
+    preprocessing: prepare
+    configurations:
+      command: configure-fixed
+      options:
+        - name: fixed
+          enabled_value:
+            default: yes
+    stages:
+      - target: install
+        configurations:
+          command: install-fixed
+    postprocessing: finish
+)");
+        const YAML::Node config = gen_user_config({"prebuilt"}, false, "system");
+        EXPECT_FALSE(config["kez"]["prebuilt"]["build"].IsDefined());
+        const BashCommandPlan plan = parse_user_config(config, settings());
+        ASSERT_EQ(plan.size(), 1U);
+        ASSERT_EQ(plan[0].commands.size(), 5U);
+        EXPECT_EQ(plan[0].commands[0], "prepare");
+        EXPECT_EQ(plan[0].commands[1], "configure-fixed fixed=\"yes\"");
+        EXPECT_EQ(plan[0].commands[2], "install-fixed");
+        EXPECT_EQ(plan[0].commands[3], "finish");
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, SkipsMissingAndEmptyDatabaseBuildSections) {
+        for (const std::string type : {"package", "compiler"}) {
+            for (const std::string variant : {"absent", "empty"}) {
+                const std::string name = variant + "-" + type;
+                SCOPED_TRACE(name);
+                std::string recipe = "recipe:\n  name: " + name + "\n  type: " + type + R"(
+  source:
+    type: tarball
+    releases:
+      - version: 1.0
+        url: https://example.invalid/prebuilt.tar.gz
+)";
+                if (variant == "empty") {
+                    recipe += "  build: {}\n";
+                }
+                write_package(name, recipe);
+                YAML::Node config            = gen_user_config({name}, false, "system");
+                config["kez"][name]["build"] = YAML::Node(YAML::NodeType::Map);
+                EXPECT_TRUE(parse_user_config(config, settings()).empty());
+            }
+        }
+    }
+
     TEST_F(TemporaryUserConfigParserDatabase,
            GeneratesDependencyOrderedCommandsFromTypedRecipesAndUserValues) {
         write_file(path_ / "database" / "application" / "patches" / "fix.patch", "patch");
