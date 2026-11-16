@@ -1,0 +1,53 @@
+---
+recipe:
+    name: aocc
+    description: AMD Optimizing C/C++ and Fortran Compilers
+    type: compiler
+
+    source:
+        type: tarball
+        releases:
+            - version: 6.0.0
+              url: https://download.amd.com/developer/eula/aocc/aocc-6-0/aocc-compiler-6.0.0.tar
+
+    dependencies:
+        - zlib
+
+    build:
+        postprocessing: |-
+            mkdir -p "${aocc.prefix}"
+            cp -a "${source}/." "${aocc.prefix}/"
+            rpath64="${aocc.lib}:${compiler.prefix}/lib64:${compiler.prefix}/lib"
+            rpath32="${aocc.prefix}/lib32:${compiler.prefix}/lib32"
+
+            # Patch every dynamic ELF, including libraries loaded indirectly by
+            # the compiler, while leaving scripts, archives and symlinks alone.
+            # Keep the bundled 32-bit and 64-bit runtime search paths separate.
+            find "${aocc.prefix}" -type f \( -perm /111 -o -name '*.so*' \) -print0 |
+            while IFS= read -r -d '' binary; do
+                if ! patchelf --print-rpath "$binary" >/dev/null 2>&1; then
+                    continue
+                fi
+                if readelf -h "$binary" | grep -q 'Class:.*ELF32'; then
+                    rpath="$rpath32"
+                else
+                    rpath="$rpath64:${zlib.lib}"
+                fi
+                # Replace AMD's build-machine paths and retain sibling lookup.
+                patchelf --set-rpath "\$ORIGIN:$rpath" "$binary"
+            done
+
+            # Embed the AOCC and build compiler runtimes in linked programs too.
+            # The '$' prefix makes these options apply only during linking.
+            target=$("${aocc.c}" --print-target-triple)
+            printf '%s\n' "\$-Wl,-rpath,$rpath64" > "${aocc.prefix}/bin/$target.cfg"
+            target=$("${aocc.c}" -m32 --print-target-triple)
+            printf '%s\n' "\$-Wl,-rpath,$rpath32" > "${aocc.prefix}/bin/$target.cfg"
+
+    properties:
+        c: ${aocc.prefix}/bin/clang
+        cxx: ${aocc.prefix}/bin/clang++
+        fort: ${aocc.prefix}/bin/flang
+        omp_flags: -fopenmp
+        lib: ${aocc.prefix}/lib
+        include: ${aocc.prefix}/include
