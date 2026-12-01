@@ -146,7 +146,10 @@ guide for the corresponding `config.yaml` settings.
 
 The `--rebuild` flag scans the environment's state, computes the transitive closure
 of packages that depend on `PACKAGE`, and reinstalls them in dependency order. It
-automatically implies `--force` for the rebuild set.
+automatically implies `--force` for the rebuild set. Without `--read`, Kez generates
+an editable configuration from the environment's package names and current recipes.
+`--config` changes are applied in both rebuild modes; version changes participate
+in dependency resolution. Use `--read` to supply a complete configuration file.
 
 For compiler, MPI, and vendor targets, `--rename` replaces only the version
 component of the installation prefix. The source version and every version

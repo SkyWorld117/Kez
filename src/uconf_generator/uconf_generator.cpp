@@ -305,7 +305,7 @@ YAML::Node gen_user_config(const std::vector<std::string>& package_names, bool i
         const auto version_it = resolution.package_versions.find(dependency);
         const std::string ver =
             version_it == resolution.package_versions.end() ? "latest" : version_it->second;
-        const PackageConfigPtr package = get_db_config(dependency, ver);
+        const PackageConfigPtr package = get_db_config(dependency, ver.substr(0, ver.find('@')));
         const bool package_conditions  = append_package_config(
             output, *package, all_dependencies, all_dependency_set, target_packages,
             abstract_packages, option_selections, default_compiler, ver,

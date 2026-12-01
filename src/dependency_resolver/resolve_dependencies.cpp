@@ -198,7 +198,9 @@ namespace {
     std::string selected_version(const PackageVersionMap& package_versions,
                                  const std::string& package_name) {
         const auto version = package_versions.find(package_name);
-        return version == package_versions.end() ? "latest" : version->second;
+        return version == package_versions.end()
+                   ? "latest"
+                   : version->second.substr(0, version->second.find('@'));
     }
 
     void collect_constraints(const PackageConfig& config,
@@ -223,19 +225,6 @@ namespace {
             if (!version_satisfies_constraint(version, constraint)) return false;
         }
         return true;
-    }
-
-    PackageVersionMap root_version_overrides(
-        const std::vector<std::string>& package_names,
-        const std::unordered_map<std::string, std::string>& version_overrides) {
-        PackageVersionMap result;
-        for (const std::string& package_name : package_names) {
-            const auto version = version_overrides.find(package_name);
-            if (version != version_overrides.end()) {
-                result.emplace(package_name, version->second);
-            }
-        }
-        return result;
     }
 
     std::string version_map_signature(const PackageVersionMap& package_versions) {
@@ -286,8 +275,7 @@ namespace {
     PackageVersionMap resolve_package_versions(
         ResolutionState& state, const std::vector<std::string>& package_names,
         const std::unordered_map<std::string, std::string>& version_overrides) {
-        const PackageVersionMap overrides =
-            root_version_overrides(package_names, version_overrides);
+        const PackageVersionMap overrides             = version_overrides;
         PackageVersionMap package_versions            = overrides;
         std::unordered_set<std::string> seen_versions = {version_map_signature(package_versions)};
 
@@ -306,7 +294,14 @@ namespace {
                 }
                 const auto overridden = overrides.find(package);
                 if (overridden != overrides.end()) {
-                    if (!version_satisfies_constraints(overridden->second, constraints)) {
+                    std::string version =
+                        overridden->second.substr(0, overridden->second.find('@'));
+                    if (version == "latest") {
+                        const auto config = get_db_config(package);
+                        if (config->source && !config->source->releases.empty())
+                            version = config->source->releases.front().version;
+                    }
+                    if (!version_satisfies_constraints(version, constraints)) {
                         ERROR("Version override '" + overridden->second + "' for '" + package +
                               "' does not satisfy its dependency constraints");
                         exit(EXIT_FAILURE);

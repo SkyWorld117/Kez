@@ -2,11 +2,16 @@
 #include <unistd.h>
 
 #include <cstdlib>
+#include <database/database.hpp>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <rebuild/rebuild.hpp>
 #include <string>
+#include <uconf_generator/uconf_generator.hpp>
+#include <ui/commands.hpp>
 #include <unordered_map>
+#include <utils/file_utils.hpp>
 #include <vector>
 
 namespace {
@@ -35,13 +40,27 @@ namespace {
     class RebuildStateFileTest : public ::testing::Test {
        protected:
         void SetUp() override {
+            if (const auto home = std::getenv("KEZ_HOME")) previous_home_ = home;
+            if (const auto database = std::getenv("KEZ_DB")) previous_database_ = database;
             path_ = std::filesystem::temp_directory_path() /
-                    ("kez-rebuild-test-" + std::to_string(getpid()));
+                    ("kez-rebuild-test-" + std::to_string(getpid()) + "-" +
+                     ::testing::UnitTest::GetInstance()->current_test_info()->name());
             std::filesystem::remove_all(path_);
             std::filesystem::create_directories(path_);
         }
 
-        void TearDown() override { std::filesystem::remove_all(path_); }
+        void TearDown() override {
+            clear_db_cache();
+            std::filesystem::remove_all(path_);
+            if (previous_home_)
+                setenv("KEZ_HOME", previous_home_->c_str(), 1);
+            else
+                unsetenv("KEZ_HOME");
+            if (previous_database_)
+                setenv("KEZ_DB", previous_database_->c_str(), 1);
+            else
+                unsetenv("KEZ_DB");
+        }
 
         void write_state(const std::string& contents) {
             std::ofstream output(path_ / "state.yaml");
@@ -49,7 +68,95 @@ namespace {
         }
 
         std::filesystem::path path_;
+        std::optional<std::string> previous_home_;
+        std::optional<std::string> previous_database_;
     };
+
+    TEST_F(RebuildStateFileTest, RebuildRegeneratesConfigurationAndAcceptsChangesInBothModes) {
+        const auto target   = path_ / "applications/configurable";
+        const auto home     = path_ / "home";
+        const auto database = path_ / "database";
+        const auto counter  = path_ / "consumer-builds";
+        const auto system   = std::getenv("KEZ_SYSTEM");
+        ASSERT_NE(system, nullptr);
+        YAML::Node manifest;
+        manifest["paths"]["system"] = system;
+        for (const std::string name :
+             {"applications", "compilers", "mpis", "vendors", "cache", "modulefiles"})
+            manifest["paths"][name] = (path_ / name).string();
+        manifest["system-stack"]["gcc"] = "11.5.0";
+        write_file(home / "manifest.yaml", YAML::Dump(manifest));
+        std::filesystem::create_directory_symlink(std::filesystem::path(KEZ_SOURCE_DIR) / "scripts",
+                                                  home / "scripts");
+        std::filesystem::create_directory_symlink(std::filesystem::path(KEZ_SOURCE_DIR) / "bin",
+                                                  home / "bin");
+        write_file(database / "gcc/latest.yaml", "recipe: {name: gcc, type: compiler}\n");
+        write_file(database / "library/latest.yaml", R"(
+recipe:
+  name: library
+  type: package
+  source:
+    type: script
+    releases: [{version: '2.0'}, {version: '1.0'}]
+  build:
+    preprocessing: mkdir -p ${library.prefix}
+    configurations:
+      command: echo version-${library.version}
+      options:
+        - name: feature
+          user_configurable: true
+          enabled_format: FEATURE
+          enabled_value: {default: new-default}
+)");
+        write_file(database / "consumer/latest.yaml",
+                   "recipe:\n  name: consumer\n  type: package\n  dependencies: [library]\n"
+                   "  build:\n    preprocessing: |-\n      mkdir -p ${consumer.prefix}\n"
+                   "      printf 'consumer-${library.version}\\n' >> " +
+                       counter.string() + "\n");
+        write_file(target / "state.yaml", "state:\n  - library\n  - consumer\n");
+        setenv("KEZ_HOME", home.c_str(), 1);
+        setenv("KEZ_DB", database.c_str(), 1);
+        clear_db_cache();
+        const auto preview = [&](CommandArguments arguments) {
+            testing::internal::CaptureStdout();
+            execute_install(arguments);
+            return testing::internal::GetCapturedStdout();
+        };
+        const auto defaults =
+            preview({"--env", "configurable", "--rebuild", "library", "--silence", "--dry-run"});
+        EXPECT_NE(defaults.find(R"(echo version-2.0 FEATURE="new-default")"), std::string::npos);
+        EXPECT_NE(defaults.find("Instructions for consumer"), std::string::npos);
+        EXPECT_FALSE(std::filesystem::exists(target / ".kez/installed"));
+        CommandArguments changed = {
+            "--env",
+            "configurable",
+            "--rebuild",
+            "library",
+            "--silence",
+            "--config",
+            "library.version=1.0",
+            "--config",
+            "library.build.configurations.options.feature.enabled_value=chosen"};
+        auto dry = changed;
+        dry.push_back("--dry-run");
+        const auto modified = preview(dry);
+        EXPECT_NE(modified.find(R"(echo version-1.0 FEATURE="chosen")"), std::string::npos);
+        EXPECT_NE(modified.find("Instructions for consumer"), std::string::npos);
+        // Previous recorded commands must not control the regenerated build.
+        write_file(target / ".kez/installed/library.yaml",
+                   "package: library\ncommands: [echo obsolete]\n");
+        EXPECT_EQ(preview(dry).find("obsolete"), std::string::npos);
+        execute_install(changed);
+        EXPECT_EQ(read_file(counter.string()), "consumer-1.0\n");
+        const auto config = gen_user_config({"consumer"}, false, "system");
+        write_file(path_ / "custom.yaml", YAML::Dump(config));
+        const auto read = preview(
+            {"--env", "configurable", "--rebuild", "library", "--silence", "--dry-run", "--read",
+             (path_ / "custom.yaml").string(), "--config", "library.version=1.0", "--config",
+             "library.build.configurations.options.feature.enabled_value=read-change"});
+        EXPECT_NE(read.find(R"(echo version-1.0 FEATURE="read-change")"), std::string::npos);
+        EXPECT_NE(read.find("Instructions for consumer"), std::string::npos);
+    }
 
     TEST_F(RebuildStateFileTest, LoadsInstalledSequence) {
         write_state("state:\n  - hdf5\n  - h5hut\n  - mpi\n");

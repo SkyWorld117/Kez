@@ -141,10 +141,27 @@ namespace {
         for (const std::string& option : overrides) {
             const std::size_t pos = option.find(suffix);
             if (pos != std::string::npos && pos > 0) {
-                result.emplace(option.substr(0, pos), option.substr(pos + suffix.size()));
+                result[option.substr(0, pos)] = option.substr(pos + suffix.size());
             }
         }
         return result;
+    }
+
+    /** @brief Apply editable overrides after version-aware configuration generation. */
+    void apply_install_overrides(YAML::Node& user_config, const std::vector<std::string>& overrides,
+                                 bool versions_resolved) {
+        std::vector<std::string> remaining;
+        for (const auto& override : overrides) {
+            const auto version = override.find(".version=");
+            if (!versions_resolved || version == std::string::npos) {
+                remaining.push_back(override);
+            } else if (!yaml_has(user_config["kez"], override.substr(0, version))) {
+                ERROR("Version override names a package absent from the resolved configuration: " +
+                      override.substr(0, version));
+                exit(EXIT_FAILURE);
+            }
+        }
+        apply_cmdline_config(user_config, remaining);
     }
 
     /**
@@ -317,10 +334,10 @@ namespace {
      *
      * Two modes:
      *
-     *   1. **Without `--read`** (default) — loads the installed package list
-     *      from the target environment's ``state.yaml``, regenerates a fresh
-     *      user config from those names, and rebuilds the target + dependents.
-     *      The target must already be installed in the environment.
+     *   1. **Without `--read`** (default) — regenerates a user configuration
+     *      from the environment's package names and current database recipes.
+     *      Version overrides participate in dependency resolution; other
+     *      --config overrides edit the generated configuration before parsing.
      *
      *   2. **With `--read <config.yaml>`** — loads the user's custom config
      *      file instead, applies any ``--config`` overrides, and rebuilds the
@@ -350,15 +367,16 @@ namespace {
 
         YAML::Node user_config;
         std::filesystem::path prefix;
+        const auto overrides = redirect_submodule_overrides(options.overrides);
 
         if (options.read_file) {
             // Mode 2: use the user-provided config
             user_config = load_install_config(options);
-            apply_cmdline_config(user_config, redirect_submodule_overrides(options.overrides));
+            apply_install_overrides(user_config, overrides, false);
             prefix = installation_prefix(user_config, options.environment, utility,
                                          options.renamed_version);
         } else {
-            // Mode 1: regenerate from installed packages
+            // Mode 1: generate a fresh configuration and apply the requested changes.
             if (!options.positional.empty()) {
                 ERROR("--rebuild does not accept package arguments");
                 exit(EXIT_FAILURE);
@@ -368,14 +386,16 @@ namespace {
                 ERROR("Environment does not exist: " + prefix.string());
                 exit(EXIT_FAILURE);
             }
-            const std::vector<std::string> installed = load_installed_packages(prefix);
+            const auto installed = load_installed_packages(prefix);
             if (std::find(installed.begin(), installed.end(), options.rebuild_package) ==
                 installed.end()) {
                 ERROR("Package '" + options.rebuild_package + "' is not installed in " +
                       prefix.string());
                 exit(EXIT_FAILURE);
             }
-            user_config = gen_user_config(installed, !options.silent);
+            user_config =
+                gen_user_config(installed, !options.silent, extract_version_overrides(overrides));
+            apply_install_overrides(user_config, overrides, true);
         }
 
         UserConfigParserSettings settings              = load_user_config_parser_settings(prefix);
@@ -435,7 +455,7 @@ namespace {
         YAML::Node user_config = version_overrides.empty()
                                      ? load_install_config(options)
                                      : load_install_config(options, version_overrides);
-        apply_cmdline_config(user_config, overrides);
+        apply_install_overrides(user_config, overrides, !options.read_file);
         const std::filesystem::path prefix =
             installation_prefix(user_config, options.environment, utility, options.renamed_version);
 

@@ -192,9 +192,9 @@ DependencyResolution resolve_dependencies(const std::vector<std::string>& packag
                                           InteractiveOptionSelections* option_selections);
 
 /**
- * @brief Resolve dependencies with version overrides for root packages.
+ * @brief Resolve dependencies with version overrides for root or transitive packages.
  *
- * Behaves identically to the three-argument overload, except that root
+ * Behaves identically to the three-argument overload, except that
  * packages listed in @p version_overrides are resolved at the given version
  * instead of "latest".  This allows command-line overrides like
  * ``conquest.version=1.4`` to influence dependency resolution from the start,
@@ -205,7 +205,7 @@ DependencyResolution resolve_dependencies(const std::vector<std::string>& packag
  * @param interactive         Whether to run the terminal selection workflow.
  * @param option_selections   Output map for package/option enabled states. May
  *                            be @c nullptr when the caller does not need them.
- * @param version_overrides   Maps package name → version string for root
+ * @param version_overrides   Maps package name → version string for selected
  *                            packages whose version should differ from
  *                            "latest".
  */

@@ -159,6 +159,39 @@ namespace {
         std::string previous_database_;
     };
 
+    TEST_F(TemporaryInfoDatabase, InstallResolvesLatestAndUsesTheLastVersionOverride) {
+        write("latest.yaml", R"(
+recipe:
+  name: demo
+  type: package
+  source:
+    type: script
+    releases: [{version: '2.0'}, {version: '1.0'}]
+  build:
+    preprocessing: echo selected-${demo.version}
+)");
+        std::filesystem::create_directories(path_ / "gcc");
+        std::ofstream compiler(path_ / "gcc/latest.yaml");
+        compiler << "recipe: {name: gcc, type: compiler}\n";
+        compiler.close();
+        for (const std::vector<std::string> overrides :
+             {std::vector<std::string> {"--config", "demo.version=latest"},
+              std::vector<std::string> {"--config", "demo.version=1.0", "--config",
+                                        "demo.version=2.0"}}) {
+            CommandArguments arguments = {"demo", "--env", "review", "--silence", "--dry-run"};
+            arguments.insert(arguments.end(), overrides.begin(), overrides.end());
+            testing::internal::CaptureStdout();
+            execute_install(arguments);
+            const auto output = testing::internal::GetCapturedStdout();
+            EXPECT_NE(output.find("echo selected-2.0"), std::string::npos);
+            clear_db_cache();
+        }
+        EXPECT_EXIT(execute_install({"demo", "--env", "review", "--silence", "--dry-run",
+                                     "--config", "typo.version=1.0"}),
+                    testing::ExitedWithCode(EXIT_FAILURE),
+                    "absent from the resolved configuration");
+    }
+
     TEST_F(TemporaryInfoDatabase, ListsReleasesFromEveryRecipeFile) {
         // A package whose newest releases ship as .zip and whose older range
         // ships as .gz must list both: `info` previously read latest.yaml alone,

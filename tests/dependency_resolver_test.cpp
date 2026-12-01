@@ -393,6 +393,28 @@ recipe:
                                                        result.all_packages.end(), "latest-child"));
     }
 
+    TEST_F(TemporaryResolverDatabase, AppliesAndValidatesTransitiveAndLatestVersionOverrides) {
+        write_package("root",
+                      "recipe: {name: root, type: package, dependencies: [library@<2.0]}\n");
+        write_package("library", R"(
+recipe:
+  name: library
+  type: package
+  source:
+    type: script
+    releases: [{version: '2.0'}, {version: '1.0'}]
+)");
+        const auto pinned = resolve_dependencies({"root"}, false, nullptr, {{"library", "1.0"}});
+        EXPECT_EQ(pinned.package_versions.at("library"), "1.0");
+        const auto local =
+            resolve_dependencies({"root"}, false, nullptr, {{"library", "1.0@/local/source"}});
+        EXPECT_EQ(local.package_versions.at("library"), "1.0@/local/source");
+        EXPECT_EXIT(resolve_dependencies({"root"}, false, nullptr, {{"library", "2.0"}}),
+                    testing::ExitedWithCode(EXIT_FAILURE), "constraints");
+        EXPECT_EXIT(resolve_dependencies({"root"}, false, nullptr, {{"library", "latest"}}),
+                    testing::ExitedWithCode(EXIT_FAILURE), "constraints");
+    }
+
     TEST_F(TemporaryResolverDatabase, RejectsConflictingConstraintsFromDifferentParents) {
         write_package("application", R"(
 recipe:

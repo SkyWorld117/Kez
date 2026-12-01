@@ -2775,6 +2775,38 @@ recipe:
         EXPECT_EQ(plan.back().commands[0].find("install-sdk"), std::string::npos);
     }
 
+    TEST_F(TemporaryUserConfigParserDatabase, RejectsEditedDependencyVersionsAndMissingEdges) {
+        write_package("root", R"(
+recipe:
+  name: root
+  type: package
+  dependencies: [library@>=2.0]
+  build:
+    preprocessing: echo root
+)");
+        write_package("library", R"(
+recipe:
+  name: library
+  type: package
+  source:
+    type: script
+    releases: [{version: '2.0'}, {version: '1.0'}]
+  build:
+    preprocessing: echo library
+)");
+        const auto base = gen_user_config({"root"}, false, "system");
+        EXPECT_EQ(parse_user_config(base, settings()).size(), 2U);
+        auto incompatible                         = YAML::Clone(base);
+        incompatible["kez"]["library"]["version"] = "1.0";
+        EXPECT_EXIT(parse_user_config(incompatible, settings()),
+                    testing::ExitedWithCode(EXIT_FAILURE), "does not satisfy >=2.0");
+        auto missing = YAML::Clone(base);
+        missing["kez"].remove("library");
+        missing["recipe"]["dependencies"] = std::vector<std::string> {"root"};
+        EXPECT_EXIT(parse_user_config(missing, settings()), testing::ExitedWithCode(EXIT_FAILURE),
+                    "missing required dependency 'library'");
+    }
+
     TEST_F(TemporaryUserConfigParserDatabase, RejectsCyclicOptionAndEnvironmentTemplates) {
         write_package("root", R"(
 recipe:

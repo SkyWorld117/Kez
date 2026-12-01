@@ -268,6 +268,38 @@ namespace {
         }
     }
 
+    /** @brief Reject stale dependency lists and incompatible versions in edited user configs. */
+    void validate_selected_dependencies(UserConfigParserContext& context) {
+        for (const auto& package : context.packages) {
+            if (package.database_config->type == PackageType::MPI &&
+                !parser_is_install_target(package.requested_name, context))
+                continue;
+            context.current_package = package.requested_name;
+            for (const auto& dependency : package.database_config->dependencies) {
+                const auto selected    = context.abstract_packages.find(dependency.name);
+                const std::string name = selected == context.abstract_packages.end()
+                                             ? dependency.name
+                                             : selected->second;
+                if (!context.dependencies.count(name)) {
+                    user_config_error("package '" + package.requested_name +
+                                      "' is missing required dependency '" + name + "'");
+                }
+                if (dependency.constraints.empty()) continue;
+                const std::string version =
+                    resolve_parser_scalar("${" + name + ".version}", context);
+                for (const auto& constraint : dependency.constraints) {
+                    if (!version_satisfies_constraint(version, constraint)) {
+                        user_config_error("version '" + version + "' of dependency '" + name +
+                                          "' does not satisfy " + constraint.op +
+                                          constraint.version + " required by '" +
+                                          package.requested_name + "'");
+                    }
+                }
+            }
+        }
+        context.current_package.clear();
+    }
+
 }  // namespace
 
 UserConfigParserSettings load_user_config_parser_settings(
@@ -371,6 +403,7 @@ BashCommandPlan parse_user_config(const YAML::Node& user_config,
                                   const UserConfigParserSettings& settings) {
     UserConfigParserContext context;
     load_parser_context(user_config, settings, context);
+    validate_selected_dependencies(context);
     initialize_parser_runtime(context);
     precompute_parser_values(context);
 

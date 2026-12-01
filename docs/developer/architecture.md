@@ -24,6 +24,11 @@ state or working files. Forced rebuilds remove success markers for the entire
 rebuild plan before execution, so failed prerequisites cannot leave dependent
 packages marked as successfully rebuilt.
 
+Version overrides apply to roots and transitive dependencies. Edited user configurations
+are checked against selected recipes' required edges and version constraints before
+commands are generated. Rebuilds regenerate their configuration and apply --config
+overrides; --read supplies an editable configuration explicitly.
+
 When any plan entry requires Python, the executor inserts one internal
 `.kez-python-environment` node. It depends on the plan's `python` package and
 uses `scripts/python_env.sh` to turn every `Toolchain::Python` plan node into an
