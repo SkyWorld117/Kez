@@ -239,6 +239,14 @@ namespace {
         return true;
     }
 
+    std::string concrete_version(const std::string& package, const std::string& version) {
+        if (version != "latest") return version.substr(0, version.find('@'));
+        const auto config = get_db_config(package);
+        return config->source && !config->source->releases.empty()
+                   ? config->source->releases.front().version
+                   : "latest";
+    }
+
     /** @brief Constraints and unresolved leaves in a partially selected recipe graph. */
     struct CandidateGraph {
         DependencyConstraintMap constraints;
@@ -249,11 +257,25 @@ namespace {
     };
 
     bool discover_selected_graph(ResolutionState& state, const std::string& package,
-                                 const PackageVersionMap& versions, CandidateGraph& graph) {
+                                 PackageVersionMap& versions, CandidateGraph& graph,
+                                 const PackageVersionMap* defaults = nullptr) {
+        if (defaults != nullptr) {
+            const auto override = defaults->find(package);
+            versions.emplace(package, override == defaults->end() ? "latest" : override->second);
+        }
         auto config = get_db_config(package, selected_version(versions, package));
-        if (config->type == PackageType::Abstract)
+        if (config->type == PackageType::Abstract) {
+            if (defaults != nullptr) versions.erase(package);
             return discover_selected_graph(state, select_implementation(state, package, *config),
-                                           versions, graph);
+                                           versions, graph, defaults);
+        }
+        if (defaults != nullptr) {
+            const auto constraints = graph.constraints.find(package);
+            if (constraints != graph.constraints.end() &&
+                !version_satisfies_constraints(concrete_version(package, versions.at(package)),
+                                               constraints->second))
+                return false;
+        }
         if (graph.active.count(package)) {
             graph.failure = "Dependency cycle detected involving '" + package + "'";
             return false;
@@ -269,7 +291,8 @@ namespace {
         graph.active.insert(package);
         collect_constraints(state, *config, graph.constraints);
         for (const auto& dependency : select_dependencies(state, *config, false))
-            if (!discover_selected_graph(state, dependency, versions, graph)) return false;
+            if (!discover_selected_graph(state, dependency, versions, graph, defaults))
+                return false;
         graph.active.erase(package);
         return true;
     }
@@ -290,12 +313,29 @@ namespace {
         return state.available_versions.emplace(package, std::move(versions)).first->second;
     }
 
-    std::string concrete_version(const std::string& package, const std::string& version) {
-        if (version != "latest") return version.substr(0, version.find('@'));
-        const auto config = get_db_config(package);
-        return config->source && !config->source->releases.empty()
-                   ? config->source->releases.front().version
-                   : "latest";
+    /**
+     * @brief Resolve an already-compatible latest/override graph in one traversal.
+     *
+     * Selecting defaults as nodes are discovered avoids revisiting the growing
+     * graph for every assignment. Check all incoming constraints after discovery.
+     * A constrained default must also be the highest available release, preserving
+     * the exhaustive search's preference even if a recipe lists releases out of order.
+     * Conflicts, cycles, and other version choices use the backtracking search below.
+     */
+    bool try_default_versions(ResolutionState& state, const std::vector<std::string>& roots,
+                              const PackageVersionMap& overrides, PackageVersionMap& versions) {
+        CandidateGraph graph;
+        for (const auto& root : roots)
+            if (!discover_selected_graph(state, root, versions, graph, &overrides)) return false;
+        for (const auto& [package, constraints] : graph.constraints) {
+            const std::string version = concrete_version(package, versions.at(package));
+            if (!version_satisfies_constraints(version, constraints)) return false;
+            if (overrides.count(package)) continue;
+            const auto& available = available_versions(state, package);
+            if (available.empty() || available.front() != version) return false;
+            versions[package] = version;
+        }
+        return true;
     }
 
     /**
@@ -365,9 +405,13 @@ namespace {
         const std::unordered_map<std::string, std::string>& version_overrides) {
         PackageVersionMap versions;
         std::string failure;
-        if (!search_package_versions(state, package_names, version_overrides, versions, failure)) {
-            ERROR(failure);
-            exit(EXIT_FAILURE);
+        if (!try_default_versions(state, package_names, version_overrides, versions)) {
+            versions.clear();
+            if (!search_package_versions(state, package_names, version_overrides, versions,
+                                         failure)) {
+                ERROR(failure);
+                exit(EXIT_FAILURE);
+            }
         }
         for (auto item = versions.begin(); item != versions.end();) {
             if (item->second == "latest" && !version_overrides.count(item->first))

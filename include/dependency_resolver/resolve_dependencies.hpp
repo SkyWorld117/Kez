@@ -79,6 +79,10 @@ struct DependencyResolution {
 /**
  * @brief Resolve the full dependency graph for one or more target packages.
  *
+ * Compatible latest recipes and explicit version overrides are checked in one
+ * graph traversal. Conflicts or alternative release preferences fall back to
+ * backtracking; each candidate contributes only its own recipe constraints.
+ *
  * Starting from the given target packages, this function drives the core
  * resolution pipeline:
  *

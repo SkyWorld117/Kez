@@ -407,6 +407,71 @@ recipe:
                   (std::vector<std::string> {"implementation", "helper"}));
     }
 
+    TEST_F(TemporaryResolverDatabase, ResolvesLongGraphsWithSharedConstrainedDependencies) {
+        write_package("shared", R"(
+recipe:
+  name: shared
+  type: package
+  source:
+    type: script
+    releases: [{version: '2.0'}, {version: '1.0'}]
+)");
+        constexpr int length = 200;
+        for (int index = 0; index < length; ++index) {
+            const auto name = "chain" + std::to_string(index);
+            write_package(
+                name,
+                "recipe:\n  name: " + name + "\n  type: package\n  dependencies: [shared@>=2.0" +
+                    (index + 1 < length ? ", chain" + std::to_string(index + 1) : "") + "]\n");
+        }
+        const auto resolved = resolve_dependencies({"chain0"}, false);
+        EXPECT_EQ(resolved.all_packages.size(), length + 1U);
+        EXPECT_EQ(as_set(resolved.all_packages).size(), length + 1U);
+        EXPECT_TRUE(appears_before(resolved.all_packages, "chain0", "chain199"));
+        EXPECT_TRUE(appears_before(resolved.all_packages, "chain199", "shared"));
+        ASSERT_EQ(resolved.package_versions.size(), 1U);
+        EXPECT_EQ(resolved.package_versions.at("shared"), "2.0");
+    }
+
+    TEST_F(TemporaryResolverDatabase, KeepsHighestCompatibleReleasePreferenceForUnsortedRecipes) {
+        write_package("root", "recipe: {name: root, type: package, dependencies: [library@>=1.0]}");
+        write_package("library", R"(
+recipe:
+  name: library
+  type: package
+  source:
+    type: script
+    releases: [{version: '2.0'}, {version: '3.0'}, {version: '1.0'}]
+)");
+        const auto resolved = resolve_dependencies({"root"}, false);
+        EXPECT_EQ(resolved.package_versions.at("library"), "3.0");
+    }
+
+    TEST_F(TemporaryResolverDatabase, DoesNotInspectDependenciesOfAKnownIncompatibleDefault) {
+        write_package("root", "recipe: {name: root, type: package, dependencies: [library@<=1.0]}");
+        write_package("library", R"(
+recipe:
+  name: library
+  type: package
+  dependencies: [not-in-this-database]
+  source:
+    type: script
+    releases: [{version: '2.0'}]
+)");
+        write_package_config("library", "1.0-1.0.yaml", R"(
+recipe:
+  name: library
+  type: package
+  source:
+    type: script
+    releases: [{version: '1.0'}]
+)");
+        const auto resolved = resolve_dependencies({"root"}, false);
+        EXPECT_EQ(resolved.package_versions.at("library"), "1.0");
+        EXPECT_EQ(as_set(resolved.all_packages),
+                  (std::unordered_set<std::string> {"root", "library"}));
+    }
+
     TEST_F(TemporaryResolverDatabase, DiscardsConstraintsFromUnselectedLatestRecipes) {
         write_package("root", "recipe: {name: root, type: package, "
                               "dependencies: [library@<=1.0, helper@<=1.0]}\n");
