@@ -386,7 +386,7 @@ namespace {
                 ERROR("Environment does not exist: " + prefix.string());
                 exit(EXIT_FAILURE);
             }
-            const auto installed = load_installed_packages(prefix);
+            const auto installed = load_rebuild_packages(prefix);
             if (std::find(installed.begin(), installed.end(), options.rebuild_package) ==
                 installed.end()) {
                 ERROR("Package '" + options.rebuild_package + "' is not installed in " +
@@ -551,6 +551,8 @@ namespace {
                 write_yaml_atomic(document, state_file.string());
             }
         }
+
+        remove_installed_record(root, package);
 
         if (std::filesystem::is_directory(root / ".kez-python")) {
             const std::filesystem::path helper =

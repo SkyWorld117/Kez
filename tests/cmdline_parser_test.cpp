@@ -25,6 +25,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <rebuild/rebuild.hpp>
 #include <runtime/elf_runtime.hpp>
 #include <string>
 #include <utils/bash_utils.hpp>
@@ -336,6 +337,47 @@ kez:
         EXPECT_EQ(read_file(counter.string()), "x\nx\n");
         EXPECT_EQ(read_file((target / "state.yaml").string()), "state:\n  - test-package\n");
 
+        std::filesystem::remove_all(directory);
+    }
+
+    TEST(CommandLineParser, InstallationRecordsDetectChangedInputsAndSurviveFailures) {
+        const auto directory =
+            std::filesystem::temp_directory_path() / ("kez-provenance-" + std::to_string(getpid()));
+        std::filesystem::remove_all(directory);
+        const auto target  = directory / "target";
+        const auto path    = directory / "plan.sh";
+        const auto counter = directory / "counter";
+        PackageCommands package {
+            "demo", {"printf x >> " + shell_single_quote(counter.string())}, {}};
+        package.build_inputs = YAML::Load("configuration: {version: '1.0', compiler: gcc@13.2}\n");
+        write_install_plan({package}, path);
+        const auto executor = test_executor(target, path);
+        ASSERT_EQ(std::system(executor.c_str()), 0);
+        ASSERT_EQ(std::system(executor.c_str()), 0);
+        EXPECT_EQ(read_file(counter.string()), "x");
+        package.build_inputs["configuration"]["version"] = "2.0";
+        write_install_plan({package}, path);
+        ASSERT_EQ(std::system(executor.c_str()), 0);
+        EXPECT_EQ(read_file(counter.string()), "xx");
+        const auto record_path = target / ".kez/installed/demo.yaml";
+        const auto saved       = YAML::LoadFile(record_path.string());
+        EXPECT_EQ(saved["build_inputs"]["configuration"]["version"].as<std::string>(), "2.0");
+        EXPECT_EQ(saved["commands"][0].as<std::string>(), package.commands[0]);
+        EXPECT_FALSE(saved["fingerprint"].as<std::string>().empty());
+        EXPECT_EQ(std::filesystem::status(record_path).permissions() &
+                      (std::filesystem::perms::group_all | std::filesystem::perms::others_all),
+                  std::filesystem::perms::none);
+        write_install_plan({{"demo", {"false"}, {}}}, path);
+        EXPECT_NE(std::system((executor + " --force").c_str()), 0);
+        EXPECT_EQ(read_file((target / "state.yaml").string()), "state:\n");
+        EXPECT_EQ(YAML::LoadFile(record_path.string())["commands"][0].as<std::string>(),
+                  package.commands[0]);
+        EXPECT_EQ(load_rebuild_packages(target), (std::vector<std::string> {"demo"}));
+        write_install_plan({package}, path);
+        ASSERT_EQ(std::system(executor.c_str()), 0);
+        EXPECT_EQ(read_file(counter.string()), "xxx");
+        remove_installed_record(target, "demo");
+        EXPECT_FALSE(std::filesystem::exists(record_path));
         std::filesystem::remove_all(directory);
     }
 

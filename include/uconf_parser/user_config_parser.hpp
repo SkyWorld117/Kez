@@ -202,6 +202,12 @@ struct PackageCommands {
      *        virtual environment active.
      */
     bool requires_python_environment = false;
+
+    /** @brief Stable build-input identity; empty lets the plan writer identify synthetic plans. */
+    std::string fingerprint;
+
+    /** @brief Recorded recipe, user options, architecture and prefix settings for this build. */
+    YAML::Node build_inputs;
 };
 
 /**

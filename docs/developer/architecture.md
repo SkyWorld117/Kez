@@ -39,6 +39,15 @@ entry, publishes complete archives by atomic rename, and discards invalid entrie
 before the generated plan fetches a replacement. Cache identities are metadata
 fingerprints, not download authentication checksums.
 
+Successful package nodes record build inputs, commands and dependency edges under
+`.kez/installed/`. Build identities include dependency identities and exclude
+transient cache choices. Normal installations rebuild changed identities and
+invalidate stale success markers before execution. Failed rebuilds retain package
+names in these records so a retry can regenerate configuration and apply new
+settings even after its success markers have been cleared. Legacy package names
+are captured before invalidation as well. Saved commands and configuration values
+remain diagnostic metadata.
+
 When any plan entry requires Python, the executor inserts one internal
 `.kez-python-environment` node. It depends on the plan's `python` package and
 uses `scripts/python_env.sh` to turn every `Toolchain::Python` plan node into an

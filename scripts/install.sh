@@ -65,6 +65,7 @@ declare -a package_pids=()
 declare -a package_uses_python_environment=()
 declare -a package_is_python_distribution=()
 declare -a package_state_prefixes=()
+declare -a package_fingerprints=()
 declare -a failed_package_indices=()
 declare -a started_package_indices=()
 declare -a progress_ui_dirty=()
@@ -101,6 +102,15 @@ package_is_recorded() {
     fi
 }
 
+package_matches_plan() {
+    local package=$1
+    local index=${package_indices[$package]}
+    package_is_recorded "$package" || return 1
+    [[ -n ${package_fingerprints[$index]} ]] || return 0
+    local record="${package_state_prefixes[$index]}/.kez/installed/$(sanitize_name "$package").yaml"
+    [[ -f $record ]] && cmp -s -- "$plan_runtime_dir/$index/fingerprint" "$record.fingerprint"
+}
+
 mark_package_installed() {
     local package=$1
     local index=$2
@@ -112,15 +122,26 @@ mark_package_installed() {
 
     if [[ ${package_uses_python_environment[$index]} == true &&
         -d $target_env/.venv && -n ${KEZ_HOME:-} ]]; then
-        bash "$KEZ_HOME/scripts/python_env.sh" register-package "$target_env" "$package"
+        bash "$KEZ_HOME/scripts/python_env.sh" register-package "$target_env" "$package" || return 1
     fi
 
     if package_is_recorded "$package"; then
         return 0
     fi
 
-    mkdir -p -- "${package_state_prefixes[$index]}"
-    if [[ ! -f $state_file ]]; then printf 'state:\n' > "$state_file"; fi
+    mkdir -p -- "${package_state_prefixes[$index]}" || return 1
+    if [[ ! -f $state_file ]]; then printf 'state:\n' > "$state_file" || return 1; fi
+
+    if [[ -n ${package_fingerprints[$index]} ]]; then
+        local record="${package_state_prefixes[$index]}/.kez/installed/$(sanitize_name "$package").yaml"
+        mkdir -p -- "$(dirname -- "$record")" || return 1
+        cp -- "$plan_runtime_dir/$index/provenance.yaml" "$record.tmp.$$" || return 1
+        chmod 600 -- "$record.tmp.$$" || return 1
+        mv -f -- "$record.tmp.$$" "$record" || return 1
+        cp -- "$plan_runtime_dir/$index/fingerprint" "$record.fingerprint.tmp.$$" || return 1
+        chmod 600 -- "$record.fingerprint.tmp.$$" || return 1
+        mv -f -- "$record.fingerprint.tmp.$$" "$record.fingerprint" || return 1
+    fi
 
     if [[ $state_format == map ]]; then
         local version_file="$plan_runtime_dir/$index/version"
@@ -168,6 +189,15 @@ invalidate_package_state() {
     local state_file="${package_state_prefixes[${package_indices[$package]}]}/state.yaml"
     local temporary
     package_is_recorded "$package" || return 0
+    # Older environments have only state.yaml. Keep their package names before
+    # clearing success markers so a failed first rebuild can be reconfigured.
+    local record="${package_state_prefixes[${package_indices[$package]}]}/.kez/installed/$(sanitize_name "$package").yaml"
+    if [[ $state_format == sequence && ! -f $record ]]; then
+        local yaml_package=${package//\'/\'\'}
+        mkdir -p -- "$(dirname -- "$record")"
+        (umask 077; printf "package: '%s'\n" "$yaml_package" > "$record.tmp.$$")
+        mv -f -- "$record.tmp.$$" "$record"
+    fi
     temporary=$(mktemp "${state_file}.tmp.XXXXXX")
     if [[ $state_format == map ]]; then
         PACKAGE_NAME=$package yq 'del(.state[strenv(PACKAGE_NAME)])' "$state_file" > "$temporary"
@@ -204,12 +234,23 @@ kez_plan_begin() {
     package_uses_python_environment[$index]=false
     package_is_python_distribution[$index]=false
     package_state_prefixes[$index]=$target_env
+    package_fingerprints[$index]=
     mkdir -p -- "$plan_runtime_dir/$index"
     : > "$plan_runtime_dir/$index/dependencies"
     : > "$plan_runtime_dir/$index/python-requirements"
     printf '%s\n' "$package" > "$plan_runtime_dir/$index/package-name"
     printf '0\n' > "$plan_runtime_dir/$index/progress"
     current_package_index=$index
+}
+
+kez_plan_provenance() {
+    if (( current_package_index < 0 )) || [[ $# != 2 || ! $1 =~ ^[0-9a-f]{1,16}$ ]]; then
+        error "Invalid installation plan: malformed build provenance"
+        return 2
+    fi
+    package_fingerprints[$current_package_index]=$1
+    printf '%s\n' "$1" > "$plan_runtime_dir/$current_package_index/fingerprint"
+    printf '%s\n' "$2" > "$plan_runtime_dir/$current_package_index/provenance.yaml"
 }
 
 kez_plan_state_prefix() {
@@ -351,11 +392,11 @@ for index in "${!plan_packages[@]}"; do
     if [[ $package == "$PYTHON_ENVIRONMENT_PACKAGE" ]]; then
         continue
     fi
-    if [[ $force == false ]] && package_is_recorded "$package"; then
+    if [[ $force == false ]] && package_matches_plan "$package"; then
         package_status[$index]=skipped
         package_command_progress[$index]=${package_command_counts[$index]}
         mark_dirty "$index"
-    elif [[ $force == true ]]; then
+    else
         invalidate_package_state "$package"
     fi
 done

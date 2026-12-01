@@ -1,3 +1,6 @@
+#include <algorithm>
+#include <cctype>
+#include <database/config_selector.hpp>
 #include <filesystem>
 #include <queue>
 #include <rebuild/rebuild.hpp>
@@ -9,6 +12,54 @@
 #include <utils/string_utils.hpp>
 #include <utils/yaml_utils.hpp>
 #include <vector>
+
+namespace {
+    std::filesystem::path installed_record(const std::filesystem::path& prefix,
+                                           std::string package) {
+        for (auto& character : package) {
+            const auto byte = static_cast<unsigned char>(character);
+            if (!(std::isalnum(byte) || character == '_' || character == '.' || character == '@' ||
+                  character == '+' || character == '-'))
+                character = '_';
+        }
+        return prefix / ".kez/installed" / (package + ".yaml");
+    }
+
+}  // namespace
+
+std::vector<std::string> load_rebuild_packages(const std::filesystem::path& env_prefix) {
+    auto packages        = load_installed_packages(env_prefix);
+    const auto directory = env_prefix / ".kez/installed";
+    if (!std::filesystem::is_directory(directory)) return packages;
+    std::vector<std::filesystem::path> records;
+    for (const auto& entry : std::filesystem::directory_iterator(directory))
+        if (entry.is_regular_file() && entry.path().extension() == ".yaml")
+            records.push_back(entry.path());
+    std::sort(records.begin(), records.end());
+    for (const auto& path : records) {
+        const auto record = load_yaml_file(path);
+        if (!yaml_has(record, "package")) {
+            ERROR("Installed build record is missing its package name: " + path.string());
+            exit(EXIT_FAILURE);
+        }
+        const auto package = yaml_scalar(record["package"], "installed package name");
+        validate_package_name(package);
+        append_unique(packages, package);
+    }
+    return packages;
+}
+
+void remove_installed_record(const std::filesystem::path& env_prefix, const std::string& package) {
+    const auto path = installed_record(env_prefix, package);
+    std::error_code error;
+    for (const auto& file : {path, std::filesystem::path(path.string() + ".fingerprint")}) {
+        std::filesystem::remove(file, error);
+        if (error) {
+            ERROR("Cannot remove installed build record: " + error.message());
+            exit(EXIT_FAILURE);
+        }
+    }
+}
 
 std::vector<std::string> load_installed_packages(const std::filesystem::path& env_prefix) {
     const std::filesystem::path state_file = env_prefix / "state.yaml";

@@ -151,6 +151,13 @@ an editable configuration from the environment's package names and current recip
 `--config` changes are applied in both rebuild modes; version changes participate
 in dependency resolution. Use `--read` to supply a complete configuration file.
 
+Installations compare recorded build identities before skipping a package.
+Changing its version, options, architecture, recipe or dependency identities
+causes it to be rebuilt. Existing name-only state is refreshed on installation.
+Build records retain package names after a failed rebuild, allowing another
+rebuild with newly selected settings; rebuild configuration is always generated
+from current recipes or supplied with `--read`.
+
 For compiler, MPI, and vendor targets, `--rename` replaces only the version
 component of the installation prefix. The source version and every version
 template retain the value from the user configuration. This allows multiple

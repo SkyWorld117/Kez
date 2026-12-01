@@ -2870,6 +2870,57 @@ recipe:
         EXPECT_EQ(plan.back().commands[0].find("install-sdk"), std::string::npos);
     }
 
+    TEST_F(TemporaryUserConfigParserDatabase,
+           BuildFingerprintsTrackInputsAndDependenciesButNotCachePresence) {
+        write_package("root", R"(
+recipe:
+  name: root
+  type: package
+  dependencies: [library]
+  build:
+    preprocessing: echo root
+)");
+        write_package("library", R"(
+recipe:
+  name: library
+  type: package
+  source:
+    type: tarball
+    releases:
+      - version: '2.0'
+        url: https://example.invalid/library-2.tar.gz
+      - version: '1.0'
+        url: https://example.invalid/library-1.tar.gz
+  build:
+    configurations:
+      command: configure
+      options:
+        - name: feature
+          user_configurable: true
+          enabled_value: {default: enabled}
+)");
+        auto config           = gen_user_config({"root"}, false, "system");
+        auto selected         = settings();
+        selected.cache_prefix = path_ / "cache";
+        const auto original   = parse_user_config(config, selected);
+        ASSERT_EQ(original.size(), 2U);
+        write_file(stored_source(original[0]), "cached archive");
+        const auto cached = parse_user_config(config, selected);
+        EXPECT_EQ(original[0].fingerprint, cached[0].fingerprint);
+        EXPECT_EQ(original[1].fingerprint, cached[1].fingerprint);
+        config["kez"]["library"]["version"] = "1.0";
+        const auto changed                  = parse_user_config(config, selected);
+        EXPECT_NE(original[0].fingerprint, changed[0].fingerprint);
+        EXPECT_NE(original[1].fingerprint, changed[1].fingerprint);
+        config["kez"]["library"]["version"]                                          = "2.0";
+        config["kez"]["library"]["build"]["configurations"]["options"][0]["enabled"] = false;
+        const auto options = parse_user_config(config, selected);
+        EXPECT_NE(original[0].fingerprint, options[0].fingerprint);
+        EXPECT_NE(original[1].fingerprint, options[1].fingerprint);
+        selected.architecture = "arm64";
+        EXPECT_NE(options[0].fingerprint, parse_user_config(config, selected)[0].fingerprint);
+    }
+
     TEST_F(TemporaryUserConfigParserDatabase, RejectsEditedDependencyVersionsAndMissingEdges) {
         write_package("root", R"(
 recipe:

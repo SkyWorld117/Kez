@@ -34,6 +34,18 @@
 std::vector<std::string> load_installed_packages(const std::filesystem::path& env_prefix);
 
 /**
+ * @brief Collect installed and previously built package names for configuration regeneration.
+ * @param env_prefix Environment owning state.yaml and optional build records.
+ * @return Installed names plus names retained when success markers were invalidated by a
+ * rebuild. Legacy environments need only state.yaml; names are captured before invalidation.
+ * @note Saved commands and settings are not replayed; callers generate a fresh configuration.
+ */
+std::vector<std::string> load_rebuild_packages(const std::filesystem::path& env_prefix);
+
+/** @brief Remove a package's saved build record and fingerprint after explicitly uninstalling it. */
+void remove_installed_record(const std::filesystem::path& env_prefix, const std::string& package);
+
+/**
  * @brief Invert a BashCommandPlan's per-package dependency edges into a
  *        dependents map.
  *

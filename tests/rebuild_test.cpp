@@ -107,6 +107,7 @@ recipe:
           user_configurable: true
           enabled_format: FEATURE
           enabled_value: {default: new-default}
+    postprocessing: test "${library.config.feature}" != fail
 )");
         write_file(database / "consumer/latest.yaml",
                    "recipe:\n  name: consumer\n  type: package\n  dependencies: [library]\n"
@@ -146,6 +147,13 @@ recipe:
         write_file(target / ".kez/installed/library.yaml",
                    "package: library\ncommands: [echo obsolete]\n");
         EXPECT_EQ(preview(dry).find("obsolete"), std::string::npos);
+        EXPECT_EXIT(
+            execute_install({"--env", "configurable", "--rebuild", "library", "--silence",
+                             "--config", "library.version=1.0", "--config",
+                             "library.build.configurations.options.feature.enabled_value=fail"}),
+            testing::ExitedWithCode(EXIT_FAILURE), "Command failed");
+        EXPECT_TRUE(load_installed_packages(target).empty());
+        EXPECT_EQ(load_rebuild_packages(target).size(), 2U);
         execute_install(changed);
         EXPECT_EQ(read_file(counter.string()), "consumer-1.0\n");
         const auto config = gen_user_config({"consumer"}, false, "system");
@@ -156,6 +164,35 @@ recipe:
              "library.build.configurations.options.feature.enabled_value=read-change"});
         EXPECT_NE(read.find(R"(echo version-1.0 FEATURE="read-change")"), std::string::npos);
         EXPECT_NE(read.find("Instructions for consumer"), std::string::npos);
+        EXPECT_EXIT(
+            execute_install({"--env", "configurable", "--rebuild", "library", "--silence",
+                             "--config", "library.version=1.0", "--config",
+                             "library.build.configurations.options.feature.enabled_value=fail"}),
+            testing::ExitedWithCode(EXIT_FAILURE), "Command failed");
+        EXPECT_TRUE(load_installed_packages(target).empty());
+        execute_install({"--env", "configurable", "--rebuild", "library", "--silence", "--config",
+                         "library.version=1.0", "--config",
+                         "library.build.configurations.options.feature.enabled_value=recovered"});
+        EXPECT_EQ(read_file(counter.string()), "consumer-1.0\nconsumer-1.0\n");
+        EXPECT_NE(read_file((target / "logs/library.log").string()).find("recovered"),
+                  std::string::npos);
+    }
+
+    TEST_F(RebuildStateFileTest, RebuildPackageNamesUseStateAndRecordsWithoutLoadingSavedCommands) {
+        write_state("state:\n  - existing\n");
+        EXPECT_EQ(load_rebuild_packages(path_), (std::vector<std::string> {"existing"}));
+        write_file(path_ / ".kez/installed/existing.yaml",
+                   "package: existing\ncommands: obsolete\n");
+        write_file(path_ / ".kez/installed/retry.yaml", "package: retry\ncommands: [echo old]\n");
+        EXPECT_EQ(load_rebuild_packages(path_), (std::vector<std::string> {"existing", "retry"}));
+        write_state("state:\n");
+        EXPECT_EQ(load_rebuild_packages(path_), (std::vector<std::string> {"existing", "retry"}));
+        write_file(path_ / ".kez/installed/bad.yaml", "commands: [true]\n");
+        EXPECT_EXIT(load_rebuild_packages(path_), testing::ExitedWithCode(EXIT_FAILURE),
+                    "missing its package name");
+        write_file(path_ / ".kez/installed/bad.yaml", "package: ../outside\n");
+        EXPECT_EXIT(load_rebuild_packages(path_), testing::ExitedWithCode(EXIT_FAILURE),
+                    "Invalid package name");
     }
 
     TEST_F(RebuildStateFileTest, LoadsInstalledSequence) {

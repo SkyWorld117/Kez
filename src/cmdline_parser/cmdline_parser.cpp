@@ -7,6 +7,7 @@
 #include <uconf_generator/uconf_generator.hpp>
 #include <utils/bash_utils.hpp>
 #include <utils/colored_io.hpp>
+#include <utils/string_utils.hpp>
 #include <utils/yaml_utils.hpp>
 
 void apply_cmdline_config(YAML::Node user_config, const std::vector<std::string>& config_options) {
@@ -68,6 +69,21 @@ void write_install_plan(const BashCommandPlan& plan, const std::filesystem::path
     output << "# kez-install-plan-v1\n";
     for (const PackageCommands& package : plan) {
         output << "kez_plan_begin " << shell_single_quote(package.package) << '\n';
+        YAML::Node record;
+        record["format"]                      = 1;
+        record["package"]                     = package.package;
+        record["commands"]                    = package.commands;
+        record["dependencies"]                = package.dependencies;
+        record["state_prefix"]                = package.state_prefix.string();
+        record["python_distribution"]         = package.python_distribution;
+        record["requires_python_environment"] = package.requires_python_environment;
+        record["build_inputs"]                = package.build_inputs;
+        const std::string fingerprint         = package.fingerprint.empty()
+                                                    ? content_fingerprint(YAML::Dump(record))
+                                                    : package.fingerprint;
+        record["fingerprint"]                 = fingerprint;
+        output << "kez_plan_provenance " << shell_single_quote(fingerprint) << " "
+               << shell_single_quote(YAML::Dump(record)) << '\n';
         if (!package.state_prefix.empty())
             output << "kez_plan_state_prefix " << shell_single_quote(package.state_prefix.string())
                    << '\n';
