@@ -19,6 +19,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <utils/bash_utils.hpp>
 
 namespace {
 
@@ -142,6 +143,54 @@ namespace {
         write(path_ / "not-a-directory", "file\n");
         ASSERT_EQ(pack("zip -qr source.zip payload"), 0);
         EXPECT_NE(unpack("source.zip", "not-a-directory"), 0);
+    }
+
+    TEST_F(UnpackScript, SourceCacheRoundTripsDirectoriesFilesAndHiddenContents) {
+        const auto helper  = std::filesystem::path(KEZ_SOURCE_DIR) / "tools/source_cache.sh";
+        const auto cache   = path_ / "cache with spaces" / "archive.tar.gz";
+        const auto command = "KEZ_HOME=" + shell_single_quote(KEZ_SOURCE_DIR) + " bash " +
+                             shell_single_quote(helper.string());
+        std::filesystem::create_directories(path_ / "source");
+        write(path_ / "source/.hidden", "hidden payload\n");
+        ASSERT_EQ(pack(command + " store " + shell_single_quote(cache.string())), 0);
+        std::filesystem::remove_all(path_ / "source");
+        ASSERT_EQ(pack(command + " restore " + shell_single_quote(cache.string())), 0);
+        EXPECT_EQ(read(path_ / "source/.hidden"), "hidden payload\n");
+        std::filesystem::remove_all(path_ / "source");
+        write(path_ / "source", "installer payload\n");
+        ASSERT_EQ(pack(command + " store " + shell_single_quote(cache.string())), 0);
+        std::filesystem::remove(path_ / "source");
+        ASSERT_EQ(pack(command + " restore " + shell_single_quote(cache.string()) + " file"), 0);
+        EXPECT_EQ(read(path_ / "source"), "installer payload\n");
+    }
+
+    TEST_F(UnpackScript, SourceCacheDiscardsCorruptionAndPreservesOldEntriesOnStoreFailure) {
+        const auto helper  = std::filesystem::path(KEZ_SOURCE_DIR) / "tools/source_cache.sh";
+        const auto cache   = path_ / "archive.tar.gz";
+        const auto command = "KEZ_HOME=" + shell_single_quote(KEZ_SOURCE_DIR) + " bash " +
+                             shell_single_quote(helper.string());
+        write(cache, "incomplete cache");
+        EXPECT_NE(pack(command + " restore " + shell_single_quote(cache.string())), 0);
+        EXPECT_FALSE(std::filesystem::exists(cache));
+        EXPECT_FALSE(std::filesystem::exists(path_ / "source"));
+        std::filesystem::create_directories(path_ / "source");
+        write(path_ / "source/file", "valid contents\n");
+        ASSERT_EQ(pack(command + " store " + shell_single_quote(cache.string())), 0);
+        const auto previous = read(cache);
+        std::filesystem::create_directories(path_ / "fake-bin");
+        write(path_ / "fake-bin/tar", "#!/bin/sh\nexit 23\n");
+        std::filesystem::permissions(path_ / "fake-bin/tar", std::filesystem::perms::owner_exec,
+                                     std::filesystem::perm_options::add);
+        EXPECT_NE(
+            pack("PATH=" + shell_single_quote((path_ / "fake-bin").string() + ":/usr/bin:/bin") +
+                 " " + command + " store " + shell_single_quote(cache.string())),
+            0);
+        EXPECT_EQ(read(cache), previous);
+        for (const auto& entry : std::filesystem::directory_iterator(path_)) {
+            EXPECT_EQ(entry.path().filename().string().find("archive.tar.gz.tmp."),
+                      std::string::npos);
+            EXPECT_EQ(entry.path().filename().string().find(".kez-source."), std::string::npos);
+        }
     }
 
 }  // namespace

@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <cstdint>
 #include <string>
 #include <utils/colored_io.hpp>
 #include <utils/string_utils.hpp>
@@ -234,4 +235,12 @@ bool is_shell_assignment(const std::string& name) {
         return character == '_' || std::isupper(static_cast<unsigned char>(character)) ||
                std::isdigit(static_cast<unsigned char>(character));
     });
+}
+
+std::string content_fingerprint(std::string_view contents) {
+    std::uint64_t hash = 14695981039346656037ull;
+    for (const unsigned char character : contents) hash = (hash ^ character) * 1099511628211ull;
+    char buffer[16];
+    const auto result = std::to_chars(buffer, buffer + sizeof(buffer), hash, 16);
+    return {buffer, result.ptr};
 }

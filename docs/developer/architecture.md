@@ -33,6 +33,12 @@ Version selection searches candidate recipes and backtracks when their transitiv
 requirements conflict. Only selected recipes contribute constraints, so an older
 compatible recipe is not rejected because of its latest recipe's dependencies.
 
+Source cache filenames include the resolved source type, URL and Git reference
+in addition to any recipe cache key. `tools/source_cache.sh` locks each cache
+entry, publishes complete archives by atomic rename, and discards invalid entries
+before the generated plan fetches a replacement. Cache identities are metadata
+fingerprints, not download authentication checksums.
+
 When any plan entry requires Python, the executor inserts one internal
 `.kez-python-environment` node. It depends on the plan's `python` package and
 uses `scripts/python_env.sh` to turn every `Toolchain::Python` plan node into an

@@ -20,6 +20,13 @@
 
 namespace {
 
+    TEST(StringUtils, ContentFingerprintsAreStableAndIncludeEmbeddedNulls) {
+        EXPECT_EQ(content_fingerprint(""), "cbf29ce484222325");
+        EXPECT_EQ(content_fingerprint("hello"), "a430d84680aabd0b");
+        EXPECT_NE(content_fingerprint(std::string("hello\0world", 11)),
+                  content_fingerprint("hello"));
+    }
+
     class TemporaryUtilsFiles : public ::testing::Test {
        protected:
         void SetUp() override {

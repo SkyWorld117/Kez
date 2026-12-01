@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 /**
@@ -177,3 +178,11 @@ std::string join(const std::vector<std::string>& values, const std::string& sepa
  *         false otherwise.
  */
 bool is_shell_assignment(const std::string& name);
+
+/**
+ * @brief Stable FNV-1a identity for cache keys and installation metadata.
+ * @param contents Bytes to identify, including any embedded nulls.
+ * @return Hexadecimal 64-bit fingerprint, stable across processes and architectures.
+ * @note This is not a cryptographic checksum and must not authenticate downloads.
+ */
+std::string content_fingerprint(std::string_view contents);

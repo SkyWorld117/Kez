@@ -25,6 +25,7 @@
 #include <utility>
 #include <utils/bash_utils.hpp>
 #include <utils/file_utils.hpp>
+#include <utils/string_utils.hpp>
 #include <vector>
 
 namespace {
@@ -182,6 +183,34 @@ recipe:
             result.parallel_jobs    = 8;
             result.architecture     = "x86_64";
             return result;
+        }
+
+        /** @brief Expected cache identity for resolved source metadata. */
+        std::filesystem::path source_cache(
+            const std::string& name, SourceType type, const std::string& url,
+            const std::string& tag              = "",
+            const std::filesystem::path& prefix = "/opt/.cache") const {
+            return prefix / (name + "-" +
+                             content_fingerprint(std::to_string(static_cast<int>(type)) + "\n" +
+                                                 url + "\n" + tag) +
+                             ".tar.gz");
+        }
+
+        std::string store_source(const std::filesystem::path& cache) const {
+            return "bash " + shell_single_quote((path_ / "tools/source_cache.sh").string()) +
+                   " store " + shell_single_quote(cache.string());
+        }
+
+        std::string stored_source(const PackageCommands& package) const {
+            const std::string marker = "source_cache.sh' store '";
+            for (const auto& command : package.commands) {
+                const auto position = command.find(marker);
+                if (position != std::string::npos)
+                    return command.substr(position + marker.size(),
+                                          command.size() - position - marker.size() - 1);
+            }
+            ADD_FAILURE() << "Missing source cache store command";
+            return {};
         }
 
         /** @brief Isolate host metadata and distro mappings from process-wide YAML caches. */
@@ -436,8 +465,9 @@ recipe:
                 {"bash '" + (path_ / "tools" / "shallow_clone.sh").string() +
                      "' 'https://example.invalid/library.git' 'v1' source",
                  "mkdir -p '/opt/.cache'",
-                 "tar -czf '/opt/.cache/library-v1.tar.gz' --format=posix -z source", "cd source",
-                 "make -j8", "make -j8 install", drop_libtool_archives("library")}));
+                 store_source(source_cache("library-v1", SourceType::Git,
+                                           "https://example.invalid/library.git", "v1")),
+                 "cd source", "make -j8", "make -j8 install", drop_libtool_archives("library")}));
 
         EXPECT_EQ(plan[1].package, "application");
         EXPECT_EQ(plan[1].dependencies, std::vector<std::string>({"library"}));
@@ -451,7 +481,8 @@ recipe:
         EXPECT_EQ(commands[2], "rm 'source.tar.gz'");
         EXPECT_EQ(commands[3], "mkdir -p '/opt/.cache'");
         EXPECT_EQ(commands[4],
-                  "tar -czf '/opt/.cache/application-2.0.tar.gz' --format=posix -z source");
+                  store_source(source_cache("application-2.0", SourceType::Tarball,
+                                            "https://example.invalid/application-x86_64.tar.gz")));
         EXPECT_EQ(commands[5], "cd source");
         EXPECT_EQ(commands[6],
                   "if [[ -e .git ]]; then git apply '" +
@@ -581,25 +612,93 @@ recipe:
                     parser_settings.cache_prefix =
                         path_ / type / (custom_key ? "custom-cache" : "cache") / version;
                     const auto cache_file =
-                        parser_settings.cache_prefix /
-                        ((custom_key ? "custom-" : "application-") + version + ".tar.gz");
+                        source_cache((custom_key ? "custom-" : "application-") + version,
+                                     type == "git" ? SourceType::Git : SourceType::Tarball,
+                                     type == "git" ? "https://example.invalid/application.git"
+                                                   : release["url"].as<std::string>(),
+                                     type == "git" ? release["tag"].as<std::string>() : "",
+                                     parser_settings.cache_prefix);
                     const BashCommandPlan plan = parse_user_config(user_config, parser_settings);
                     ASSERT_EQ(plan.size(), 1U);
                     EXPECT_NE(std::find(plan[0].commands.begin(), plan[0].commands.end(),
-                                        "tar -czf '" + cache_file.string() +
-                                            "' --format=posix -z source"),
+                                        store_source(cache_file)),
                               plan[0].commands.end());
                     write_file(cache_file, "cached source snapshot");
                     const BashCommandPlan cached_plan =
                         parse_user_config(user_config, parser_settings);
                     ASSERT_EQ(cached_plan.size(), 1U);
-                    EXPECT_EQ(cached_plan[0].commands,
-                              std::vector<std::string>({"tar -xzf '" + cache_file.string() + "'",
-                                                        "cd source", "echo built",
-                                                        drop_libtool_archives("application")}));
+                    ASSERT_EQ(cached_plan[0].commands.size(), 4U);
+                    EXPECT_NE(cached_plan[0].commands[0].find("restore '" + cache_file.string() +
+                                                              "' directory; then"),
+                              std::string::npos);
+                    EXPECT_NE(cached_plan[0].commands[0].find(store_source(cache_file)),
+                              std::string::npos);
+                    EXPECT_EQ(cached_plan[0].commands[1], "cd source");
                 }
             }
         }
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase,
+           SeparatesResolvedSourceIdentitiesAndRepairsCorruptCaches) {
+        write_package("tool", R"(
+recipe:
+  name: tool
+  type: package
+  source:
+    type: tarball
+    releases:
+      - version: '1.0'
+        url: https://example.invalid/tool-${kez.arch}.tar.gz
+  build:
+    postprocessing: echo built
+)");
+        const auto config     = gen_user_config({"tool"}, false, "system");
+        auto selected         = settings();
+        selected.kez_home     = KEZ_SOURCE_DIR;
+        selected.cache_prefix = path_ / "cache";
+        const auto first      = parse_user_config(config, selected);
+        const auto cache      = stored_source(first[0]);
+        selected.architecture = "arm64";
+        EXPECT_NE(stored_source(parse_user_config(config, selected)[0]), cache);
+        selected.architecture = "x86_64";
+        write_file(cache, "broken gzip stream");
+        const auto cached = parse_user_config(config, selected);
+        ASSERT_NE(cached[0].commands[0].find("restore"), std::string::npos);
+
+        write_file(path_ / "payload/source/.hidden", "source payload\n");
+        const auto archive = path_ / "download.tar.gz";
+        ASSERT_EQ(std::system(("tar -czf " + shell_single_quote(archive.string()) + " -C " +
+                               shell_single_quote((path_ / "payload").string()) + " source")
+                                  .c_str()),
+                  0);
+        write_file(path_ / "fake-bin/wget",
+                   "#!/bin/bash\nset -eu\n"
+                   "for argument; do case $argument in --output-document=*) "
+                   "output=${argument#*=};; esac; done\n"
+                   "cp -- " +
+                       shell_single_quote(archive.string()) +
+                       " \"$output\"\n"
+                       "printf x >> " +
+                       shell_single_quote((path_ / "fetches").string()) + "\n");
+        std::filesystem::permissions(path_ / "fake-bin/wget", std::filesystem::perms::owner_exec,
+                                     std::filesystem::perm_options::add);
+        auto commands = cached[0].commands;
+        commands.pop_back();  // Test source commands without finalizing an artificial prefix.
+        const auto script = "export KEZ_HOME=" + shell_single_quote(KEZ_SOURCE_DIR) +
+                            "\nexport PATH=" + shell_single_quote((path_ / "fake-bin").string()) +
+                            ":\"$PATH\"\n" + join(commands, "\n");
+        const auto work   = path_ / "work";
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            std::filesystem::remove_all(work);
+            std::filesystem::create_directories(work);
+            EXPECT_EQ(std::system(("cd " + shell_single_quote(work.string()) + " && bash -e -c " +
+                                   shell_single_quote(script))
+                                      .c_str()),
+                      0);
+            EXPECT_EQ(read_file((work / "source/.hidden").string()), "source payload\n");
+        }
+        EXPECT_EQ(read_file((path_ / "fetches").string()), "x");
     }
 
     TEST_F(TemporaryUserConfigParserDatabase, AppliesPatchToNonGitLocalSource) {
@@ -1198,7 +1297,7 @@ recipe:
                                             return command.find(url_suffix) != std::string::npos;
                                         }));
                 const std::string cache_file =
-                    "hpcx-2.50-" + distribution + "-cuda13-" + archive_architecture + ".tar.gz";
+                    "hpcx-2.50-" + distribution + "-cuda13-" + archive_architecture + "-";
                 EXPECT_TRUE(std::any_of(plan[0].commands.begin(), plan[0].commands.end(),
                                         [&cache_file](const auto& command) {
                                             return command.find(cache_file) != std::string::npos;
@@ -1267,28 +1366,22 @@ recipe:
                     architecture == "arm64" ? "sbsa" : "x86_64";
                 parser_settings.architecture_variants["nvidia-hpc-benchmarks"] =
                     archive_architecture;
-                const std::string cache_file =
-                    (parser_settings.cache_prefix / ("nvidia-hpc-benchmarks-26.02-" + family + "-" +
-                                                     archive_architecture + ".tar.gz"))
-                        .string();
                 const BashCommandPlan plan = parse_user_config(user_config, parser_settings);
                 ASSERT_EQ(plan.size(), 1U);
                 EXPECT_NE(plan[0].commands.front().find("nvidia_hpc_benchmarks_" + family +
                                                         "/linux-" + archive_architecture + "/"),
                           std::string::npos);
-                EXPECT_NE(std::find(plan[0].commands.begin(), plan[0].commands.end(),
-                                    "tar -czf '" + cache_file + "' --format=posix -z source"),
-                          plan[0].commands.end());
+                const std::string cache_file = stored_source(plan[0]);
+                EXPECT_NE(cache_file.find("nvidia-hpc-benchmarks-26.02-" + family + "-" +
+                                          archive_architecture + "-"),
+                          std::string::npos);
 
                 write_file(cache_file, "cached archive for this MPI family and architecture");
                 const BashCommandPlan cached_plan = parse_user_config(user_config, parser_settings);
                 ASSERT_EQ(cached_plan.size(), 1U);
-                EXPECT_EQ(cached_plan[0].commands.front(), "tar -xzf '" + cache_file + "'");
-                EXPECT_FALSE(std::any_of(cached_plan[0].commands.begin(),
-                                         cached_plan[0].commands.end(),
-                                         [](const std::string& command) {
-                                             return command.find("wget ") != std::string::npos;
-                                         }));
+                EXPECT_NE(cached_plan[0].commands.front().find("restore '" + cache_file + "'"),
+                          std::string::npos);
+                EXPECT_NE(cached_plan[0].commands.front().find("wget "), std::string::npos);
             }
         }
     }
@@ -2033,7 +2126,9 @@ recipe:
         // the cached tarball holds the source tree rather than the payload file.
         EXPECT_EQ(commands[2], "rm source.gz");
         EXPECT_EQ(commands[3], "mkdir -p '/opt/.cache'");
-        EXPECT_EQ(commands[4], "tar -czf '/opt/.cache/tool-1.2.3.tar.gz' --format=posix -z source");
+        EXPECT_EQ(commands[4],
+                  store_source(source_cache("tool-1.2.3", SourceType::GZip,
+                                            "https://example.invalid/tool-linux-x86_64.gz")));
         EXPECT_EQ(commands[5], "cd source");
         // The unpack directory and the decompressed payload share the name "source",
         // so the recipe renames it on install. gzip restores no file mode, hence the

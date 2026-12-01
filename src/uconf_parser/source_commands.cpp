@@ -4,6 +4,7 @@
 #include <string>
 #include <uconf_parser/parser_internal.hpp>
 #include <utils/bash_utils.hpp>
+#include <utils/string_utils.hpp>
 #include <utils/yaml_utils.hpp>
 #include <vector>
 
@@ -58,7 +59,8 @@ namespace {
      */
     void append_remote_source_commands(const ParsedUserPackage& package, const Release& release,
                                        UserConfigParserContext& context,
-                                       std::vector<std::string>& commands) {
+                                       std::vector<std::string>& output) {
+        std::vector<std::string> commands;
         const Source& source    = *package.database_config->source;
         const bool cache_source = source.type != SourceType::Git ||
                                   (release.version != "main" && release.version != "master");
@@ -71,101 +73,102 @@ namespace {
                                   "' must resolve to a non-empty filename without directories");
             }
         }
+        if (source.type == SourceType::Script && !release.url.has_value()) return;
+        const std::string url = resolve_parser_scalar(
+            source.type == SourceType::Git ? *source.url : *release.url, context);
+        const std::string tag =
+            source.type == SourceType::Git ? resolve_parser_scalar(*release.tag, context) : "";
+        cache_name += "-" + content_fingerprint(std::to_string(static_cast<int>(source.type)) +
+                                                "\n" + url + "\n" + tag);
         const std::filesystem::path cache_path =
             context.settings.cache_prefix / (cache_name + ".tar.gz");
-
-        // Attempt to use a cached tarball of the already-unpacked source tree.
-        // Returns true and appends extract + cd commands when the cache exists.
-        auto use_cache = [&](bool source_is_file) {
-            if (!cache_source || !std::filesystem::exists(cache_path)) {
-                return false;
-            }
-            if (std::filesystem::is_directory(cache_path)) {
-                user_config_error("cache path exists but is not a file: " + cache_path.string());
-            }
-            commands.push_back("tar -xzf " + shell_single_quote(cache_path.string()));
-            if (!source_is_file) {
-                commands.push_back("cd source");
-            }
-            return true;
-        };
+        const std::string cache_helper =
+            "bash " +
+            shell_single_quote((context.settings.kez_home / "tools/source_cache.sh").string());
 
         // Archive the current `source` directory into the cache as a tarball.
         auto pack_as_cache = [&]() {
             if (!cache_source) return;
             commands.push_back("mkdir -p " +
                                shell_single_quote(context.settings.cache_prefix.string()));
-            commands.push_back("tar -czf " + shell_single_quote(cache_path.string()) +
-                               " --format=posix -z source");
+            commands.push_back(cache_helper + " store " + shell_single_quote(cache_path.string()));
         };
 
-        if (source.type == SourceType::Git) {
-            if (use_cache(false)) return;
-            const std::string url = resolve_parser_scalar(*source.url, context);
-            const std::string tag = resolve_parser_scalar(*release.tag, context);
-            const std::filesystem::path helper =
-                context.settings.kez_home / "tools" / "shallow_clone.sh";
-            commands.push_back("bash " + shell_single_quote(helper.string()) + " " +
-                               shell_single_quote(url) + " " + shell_single_quote(tag) + " source");
-            pack_as_cache();
-            commands.push_back("cd source");
-            return;
-        }
-
-        if (!release.url.has_value()) {
-            if (source.type == SourceType::Script) {
+        const auto fetch = [&]() {
+            if (source.type == SourceType::Git) {
+                const std::filesystem::path helper =
+                    context.settings.kez_home / "tools" / "shallow_clone.sh";
+                commands.push_back("bash " + shell_single_quote(helper.string()) + " " +
+                                   shell_single_quote(url) + " " + shell_single_quote(tag) +
+                                   " source");
+                pack_as_cache();
+                commands.push_back("cd source");
                 return;
             }
-            user_config_error("release '" + release.version + "' for package '" +
-                              package.requested_name + "' has no URL");
-        }
 
-        const std::string url = resolve_parser_scalar(*release.url, context);
-        if (source.type == SourceType::Script) {
-            if (use_cache(true)) return;
-            commands.push_back(
-                "wget --quiet --show-progress --no-check-certificate --output-document=source " +
-                shell_single_quote(url));
-            pack_as_cache();
-            return;
-        }
+            if (!release.url.has_value()) {
+                if (source.type == SourceType::Script) {
+                    return;
+                }
+                user_config_error("release '" + release.version + "' for package '" +
+                                  package.requested_name + "' has no URL");
+            }
 
-        const std::filesystem::path helper = context.settings.kez_home / "tools" / "unpack.sh";
-        if (source.type == SourceType::Zip) {
-            if (use_cache(false)) return;
+            if (source.type == SourceType::Script) {
+                commands.push_back("wget --quiet --show-progress --no-check-certificate "
+                                   "--output-document=source " +
+                                   shell_single_quote(url));
+                pack_as_cache();
+                return;
+            }
+
+            const std::filesystem::path helper = context.settings.kez_home / "tools" / "unpack.sh";
+            if (source.type == SourceType::Zip) {
+                commands.push_back("wget --quiet --show-progress --no-check-certificate "
+                                   "--output-document=source.zip " +
+                                   shell_single_quote(url));
+                commands.push_back("bash " + shell_single_quote(helper.string()) +
+                                   " source.zip source");
+                commands.push_back("rm source.zip");
+                pack_as_cache();
+                commands.push_back("cd source");
+                return;
+            }
+            if (source.type == SourceType::GZip) {
+                commands.push_back("wget --quiet --show-progress --no-check-certificate "
+                                   "--output-document=source.gz " +
+                                   shell_single_quote(url));
+                commands.push_back("bash " + shell_single_quote(helper.string()) +
+                                   " source.gz source");
+                commands.push_back("rm source.gz");
+                pack_as_cache();
+                commands.push_back("cd source");
+                return;
+            }
+
+            const std::string extension = tarball_extension(url);
+            const std::string archive   = "source" + extension;
             commands.push_back("wget --quiet --show-progress --no-check-certificate "
-                               "--output-document=source.zip " +
-                               shell_single_quote(url));
-            commands.push_back("bash " + shell_single_quote(helper.string()) +
-                               " source.zip source");
-            commands.push_back("rm source.zip");
+                               "--output-document=" +
+                               shell_single_quote(archive) + " " + shell_single_quote(url));
+            commands.push_back("bash " + shell_single_quote(helper.string()) + " " +
+                               shell_single_quote(archive) + " source");
+            commands.push_back("rm " + shell_single_quote(archive));
             pack_as_cache();
             commands.push_back("cd source");
-            return;
+        };
+        fetch();
+        if (cache_source && std::filesystem::exists(cache_path)) {
+            const bool source_is_file = source.type == SourceType::Script;
+            if (!source_is_file) commands.pop_back();  // cd source follows either restore or fetch.
+            output.push_back("if ! " + cache_helper + " restore " +
+                             shell_single_quote(cache_path.string()) +
+                             (source_is_file ? " file" : " directory") + "; then\n" +
+                             join(commands, "\n") + "\nfi");
+            if (!source_is_file) output.push_back("cd source");
+        } else {
+            output.insert(output.end(), commands.begin(), commands.end());
         }
-        if (source.type == SourceType::GZip) {
-            if (use_cache(false)) return;
-            commands.push_back("wget --quiet --show-progress --no-check-certificate "
-                               "--output-document=source.gz " +
-                               shell_single_quote(url));
-            commands.push_back("bash " + shell_single_quote(helper.string()) + " source.gz source");
-            commands.push_back("rm source.gz");
-            pack_as_cache();
-            commands.push_back("cd source");
-            return;
-        }
-
-        if (use_cache(false)) return;
-        const std::string extension = tarball_extension(url);
-        const std::string archive   = "source" + extension;
-        commands.push_back("wget --quiet --show-progress --no-check-certificate "
-                           "--output-document=" +
-                           shell_single_quote(archive) + " " + shell_single_quote(url));
-        commands.push_back("bash " + shell_single_quote(helper.string()) + " " +
-                           shell_single_quote(archive) + " source");
-        commands.push_back("rm " + shell_single_quote(archive));
-        pack_as_cache();
-        commands.push_back("cd source");
     }
 
 }  // namespace
