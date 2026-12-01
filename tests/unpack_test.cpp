@@ -107,4 +107,41 @@ namespace {
         EXPECT_EQ(read(path_ / "dest" / "file.txt"), "short suffix payload\n");
     }
 
+    TEST_F(UnpackScript, PreservesHiddenZipFilesWithAndWithoutACommonDirectory) {
+        std::filesystem::create_directories(path_ / "payload" / ".config");
+        write(path_ / "payload" / "visible", "visible\n");
+        write(path_ / "payload" / ".hidden", "hidden\n");
+        write(path_ / "payload" / ".config" / "settings", "settings\n");
+        ASSERT_EQ(pack("zip -qr source.zip payload"), 0);
+        ASSERT_EQ(unpack("source.zip", "dest"), 0);
+        EXPECT_EQ(read(path_ / "dest" / ".hidden"), "hidden\n");
+        EXPECT_EQ(read(path_ / "dest" / ".config" / "settings"), "settings\n");
+
+        ASSERT_EQ(pack("cd payload && zip -qr ../flat.zip ."), 0);
+        ASSERT_EQ(unpack("flat.zip", "flat"), 0);
+        EXPECT_EQ(read(path_ / "flat" / ".hidden"), "hidden\n");
+        EXPECT_EQ(read(path_ / "flat" / "visible"), "visible\n");
+    }
+
+    TEST_F(UnpackScript, ExtractsAZipContainingOnlyHiddenFiles) {
+        std::filesystem::create_directories(path_ / "payload");
+        write(path_ / "payload" / ".hidden", "required\n");
+        ASSERT_EQ(pack("zip -q source.zip payload/.hidden"), 0);
+        ASSERT_EQ(unpack("source.zip", "dest"), 0);
+        EXPECT_EQ(read(path_ / "dest" / ".hidden"), "required\n");
+    }
+
+    TEST_F(UnpackScript, RejectsMissingAndCorruptArchivesAndInvalidDestinations) {
+        EXPECT_NE(unpack("missing.zip", "dest"), 0);
+        for (const std::string name : {"broken.zip", "broken.tar.gz", "broken.gz"}) {
+            write(path_ / name, "not an archive\n");
+            EXPECT_NE(unpack(name, "dest"), 0) << name;
+        }
+        std::filesystem::create_directories(path_ / "payload");
+        write(path_ / "payload" / "file", "payload\n");
+        write(path_ / "not-a-directory", "file\n");
+        ASSERT_EQ(pack("zip -qr source.zip payload"), 0);
+        EXPECT_NE(unpack("source.zip", "not-a-directory"), 0);
+    }
+
 }  // namespace

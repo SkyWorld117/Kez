@@ -1,5 +1,7 @@
 #!/bin/bash
-ARCHIVE=$1
+set -Eeuo pipefail
+
+ARCHIVE=${1:-}
 DEST=${2:-source}
 
 if [ -z "$ARCHIVE" ]; then
@@ -51,7 +53,7 @@ END {
     tar -xf "$tarball" -C "$dest" --strip-components="$strip_components"
 }
 
-extract_zip() {
+extract_zip() (
     local zipfile=$1
     local dest=$2
     local common_len
@@ -102,14 +104,14 @@ NR==1 {
 }')
 
     tmpdir=$(mktemp -d)
+    trap 'rm -rf -- "$tmpdir"' EXIT
     unzip -q "$zipfile" -d "$tmpdir"
     if [ -d "$tmpdir/$common_path" ]; then
-        mv "$tmpdir/$common_path"/* "$dest"/
+        cp -a -- "$tmpdir/$common_path/." "$dest/"
     else
-        mv "$tmpdir"/* "$dest"/
+        cp -a -- "$tmpdir/." "$dest/"
     fi
-    rm -rf "$tmpdir"
-}
+)
 
 extract_gz() {
     local gzfile=$1
