@@ -227,6 +227,17 @@ namespace {
         return apply_parser_conditions(configurable, base, context);
     }
 
+    /** @brief Resolve an option or environment value while rejecting reference cycles. */
+    std::string resolve_named_value(const std::string& name, const std::string& value,
+                                    UserConfigParserContext& context) {
+        if (!context.resolving_templates.emplace(name).second) {
+            user_config_error("cyclic template reference involving '" + name + "'");
+        }
+        const std::string result = resolve_parser_scalar(value, context);
+        context.resolving_templates.erase(name);
+        return result;
+    }
+
     /** @brief Resolves a declared property value from a PackageConfig, applying conditions and recursive template resolution. */
     std::string resolve_declared_property(const std::string& template_name,
                                           const PackageConfig& config,
@@ -409,7 +420,7 @@ namespace {
             if (get_selected_option_value(state->second).empty()) {
                 user_config_error("template option '" + key + "' has no value");
             }
-            return resolve_parser_scalar(get_selected_option_value(state->second), context);
+            return resolve_named_value(key, get_selected_option_value(state->second), context);
         }
         if (property_name.rfind("env.", 0) == 0) {
             const PackageConfigPtr config = parser_package_config(context, package_name);
@@ -419,7 +430,7 @@ namespace {
                 user_config_error("template references unresolved environment variable '" + key +
                                   "'");
             }
-            return resolve_parser_scalar(value->second, context);
+            return resolve_named_value(key, value->second, context);
         }
         if (property_name == "prefix") {
             return parser_package_prefix(package_name, context);

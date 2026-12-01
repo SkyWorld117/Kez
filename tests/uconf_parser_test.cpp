@@ -2775,6 +2775,55 @@ recipe:
         EXPECT_EQ(plan.back().commands[0].find("install-sdk"), std::string::npos);
     }
 
+    TEST_F(TemporaryUserConfigParserDatabase, RejectsCyclicOptionAndEnvironmentTemplates) {
+        write_package("root", R"(
+recipe:
+  name: root
+  type: package
+  build:
+    configurations:
+      command: echo root
+      environment:
+        - name: A
+          user_configurable: true
+          default: initial
+        - name: B
+          user_configurable: true
+          default: initial
+      options:
+        - name: feature
+          user_configurable: true
+          enabled_value:
+            default: resolved
+)");
+        const auto base = gen_user_config({"root"}, false, "system");
+        for (const std::string reference :
+             {"${root.env.A}", "${root.env.B}", "${root.config.feature}"}) {
+            auto config                       = YAML::Clone(base);
+            auto values                       = config["kez"]["root"]["build"]["configurations"];
+            values["environment"][0]["value"] = reference;
+            values["environment"][1]["value"] = "${root.env.A}";
+            values["options"][0]["enabled_value"] = "${root.env.A}";
+            EXPECT_EXIT(parse_user_config(config, settings()),
+                        testing::ExitedWithCode(EXIT_FAILURE), "cyclic template reference");
+        }
+        auto self_option = YAML::Clone(base);
+        self_option["kez"]["root"]["build"]["configurations"]["options"][0]["enabled_value"] =
+            "${root.config.feature}";
+        EXPECT_EXIT(parse_user_config(self_option, settings()),
+                    testing::ExitedWithCode(EXIT_FAILURE), "cyclic template reference");
+
+        auto chain                        = YAML::Clone(base);
+        auto values                       = chain["kez"]["root"]["build"]["configurations"];
+        values["environment"][0]["value"] = "${root.env.B}";
+        values["environment"][1]["value"] = "${root.config.feature}";
+        const auto plan                   = parse_user_config(chain, settings());
+        ASSERT_EQ(plan.size(), 1U);
+        EXPECT_NE(
+            std::find(plan[0].commands.begin(), plan[0].commands.end(), "export A=\"resolved\""),
+            plan[0].commands.end());
+    }
+
     TEST_F(TemporaryUserConfigParserDatabase, RejectsMissingMinorVersionComponent) {
         write_package("mypkg", R"(
 recipe:
