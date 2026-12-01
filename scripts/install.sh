@@ -160,6 +160,23 @@ lock_install_environments() {
     done < <(printf '%s\0' "${prefixes[@]}" | sort -zu)
 }
 
+# A rebuild may overwrite installed files before failing. Remove the success
+# marker before any package in the rebuild plan starts, including dependents
+# that will remain pending if their prerequisite fails.
+invalidate_package_state() {
+    local package=$1
+    local state_file="${package_state_prefixes[${package_indices[$package]}]}/state.yaml"
+    local temporary
+    package_is_recorded "$package" || return 0
+    temporary=$(mktemp "${state_file}.tmp.XXXXXX")
+    if [[ $state_format == map ]]; then
+        PACKAGE_NAME=$package yq 'del(.state[strenv(PACKAGE_NAME)])' "$state_file" > "$temporary"
+    else
+        grep -Fvx -- "  - $package" "$state_file" > "$temporary"
+    fi
+    mv -f -- "$temporary" "$state_file"
+}
+
 mark_dirty() {
     progress_ui_dirty[$1]=1
 }
@@ -338,6 +355,8 @@ for index in "${!plan_packages[@]}"; do
         package_status[$index]=skipped
         package_command_progress[$index]=${package_command_counts[$index]}
         mark_dirty "$index"
+    elif [[ $force == true ]]; then
+        invalidate_package_state "$package"
     fi
 done
 

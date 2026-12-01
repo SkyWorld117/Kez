@@ -339,6 +339,29 @@ kez:
         std::filesystem::remove_all(directory);
     }
 
+    TEST(CommandLineParser, FailedForcedRebuildInvalidatesPackagesAndPendingDependents) {
+        const auto directory = std::filesystem::temp_directory_path() /
+                               ("kez-force-failure-" + std::to_string(getpid()));
+        std::filesystem::remove_all(directory);
+        const auto target = directory / "target";
+        const auto plan   = directory / "plan.sh";
+        write_install_plan({{"dependency", {"true"}, {}}, {"consumer", {"true"}, {"dependency"}}},
+                           plan);
+        const auto executor = test_executor(target, plan);
+        ASSERT_EQ(std::system(executor.c_str()), 0);
+        write_install_plan({{"dependency", {"false"}, {}}, {"consumer", {"true"}, {"dependency"}}},
+                           plan);
+        EXPECT_NE(std::system((executor + " --force").c_str()), 0);
+        EXPECT_EQ(read_file((target / "state.yaml").string()), "state:\n");
+        EXPECT_NE(std::system(executor.c_str()), 0);
+        write_install_plan({{"dependency", {"true"}, {}}, {"consumer", {"true"}, {"dependency"}}},
+                           plan);
+        EXPECT_EQ(std::system(executor.c_str()), 0);
+        EXPECT_EQ(read_file((target / "state.yaml").string()),
+                  "state:\n  - dependency\n  - consumer\n");
+        std::filesystem::remove_all(directory);
+    }
+
     TEST(CommandLineParser, ConcurrentInstallersCannotModifyTheSameOrSharedEnvironment) {
         const auto directory = std::filesystem::temp_directory_path() /
                                ("kez-install-locks-" + std::to_string(getpid()));
@@ -489,6 +512,18 @@ esac
         ASSERT_EQ(std::system(executor.c_str()), 0);
         EXPECT_EQ(read_file(counter.string()), "x\n");
         EXPECT_EQ(read_file((target / "state.yaml").string()), "state:\n  test-package: 1.2.3\n");
+
+        write_install_plan(
+            {{"test-package", {"printf '2.0\\n' > \"$KEZ_PACKAGE_VERSION_FILE\""}, {}}}, plan);
+        ASSERT_EQ(std::system((executor + " --force").c_str()), 0);
+        EXPECT_EQ(YAML::LoadFile((target / "state.yaml").string())["state"]["test-package"]
+                      .as<std::string>(),
+                  "2.0");
+        write_install_plan({{"test-package", {"false"}, {}}}, plan);
+        EXPECT_NE(std::system((executor + " --force").c_str()), 0);
+        const auto state = YAML::LoadFile((target / "state.yaml").string());
+        EXPECT_FALSE(state["state"]["test-package"].IsDefined());
+        EXPECT_NE(std::system(executor.c_str()), 0);
 
         std::filesystem::remove_all(directory);
     }

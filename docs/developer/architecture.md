@@ -20,7 +20,9 @@ Database YAML      Dependencies     User Config        User Config      Shell Pl
 
 The executor holds exclusive locks on the target environment and every shared
 state prefix in its plan. A competing installer exits before modifying package
-state or working files.
+state or working files. Forced rebuilds remove success markers for the entire
+rebuild plan before execution, so failed prerequisites cannot leave dependent
+packages marked as successfully rebuilt.
 
 When any plan entry requires Python, the executor inserts one internal
 `.kez-python-environment` node. It depends on the plan's `python` package and
