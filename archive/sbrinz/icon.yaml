@@ -267,10 +267,6 @@ kez:
                       description: Multithreading library [ gnu | tbb ]
                       enabled: true
                       enabled_value: gnu
-                    - name: mpi-family
-                      description: Use MPI implementation (OpenMPI or MPICH) [ openmpi | intelmpi ]
-                      enabled: true
-                      enabled_value: openmpi
     intel-oneapi:
         version: 2026.1.0.192
     netcdf:

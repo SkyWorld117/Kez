@@ -86,10 +86,6 @@ kez:
                       description: Multithreading library [ gnu | tbb ]
                       enabled: true
                       enabled_value: gnu
-                    - name: mpi-family
-                      description: Use MPI implementation (OpenMPI or MPICH) [ openmpi | intelmpi ]
-                      enabled: true
-                      enabled_value: openmpi
     eigen:
         description: Eigen C++ Template Library for Linear Algebra
         version: 3.4.1

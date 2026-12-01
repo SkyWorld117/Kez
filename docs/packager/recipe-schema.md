@@ -135,6 +135,7 @@ Describes how Kez fetches the source code or prebuilt binaries.
 source:
   type: git | tarball | zip | script | pypi
   url: <repository_or_download_url>          # Used for git repos, or as fallback URL
+  cache_key: <source_cache_key>              # Optional template, without .tar.gz
   releases:
     - version: <release_version>
       url: <release_specific_url>            # Overrides top-level url for tarball/zip/script
@@ -143,6 +144,14 @@ source:
 
 For `script` type, `url` is optional — the script logic goes in `preprocessing`/`postprocessing`.
 For `pypi`, omit all URLs and tags; each release contains only its `version`.
+
+Downloaded source trees are cached as `<package>-<version>.tar.gz` by default.
+For archives that vary by configuration, set `cache_key` to a filename template
+including every relevant variant. For example, NVIDIA HPC Benchmarks uses
+`nvidia-hpc-benchmarks-${nvidia-hpc-benchmarks.version}-${mpi.family}-${kez.arch.nvidia-hpc-benchmarks}`
+to keep its MPI families and architectures separate. Both cache reads and writes
+use the resolved key. It must be non-empty and contain no directory components.
+This setting does not apply to Python distributions or local source directories.
 
 ### `dependencies`
 
@@ -409,6 +418,10 @@ Conditions are evaluated top-to-bottom. The value of the first `set` action whos
 condition matches is used. Actions `append` and `prepend` modify the value from previous
 matching conditions.
 
+When a condition compares an option's selected value, templates in that value
+are resolved before comparison. An internal option with default `${mpi.family}`
+can therefore be tested with `<package>.config.mpi-family true mpich`.
+
 **Condition syntax (EBNF):**
 
 ```ebnf
@@ -433,6 +446,7 @@ properties:
   c: <c_compiler>                       # For compiler or mpi types
   cxx: <cxx_compiler>                   # For compiler or mpi types
   fort: <fortran_compiler>              # For compiler or mpi types
+  family: openmpi | mpich               # For mpi types
   runtime_kind: gnu | clang | nvhpc | intel  # Compiler providers; enables private wrappers
   runtime_policy: vendor               # Prebuilt compilers can retain host tools like vendor SDKs
   runtime_skip_foreign: true            # Vendor policy only; report/preserve optional foreign assets
@@ -475,6 +489,20 @@ for the ABI boundaries between Kez and imported libraries.
 `${package.incflags}` and `${package.ldflags}` from them. `${package.ldflags}`
 uses the linker-driver syntax required by the package's selected compiler.
 Explicit `incflags` or `ldflags` properties override the derived form.
+
+MPI recipes declare `family` as `openmpi` or `mpich`. This describes the MPI
+implementation family independently of the package name: `openmpi` declares
+`family: openmpi`, while `mvapich` declares `family: mpich`. Dependents can use
+`${mpi.family}` in build option values and source URLs to select a configuration
+or binary archive automatically through the selected `mpi` implementation.
+For example, `https://example.org/tool-${tool.version}-${mpi.family}.tar.gz`
+selects the archive for the chosen family. Include `${mpi.family}` in
+`source.cache_key` when those archives contain different sources or binaries.
+
+MKL maps the `mpich` family to its `intelmpi` BLACS library suffix automatically;
+its BLAS/LAPACK interface does not require an MPI selection. OpenFOAM and SPUMA
+select `SYSTEMOPENMPI` for the `openmpi` family and the generic `SYSTEMMPI`
+configuration with explicit include/link flags for the `mpich` family.
 
 Vendor compilers use the bootstrap GCC for GNU headers and support files. A
 package needing newer GNU shared libraries should depend on `gcc` with a version
@@ -531,6 +559,7 @@ Template resolution works as follows:
 |---|---|---|
 | `${mpi.c}` | `${openmpi.prefix}/bin/mpicc` | `${mpich.prefix}/bin/mpicc` |
 | `${mpi.cxx}` | `${openmpi.prefix}/bin/mpicxx` | `${mpich.prefix}/bin/mpicxx` |
+| `${mpi.family}` | `openmpi` | `mpich` |
 
 A recipe that depends on `mpi` can reference `${mpi.cxx}` and the template
 resolver will redirect to the selected concrete package's property —

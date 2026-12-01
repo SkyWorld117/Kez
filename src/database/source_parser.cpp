@@ -49,12 +49,16 @@ namespace {
 
 Source parse_source(const YAML::Node& node, const std::string& path,
                     const DatabaseParserContext& context) {
-    check_keys(node, {"type", "url", "releases"}, path, context);
+    check_keys(node, {"type", "url", "releases", "cache_key"}, path, context);
 
     Source result;
     result.type =
         parse_source_type(required_node(node, "type", path, context), path + ".type", context);
-    result.url = optional_scalar(node, "url", path, context);
+    result.url       = optional_scalar(node, "url", path, context);
+    result.cache_key = optional_scalar(node, "cache_key", path, context);
+    if (result.cache_key.has_value() && result.cache_key->empty()) {
+        fail_config(node["cache_key"], path + ".cache_key", "must not be empty", context);
+    }
     if (result.type == SourceType::Git && !result.url.has_value()) {
         fail_config(node, path + ".url", "is required for git sources", context);
     }

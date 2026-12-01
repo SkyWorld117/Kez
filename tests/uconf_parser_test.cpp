@@ -126,6 +126,41 @@ recipe:
             output << contents;
         }
 
+        /** @brief Copy a repository recipe into the isolated test database. */
+        void write_repository_package(const std::string& package) const {
+            const auto recipe =
+                std::filesystem::path(KEZ_SOURCE_DIR) / "database" / package / "latest.yaml";
+            const std::string contents = read_file(recipe.string());
+            ASSERT_FALSE(contents.empty());
+            write_package(package, contents);
+        }
+
+        /** @brief Select one real MPI recipe without installing its build dependencies. */
+        void select_repository_mpi(const std::string& implementation) const {
+            configure_repository_advice(implementation);
+            write_repository_package(implementation);
+            write_package("mpi", "recipe:\n  name: mpi\n  type: abstract\n  implementations: [" +
+                                     implementation + "]\n");
+            clear_db_cache();
+        }
+
+        /** @brief Isolate architecture advice and managed prefixes for repository recipe tests. */
+        void configure_repository_advice(const std::string& implementation) const {
+            const auto home = path_ /
+                              ::testing::UnitTest::GetInstance()->current_test_info()->name() /
+                              implementation;
+            write_file(home / "heuristics/advice.yaml",
+                       "advice:\n  mpi: {x86_64: " + implementation +
+                           "}\n  scalapack: {x86_64: intel-oneapi-mkl}\n"
+                           "  blas: {x86_64: intel-oneapi-mkl}\n"
+                           "  lapack: {x86_64: intel-oneapi-mkl}\n");
+            YAML::Node manifest          = YAML::Load("system-stack: {gcc: 11.5.0}\n");
+            manifest["paths"]["mpis"]    = (path_ / "mpis").string();
+            manifest["paths"]["vendors"] = (path_ / "vendors").string();
+            write_file(home / "manifest.yaml", YAML::Dump(manifest));
+            setenv("KEZ_HOME", home.c_str(), 1);
+        }
+
         void write_file(const std::filesystem::path& path, const std::string& contents) const {
             std::filesystem::create_directories(path.parent_path());
             std::ofstream output(path);
@@ -824,6 +859,311 @@ recipe:
         ASSERT_EQ(plan[0].commands.size(), 2U);
         EXPECT_EQ(plan[0].commands[0], "configure CC=\"/opt/mpi/bin/mpicc\" --with-mpi");
         EXPECT_EQ(plan[0].commands[1], drop_libtool_archives("application"));
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, ResolvesMpiFamiliesInBuildOptionsAndSourceUrls) {
+        write_package("mpi", R"(
+recipe:
+  name: mpi
+  type: abstract
+  implementations: [openmpi, mvapich]
+)");
+        write_package("application", R"(
+recipe:
+  name: application
+  type: package
+  dependencies: [mpi]
+  source:
+    type: tarball
+    releases:
+      - version: 1.0
+        url: https://example.invalid/application-1.0-${mpi.family}.tar.gz
+  build:
+    configurations:
+      command: configure
+      options:
+        - name: MPI_FAMILY
+          enabled_value:
+            default: ${mpi.family}
+)");
+
+        const std::filesystem::path database = std::filesystem::path(KEZ_SOURCE_DIR) / "database";
+        for (const std::string implementation : {"openmpi", "mvapich"}) {
+            SCOPED_TRACE(implementation);
+            write_package(implementation,
+                          read_file((database / implementation / "latest.yaml").string()));
+            const std::string family = implementation == "openmpi" ? "openmpi" : "mpich";
+            YAML::Node user_config   = YAML::Load(R"(
+kez:
+  application:
+    version: '1.0'
+    compiler: system
+recipe:
+  targets: [application]
+)");
+            user_config["kez"][implementation]["compiler"]    = "system";
+            user_config["recipe"]["abstract_packages"]["mpi"] = implementation;
+            user_config["recipe"]["dependencies"].push_back("application");
+            user_config["recipe"]["dependencies"].push_back(implementation);
+
+            const BashCommandPlan plan = parse_user_config(user_config, settings());
+
+            ASSERT_EQ(plan.size(), 1U);
+            EXPECT_EQ(plan[0].package, "application");
+            EXPECT_TRUE(std::any_of(plan[0].commands.begin(), plan[0].commands.end(),
+                                    [&family](const std::string& command) {
+                                        return command.find(
+                                                   "https://example.invalid/application-1.0-" +
+                                                   family + ".tar.gz") != std::string::npos;
+                                    }));
+            EXPECT_NE(std::find(plan[0].commands.begin(), plan[0].commands.end(),
+                                "configure MPI_FAMILY=\"" + family + "\""),
+                      plan[0].commands.end());
+        }
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, SelectsMklBlacsLibraryFromMpiFamily) {
+        for (const std::string package :
+             {"intel-oneapi-mkl", "blas", "lapack", "scalapack", "fftw3-api"}) {
+            write_repository_package(package);
+        }
+        write_package("intel-oneapi", R"(
+recipe:
+  name: intel-oneapi
+  type: vendor
+  source:
+    type: script
+    releases: [{version: '2026.1'}]
+)");
+        write_package("application", R"(
+recipe:
+  name: application
+  type: package
+  dependencies: [scalapack, mpi]
+  build:
+    configurations:
+      command: echo ${scalapack.libs}
+)");
+
+        for (const std::string implementation : {"openmpi", "mvapich"}) {
+            SCOPED_TRACE(implementation);
+            select_repository_mpi(implementation);
+            YAML::Node user_config = gen_user_config({"application"}, false, "system");
+            YAML::Node options =
+                user_config["kez"]["intel-oneapi-mkl"]["build"]["configurations"]["options"];
+            for (const YAML::Node& option : options) {
+                EXPECT_NE(option["name"].as<std::string>(), "mpi-family");
+            }
+            const std::string blacs_family = implementation == "openmpi" ? "openmpi" : "intelmpi";
+            for (const std::string integer_size : {"lp64", "ilp64"}) {
+                SCOPED_TRACE(integer_size);
+                find_option(options, "integer_size")["enabled_value"] = integer_size;
+                const BashCommandPlan plan = parse_user_config(user_config, settings());
+                const auto application =
+                    std::find_if(plan.begin(), plan.end(),
+                                 [](const auto& entry) { return entry.package == "application"; });
+                ASSERT_NE(application, plan.end());
+                const std::string& command = application->commands.front();
+                EXPECT_NE(command.find("-lmkl_scalapack_" + integer_size), std::string::npos);
+                EXPECT_NE(command.find("-lmkl_blacs_" + blacs_family + "_" + integer_size),
+                          std::string::npos);
+                EXPECT_EQ(command.find("-lmkl_blacs_mpich_"), std::string::npos);
+                EXPECT_EQ(command.find("${"), std::string::npos);
+            }
+        }
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, UsesMklForBlasWithoutAnMpiSelection) {
+        configure_repository_advice("openmpi");
+        for (const std::string package :
+             {"intel-oneapi-mkl", "blas", "lapack", "scalapack", "fftw3-api"}) {
+            write_repository_package(package);
+        }
+        write_package("intel-oneapi", R"(
+recipe:
+  name: intel-oneapi
+  type: vendor
+  source:
+    type: script
+    releases: [{version: '2026.1'}]
+)");
+        write_package("application", R"(
+recipe:
+  name: application
+  type: package
+  dependencies: [blas, lapack]
+  build:
+    configurations:
+      command: echo ${blas.libs}
+)");
+        const YAML::Node user_config = gen_user_config({"application"}, false, "system");
+        const BashCommandPlan plan   = parse_user_config(user_config, settings());
+        const auto application = std::find_if(plan.begin(), plan.end(), [](const auto& entry) {
+            return entry.package == "application";
+        });
+        ASSERT_NE(application, plan.end());
+        EXPECT_NE(application->commands.front().find("-lmkl_gf_lp64"), std::string::npos);
+        EXPECT_EQ(application->commands.front().find("blacs"), std::string::npos);
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, SelectsHpcBenchmarkArchivesAndSeparatesSourceCaches) {
+        write_repository_package("nvidia-hpc-benchmarks");
+        write_package("cuda", R"(
+recipe:
+  name: cuda
+  type: package
+  properties:
+    lib: ${cuda.prefix}/lib64
+)");
+        UserConfigParserSettings parser_settings = settings();
+        parser_settings.cache_prefix             = path_ / "cache";
+        write_file(parser_settings.cache_prefix / "nvidia-hpc-benchmarks-26.02.tar.gz",
+                   "obsolete cache without an MPI family");
+
+        for (const std::string implementation : {"openmpi", "mvapich"}) {
+            SCOPED_TRACE(implementation);
+            select_repository_mpi(implementation);
+            YAML::Node user_config = gen_user_config({"nvidia-hpc-benchmarks"}, false, "system");
+            user_config["kez"]["cuda"]["version"] = "13.2";
+            EXPECT_EQ(user_config["kez"]["nvidia-hpc-benchmarks"]["version"].as<std::string>(),
+                      "26.02");
+            const std::string family = implementation == "openmpi" ? "openmpi" : "mpich";
+            for (const std::string architecture : {"x86_64", "arm64"}) {
+                SCOPED_TRACE(architecture);
+                parser_settings.architecture = architecture;
+                const std::string archive_architecture =
+                    architecture == "arm64" ? "sbsa" : "x86_64";
+                parser_settings.architecture_variants["nvidia-hpc-benchmarks"] =
+                    archive_architecture;
+                const std::string cache_file =
+                    (parser_settings.cache_prefix / ("nvidia-hpc-benchmarks-26.02-" + family + "-" +
+                                                     archive_architecture + ".tar.gz"))
+                        .string();
+                const BashCommandPlan plan = parse_user_config(user_config, parser_settings);
+                ASSERT_EQ(plan.size(), 1U);
+                EXPECT_NE(plan[0].commands.front().find("nvidia_hpc_benchmarks_" + family +
+                                                        "/linux-" + archive_architecture + "/"),
+                          std::string::npos);
+                EXPECT_NE(std::find(plan[0].commands.begin(), plan[0].commands.end(),
+                                    "tar -czf '" + cache_file + "' --format=posix -z source"),
+                          plan[0].commands.end());
+
+                write_file(cache_file, "cached archive for this MPI family and architecture");
+                const BashCommandPlan cached_plan = parse_user_config(user_config, parser_settings);
+                ASSERT_EQ(cached_plan.size(), 1U);
+                EXPECT_EQ(cached_plan[0].commands.front(), "tar -xzf '" + cache_file + "'");
+                EXPECT_FALSE(std::any_of(cached_plan[0].commands.begin(),
+                                         cached_plan[0].commands.end(),
+                                         [](const std::string& command) {
+                                             return command.find("wget ") != std::string::npos;
+                                         }));
+            }
+        }
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, RejectsSourceCacheKeysContainingDirectories) {
+        write_package("application", R"(
+recipe:
+  name: application
+  type: package
+  source:
+    type: tarball
+    cache_key: ../another-package
+    releases:
+      - version: '1.0'
+        url: https://example.invalid/application.tar.gz
+  build:
+    postprocessing: echo installed
+)");
+        const YAML::Node user_config = gen_user_config({"application"}, false, "system");
+        const auto parser_settings   = settings();
+        EXPECT_EXIT(static_cast<void>(parse_user_config(user_config, parser_settings)),
+                    ::testing::ExitedWithCode(EXIT_FAILURE),
+                    "source cache_key.*must resolve to a non-empty filename without directories");
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, SelectsOpenFoamMpiConfigurationFromFamily) {
+        const auto repository_database = std::filesystem::path(KEZ_SOURCE_DIR) / "database";
+        for (const std::string package : {"openfoam", "spuma"}) {
+            SCOPED_TRACE(package);
+            const YAML::Node recipe =
+                YAML::LoadFile((repository_database / package / "latest.yaml").string());
+            for (const YAML::Node& dependency : recipe["recipe"]["dependencies"]) {
+                std::string name = dependency.as<std::string>();
+                name             = name.substr(0, name.find('@'));
+                if (name == "mpi") continue;
+                YAML::Node stub        = YAML::Load(R"(
+recipe:
+  type: package
+  source:
+    type: script
+    releases: [{version: '1.0'}]
+  properties:
+    lib: /opt/dependency/lib
+    include: /opt/dependency/include
+    libs: -ldependency
+)");
+                stub["recipe"]["name"] = name;
+                write_package(name, YAML::Dump(stub));
+            }
+            write_repository_package(package);
+            for (const std::string implementation : {"openmpi", "mvapich"}) {
+                SCOPED_TRACE(implementation);
+                select_repository_mpi(implementation);
+                const YAML::Node user_config = gen_user_config({package}, false, "system");
+                const BashCommandPlan plan   = parse_user_config(user_config, settings());
+                const auto target            = std::find_if(
+                    plan.begin(), plan.end(),
+                    [&package](const auto& entry) { return entry.package == package; });
+                ASSERT_NE(target, plan.end());
+                const std::string mpi_configuration =
+                    implementation == "openmpi" ? "SYSTEMOPENMPI" : "SYSTEMMPI";
+                const std::string mpi_directory =
+                    implementation == "openmpi" ? "sys-openmpi" : "sys-mpi";
+                EXPECT_NE(std::find(target->commands.begin(), target->commands.end(),
+                                    "export WM_MPLIB=\"" + mpi_configuration + "\""),
+                          target->commands.end());
+                EXPECT_TRUE(std::any_of(target->commands.begin(), target->commands.end(),
+                                        [&mpi_directory](const std::string& command) {
+                                            return command.find("/lib/" + mpi_directory) !=
+                                                   std::string::npos;
+                                        }));
+                EXPECT_TRUE(std::any_of(target->commands.begin(), target->commands.end(),
+                                        [&implementation](const std::string& command) {
+                                            return command.find("export MPI_ROOT=\"/opt/mpis/" +
+                                                                implementation + "-") !=
+                                                   std::string::npos;
+                                        }));
+            }
+        }
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, HonorsExplicitIncludeAndLinkFlagProperties) {
+        write_package("library", R"(
+recipe:
+  name: library
+  type: package
+  properties:
+    lib: /opt/derived/lib
+    include: /opt/derived/include
+    incflags: -isystem /opt/explicit/include
+    ldflags: -L/opt/explicit/lib -Wl,-rpath,/opt/explicit/lib
+)");
+        write_package("application", R"(
+recipe:
+  name: application
+  type: package
+  dependencies: [library]
+  build:
+    configurations:
+      command: echo ${library.incflags} ${library.ldflags}
+)");
+        const YAML::Node user_config = gen_user_config({"application"}, false, "system");
+        const BashCommandPlan plan   = parse_user_config(user_config, settings());
+        ASSERT_EQ(plan.size(), 1U);
+        EXPECT_EQ(plan[0].commands.front(),
+                  "echo -isystem /opt/explicit/include -L/opt/explicit/lib "
+                  "-Wl,-rpath,/opt/explicit/lib");
     }
 
     TEST_F(TemporaryUserConfigParserDatabase, ConvergesWhenBuildAndStageReuseAnEnvironmentName) {

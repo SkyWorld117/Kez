@@ -235,6 +235,8 @@ PackageConfigPtr parser_package_config(UserConfigParserContext& context,
 /**
  * @brief Evaluate one user-configuration condition expression.
  *
+ * Option value comparisons resolve templates in the selected option value.
+ *
  * @param expression  Condition text using the parser condition grammar.
  * @param context     Current option, environment, package, and version state.
  * @return true when the expression evaluates successfully to true.

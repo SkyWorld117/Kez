@@ -6,14 +6,11 @@ recipe:
 
     source:
         type: tarball
+        cache_key: nvidia-hpc-benchmarks-${nvidia-hpc-benchmarks.version}-${mpi.family}-${kez.arch.nvidia-hpc-benchmarks}
         releases:
-            # This should not be dynamically generated based on MPI, because they represent two MPI families instead of just two concrete implementations.
-            - version: 26.02-openmpi
+            - version: '26.02'
               url: 
-                  https://developer.download.nvidia.com/compute/nvidia-hpc-benchmarks/redist/nvidia_hpc_benchmarks_openmpi/linux-${kez.arch.nvidia-hpc-benchmarks}/nvidia_hpc_benchmarks_openmpi-linux-${kez.arch.nvidia-hpc-benchmarks}-26.02.04-archive.tar.xz
-            - version: 26.02-mpich
-              url: 
-                  https://developer.download.nvidia.com/compute/nvidia-hpc-benchmarks/redist/nvidia_hpc_benchmarks_mpich/linux-${kez.arch.nvidia-hpc-benchmarks}/nvidia_hpc_benchmarks_mpich-linux-${kez.arch.nvidia-hpc-benchmarks}-26.02.04-archive.tar.xz
+                  https://developer.download.nvidia.com/compute/nvidia-hpc-benchmarks/redist/nvidia_hpc_benchmarks_${mpi.family}/linux-${kez.arch.nvidia-hpc-benchmarks}/nvidia_hpc_benchmarks_${mpi.family}-linux-${kez.arch.nvidia-hpc-benchmarks}-26.02.04-archive.tar.xz
 
     dependencies:
         - mpi

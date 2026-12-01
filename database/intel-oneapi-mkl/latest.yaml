@@ -31,15 +31,21 @@ recipe:
                   enabled_value:
                       default: gnu
                 - name: mpi-family
-                  description: Use MPI implementation (OpenMPI or MPICH) [ openmpi | intelmpi ]
-                  user_configurable: true
+                  description: MPI family selected automatically from the MPI implementation
+                  enabled_format: ''
+                  requires: [mpi]
                   enabled_value:
-                      default: openmpi
+                      default: ${mpi.family}
 
     properties:
         parent: intel-oneapi
         prefix: ${intel-oneapi.prefix}/mkl/latest
         lib: ${intel-oneapi.prefix}/mkl/latest/lib
+        blacs_family:
+            default: ${mpi.family}
+            conditions:
+                - condition: ${intel-oneapi-mkl.config.mpi-family} true mpich
+                  value: intelmpi
         libs:
             default: -lmkl_sequential -lmkl_core -lpthread -lm -ldl
             conditions:
@@ -55,7 +61,7 @@ recipe:
                 - condition: ${scalapack.use-intel-oneapi-mkl} true
                   action: prepend
                   value: -lmkl_scalapack_${intel-oneapi-mkl.config.integer_size} 
-                      -lmkl_blacs_${intel-oneapi-mkl.config.mpi-family}_${intel-oneapi-mkl.config.integer_size}
+                      -lmkl_blacs_${intel-oneapi-mkl.blacs_family}_${intel-oneapi-mkl.config.integer_size}
                 - condition: ${fftw3-api.use-intel-oneapi-mkl} true
                   action: append
                   value: -lmkl_rt

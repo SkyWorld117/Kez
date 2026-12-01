@@ -153,7 +153,9 @@ namespace {
                 }
                 bool result = option->second.enabled == expected_enabled;
                 if (!expr.arg3.empty()) {
-                    result = result && get_selected_option_value(option->second) == expr.arg3;
+                    result =
+                        result && resolve_parser_scalar(get_selected_option_value(option->second),
+                                                        context) == expr.arg3;
                 }
                 return result;
             }

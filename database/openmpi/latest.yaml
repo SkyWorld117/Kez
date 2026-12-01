@@ -167,6 +167,7 @@ recipe:
             - target: install
 
     properties:
+        family: openmpi
         c: ${openmpi.prefix}/bin/mpicc
         cxx: ${openmpi.prefix}/bin/mpicxx
         fort: ${openmpi.prefix}/bin/mpifort

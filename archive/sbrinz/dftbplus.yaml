@@ -134,52 +134,44 @@ kez:
                       enabled_value: ${mpi.prefix};${lapack.prefix};${scalapack.prefix};${elpa.prefix}
     elpa:
         description: ELPA - Eigenvalue soLvers for Petaflop Applications (HPC optimized)
-        version: 2026.02.001
+        version: 2026.02.002
         compiler: system
-        patches:
-            - name: sm80.patch
-              enabled: false
         build:
             configurations:
                 options:
-                    - name: mpi
+                    - name: with-mpi
                       description: Enable MPI parallelization
                       enabled: true
                       enabled_value:
                       disabled_value:
-                    - name: openmp
+                    - name: enable-openmp
                       description: Enable OpenMP for shared-memory parallelism
                       enabled: false
                       enabled_value:
                       disabled_value:
-                    - name: disable-generic-kernels
-                      description: Do NOT build generic kernels
-                      enabled: true
+                    - name: enable-generic-kernels
+                      description: Build generic kernels
+                      enabled: false
                       enabled_value:
                       disabled_value:
-                    - name: disable-sse-kernels
-                      description: Do NOT build SSE kernels
-                      enabled: true
+                    - name: x86-256bit
+                      description: Virtual option to enable all 256-bit kernels (SSE, AVX, AVX2)
+                      enabled: false
                       enabled_value:
                       disabled_value:
-                    - name: disable-sse-assembly-kernels
-                      description: Do NOT build SSE assembly kernels
-                      enabled: true
+                    - name: x86-512bit
+                      description: Virtual option to enable all 512-bit kernels (SSE, AVX, AVX2, AVX512)
+                      enabled: false
                       enabled_value:
                       disabled_value:
-                    - name: disable-avx-kernels
-                      description: Do NOT build AVX kernels (Intel Sandy Bridge+)
-                      enabled: true
+                    - name: arm-256bit
+                      description: Virtual option to enable all 256-bit kernels (NEON)
+                      enabled: false
                       enabled_value:
                       disabled_value:
-                    - name: disable-avx2-kernels
-                      description: Do NOT build AVX2 kernels (Intel Haswell+, AMD EPYC snver2+)
-                      enabled: true
-                      enabled_value:
-                      disabled_value:
-                    - name: disable-avx512-kernels
-                      description: Do NOT build AVX-512 kernels (Intel Knights Landing+, AMD EPYC 7773X/72F3)
-                      enabled: true
+                    - name: arm-512bit
+                      description: Virtual option to enable all 512-bit kernels (SVE)
+                      enabled: false
                       enabled_value:
                       disabled_value:
                     - name: enable-nvidia-gpu-kernels
@@ -203,12 +195,7 @@ kez:
                       disabled_value:
                       requires:
                           - cuda
-                          - nvhpc
-                    - name: with-nccl-path
-                      description: Path to NCCL installation directory
-                      enabled_value: ${nvhpc.nccl_prefix}
-                      requires:
-                          - nvhpc
+                          - nvhpc-nccl
                     - name: with-NVIDIA-GPU-compute-capability
                       description: NVIDIA GPU compute capabilities to build for (comma-separated, e.g. sm_60,sm_80)
                       enabled_value: sm_80
@@ -219,18 +206,20 @@ kez:
                       disabled_value:
                       requires:
                           - cuda
-                    - name: disable-single-precision
-                      description: Build for double precision only
-                      enabled: false
-                      enabled_value:
-                    - name: disable-autotuning
-                      description: Disable runtime autotuning
-                      enabled: false
-                      enabled_value:
-                    - name: disable-timings
-                      description: Disable internal timing measurements
+                    - name: enable-single-precision
+                      description: Build also for single precision
                       enabled: true
                       enabled_value:
+                      disabled_value:
+                    - name: enable-autotuning
+                      description: Enable runtime autotuning
+                      enabled: false
+                      enabled_value:
+                    - name: enable-timings
+                      description: Enable internal timing measurements
+                      enabled: false
+                      enabled_value:
+                      disabled_value:
                     - name: prefix
                       enabled: true
                       enabled_value: ${elpa.prefix}
@@ -278,10 +267,6 @@ kez:
                       description: Multithreading library [ gnu | tbb ]
                       enabled: true
                       enabled_value: gnu
-                    - name: mpi-family
-                      description: Use MPI implementation (OpenMPI or MPICH) [ openmpi | intelmpi ]
-                      enabled: true
-                      enabled_value: openmpi
     intel-oneapi:
         version: 2026.1.0.192
     openmpi:

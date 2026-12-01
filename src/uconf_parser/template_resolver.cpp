@@ -393,11 +393,11 @@ namespace {
                 return (virtual_environment / "bin" / "python").string();
             }
         }
-        if (property_name == "incflags") {
+        if (property_name == "incflags" && find_property(*config, property_name) == nullptr) {
             return format_include_path(
                 resolve_parser_scalar("${" + template_package_name + ".include}", context));
         }
-        if (property_name == "ldflags") {
+        if (property_name == "ldflags" && find_property(*config, property_name) == nullptr) {
             const std::string path =
                 resolve_parser_scalar("${" + template_package_name + ".lib}", context);
             return format_library_path(path, context);

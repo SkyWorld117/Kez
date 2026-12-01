@@ -58,12 +58,22 @@ namespace {
     void append_remote_source_commands(const ParsedUserPackage& package, const Release& release,
                                        UserConfigParserContext& context,
                                        std::vector<std::string>& commands) {
+        const Source& source   = *package.database_config->source;
+        std::string cache_name = package.requested_name + "-" + release.version;
+        if (source.cache_key.has_value()) {
+            cache_name = resolve_parser_scalar(*source.cache_key, context);
+            if (cache_name.empty() || cache_name == "." || cache_name == ".." ||
+                std::filesystem::path(cache_name).filename() != cache_name) {
+                user_config_error("source cache_key for package '" + package.requested_name +
+                                  "' must resolve to a non-empty filename without directories");
+            }
+        }
+        const std::filesystem::path cache_path =
+            context.settings.cache_prefix / (cache_name + ".tar.gz");
+
         // Attempt to use a cached tarball of the already-unpacked source tree.
         // Returns true and appends extract + cd commands when the cache exists.
         auto use_cache = [&](bool source_is_file) {
-            std::string cache_name = package.requested_name + "-" + release.version;
-            const std::filesystem::path cache_path =
-                context.settings.cache_prefix / (cache_name + ".tar.gz");
             if (!std::filesystem::exists(cache_path)) {
                 return false;
             }
@@ -79,16 +89,12 @@ namespace {
 
         // Archive the current `source` directory into the cache as a tarball.
         auto pack_as_cache = [&]() {
-            std::string cache_name = package.requested_name + "-" + release.version;
-            const std::filesystem::path cache_path =
-                context.settings.cache_prefix / (cache_name + ".tar.gz");
             commands.push_back("mkdir -p " +
                                shell_single_quote(context.settings.cache_prefix.string()));
             commands.push_back("tar -czf " + shell_single_quote(cache_path.string()) +
                                " --format=posix -z source");
         };
 
-        const Source& source = *package.database_config->source;
         if (source.type == SourceType::Git) {
             if (use_cache(false)) return;
             const std::string url = resolve_parser_scalar(*source.url, context);

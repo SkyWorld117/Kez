@@ -73,6 +73,7 @@ recipe:
             - target: install
 
     properties:
+        family: mpich
         c: ${mvapich.prefix}/bin/mpicc
         cxx: ${mvapich.prefix}/bin/mpicxx
         fort: ${mvapich.prefix}/bin/mpifort

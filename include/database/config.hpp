@@ -145,6 +145,13 @@ struct Release {
 struct Source {
     /** @brief The kind of source artifact. */
     SourceType type;
+    /** @brief Optional template for the source-cache filename without @c .tar.gz.
+     *
+     * Defaults to the requested package name followed by its release version.
+     * Recipes fetching different artifacts for the same version must include
+     * the distinguishing properties (for example MPI family and architecture).
+     * The resolved key must be a non-empty filename without directory components. */
+    std::optional<std::string> cache_key;
     /** @brief Default download URL; may contain placeholders resolved
      *         per-release. */
     std::optional<std::string> url;

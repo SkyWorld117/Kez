@@ -324,6 +324,43 @@ recipe:
                   "https://example.invalid/demo-linux-x86_64.gz");
     }
 
+    TEST_F(TemporaryDatabase, ParsesTemplatedSourceCacheKey) {
+        write("demo", "latest.yaml", R"(
+recipe:
+  name: demo
+  type: package
+  source:
+    type: tarball
+    cache_key: demo-${demo.version}-${mpi.family}
+    releases:
+      - version: '1.0'
+        url: https://example.invalid/demo-${mpi.family}.tar.gz
+)");
+        const PackageConfigPtr config = get_db_config("demo");
+        ASSERT_TRUE(config->source.has_value());
+        ASSERT_TRUE(config->source->cache_key.has_value());
+        EXPECT_EQ(*config->source->cache_key, "demo-${demo.version}-${mpi.family}");
+    }
+
+    TEST_F(TemporaryDatabase, RejectsEmptyOrNonScalarSourceCacheKeys) {
+        for (const std::string cache_key : {"''", "[]", "{name: value}"}) {
+            SCOPED_TRACE(cache_key);
+            write("invalid", "latest.yaml", R"(
+recipe:
+  name: invalid
+  type: package
+  source:
+    type: tarball
+    cache_key: )" + cache_key + R"(
+    releases:
+      - version: '1.0'
+        url: https://example.invalid/demo.tar.gz
+)");
+            EXPECT_EXIT(static_cast<void>(get_db_config("invalid")),
+                        ::testing::ExitedWithCode(EXIT_FAILURE), "source.cache_key");
+        }
+    }
+
     TEST_F(TemporaryDatabase, RejectsGzipSourceReleaseWithoutUrl) {
         // A gzip release table is a download URL for a single file, exactly like
         // tarball and zip sources, so the URL must be required at parse time

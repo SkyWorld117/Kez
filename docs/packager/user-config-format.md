@@ -504,9 +504,20 @@ For example, the abstract `mpi` package is implemented by `openmpi` and
 | `${mpi.c}` | `${openmpi.prefix}/bin/mpicc` | `${mpich.prefix}/bin/mpicc` |
 | `${mpi.cxx}` | `${openmpi.prefix}/bin/mpicxx` | `${mpich.prefix}/bin/mpicxx` |
 | `${mpi.fort}` | `${openmpi.prefix}/bin/mpifort` | `${mpich.prefix}/bin/mpifort` |
+| `${mpi.family}` | `openmpi` | `mpich` |
 
 A dependent package can reference `${mpi.cxx}` regardless of whether
 `openmpi` or `mpich` was selected.
+
+`${mpi.family}` identifies the implementation family (`openmpi` or `mpich`),
+which may differ from the selected package name. For example, selecting `mvapich`
+resolves `${mpi.family}` to `mpich`. Recipes can use this value in build option
+defaults and source URLs for automatic family selection.
+
+MKL's BLACS library and OpenFOAM/SPUMA's MPI configuration are selected from
+this property automatically. NVIDIA HPC Benchmarks now uses release `26.02`
+with a family-specific download and cache entry; replace the old
+`26.02-openmpi` or `26.02-mpich` version in saved configurations with `26.02`.
 
 ### The `.use-<concrete>` Mechanism
 
