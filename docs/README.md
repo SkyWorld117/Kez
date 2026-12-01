@@ -29,6 +29,7 @@ Kez is an HPC-focused package manager for GNU/Linux systems. Choose your path:
 | [Architecture](developer/architecture.md) | Pipeline, component map, code layout, `manifest.yaml` |
 | [Build System](developer/build-system.md) | Makefile targets, test suite, formatting, contributing |
 | [System Stack](developer/system-stack.md) | Bootstrap flow and where to change the private toolchain |
+| [Runtime](developer/runtime.md) | Compiler wrappers, ELF policy, vendor compatibility and relocation |
 | [Factories](developer/factories.md) | Batch build and profiling system |
 
 ---
