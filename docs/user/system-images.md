@@ -92,7 +92,8 @@ partial directory; inspect it and choose an empty destination before retrying.
 
 Extraction uses the host shell, standard filesystem utilities, `awk`, `tail`
 and `tar` with gzip support. Checksum handling uses `sha256sum`. Deployment
-needs no host compiler or Python. `setup-env.sh` needs `yq` and downloads it
+uses a static helper for relocation and needs no host compiler or Python.
+`setup-env.sh` needs `yq` and downloads it
 with `wget` if absent; for offline deployment, provide a matching-architecture
 `yq` in `$KEZ_WORKDIR/bin` beforehand.
 

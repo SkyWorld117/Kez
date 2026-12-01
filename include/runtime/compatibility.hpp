@@ -5,7 +5,7 @@
 #include <vector>
 
 /** @brief Check the image's CPU and minimum-kernel contract using only static code.
- * A missing contract is an error. This runs before an inflated image's Python.
+ * A missing contract is an error. This runs before any inflated image programs are started.
  */
 void check_runtime_platform(const std::filesystem::path& system);
 

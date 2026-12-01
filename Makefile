@@ -26,6 +26,7 @@ BIN_DIR := bin
 
 LIB_SOURCES := \
 	$(SRC_DIR)/image/builder.cpp \
+	$(SRC_DIR)/image/system.cpp \
 	$(SRC_DIR)/runtime/compatibility.cpp \
 	$(SRC_DIR)/runtime/elf_runtime.cpp \
 	$(SRC_DIR)/cmdline_parser/cmdline_parser.cpp \
@@ -70,6 +71,7 @@ LIB_SOURCES := \
 	$(SRC_DIR)/ui/ui_utils.cpp \
 	$(SRC_DIR)/utils/bash_utils.cpp \
 	$(SRC_DIR)/utils/file_utils.cpp \
+	$(SRC_DIR)/utils/process.cpp \
 	$(SRC_DIR)/utils/string_utils.cpp \
 	$(SRC_DIR)/utils/terminal_ui.cpp \
 	$(SRC_DIR)/utils/yaml_utils.cpp
@@ -81,6 +83,9 @@ CLI_OBJECTS := $(CLI_SOURCES:$(SRC_DIR)/%.cpp=$(OBJ_DIR)/%.o)
 COMPLETION_SOURCE := $(SRC_DIR)/bash_completion_main.cpp
 COMPLETION_OBJECT := $(OBJ_DIR)/bash_completion_main.o
 TEST_SOURCES := \
+	tests/image_test.cpp \
+	tests/image_command_test.cpp \
+	tests/runtime_integration_test.cpp \
 	tests/runtime_test.cpp \
 	tests/bash_completion_test.cpp \
 	tests/cmdline_parser_test.cpp \
@@ -111,15 +116,13 @@ all: $(LIBRARY) $(CLI_BINARY) $(COMPLETION_BINARY) $(PRINT_BINARY) $(RUNTIME_BIN
 
 test: $(TEST_BINARY) $(RUNTIME_BINARY) $(CLI_BINARY)
 	$(TEST_BINARY)
-	$(KEZ_SYSTEM)/bin/python3 tests/system_runtime_test.py
-	$(KEZ_SYSTEM)/bin/python3 tests/image_command_test.py
 
-# Keep the runtime tool independent of YAML and dynamically linked C++ support.
+# Keep the runtime tool independent of dynamic libraries, including its metadata parser.
 # A static executable can repair an inflated image before its interpreter paths
 # and embedded installation prefixes have been relocated.
 runtime-tool: $(RUNTIME_BINARY)
 
-$(RUNTIME_BINARY): $(OBJ_DIR)/runtime_main.o $(OBJ_DIR)/runtime/elf_runtime.o $(OBJ_DIR)/runtime/compatibility.o | $(BIN_DIR)
+$(RUNTIME_BINARY): $(OBJ_DIR)/runtime_main.o $(OBJ_DIR)/runtime/elf_runtime.o $(OBJ_DIR)/runtime/compatibility.o $(OBJ_DIR)/image/system.o $(OBJ_DIR)/utils/process.o $(LDLIBS) | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) $^ -static -o $@
 
 $(LIBRARY): $(LIB_OBJECTS) | $(LIB_DIR)

@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <image/builder.hpp>
+#include <image/system.hpp>
 #include <runtime/compatibility.hpp>
 #include <runtime/elf_runtime.hpp>
 #include <ui/ui_utils.hpp>
@@ -38,21 +39,6 @@ namespace {
     std::string scalar(const YAML::Node& node, const std::string& key) {
         if (!yaml_has(node, key)) fail("Missing image metadata: " + key);
         return yaml_scalar(node[key], key);
-    }
-
-    /** @brief Hash file bytes via the private coreutils without filename escaping. */
-    std::string sha256(const fs::path& tool, const fs::path& path) {
-        const auto command =
-            shell_single_quote(tool.string()) + " < " + shell_single_quote(path.string());
-        FILE* stream = popen(command.c_str(), "r");
-        if (!stream) return {};
-        char digest[65] {};
-        const auto size   = fread(digest, 1, 64, stream);
-        const auto status = pclose(stream);
-        if (size != 64 || status != 0 ||
-            std::string(digest).find_first_not_of("0123456789abcdef") != std::string::npos)
-            return {};
-        return digest;
     }
 
     fs::path temporary_file(const fs::path& output) {
@@ -115,7 +101,7 @@ void build_system_image(const fs::path& output) {
         if (!fs_regular_file(system / name))
             fail("System bootstrap is incomplete; run kez init first");
     for (const char* name :
-         {"gcc", "g++", "make", "tar", "gzip", "sha256sum", "patchelf", "python3", "kez_runtime"})
+         {"gcc", "g++", "make", "tar", "gzip", "sha256sum", "patchelf", "kez_runtime"})
         if (!fs_regular_file(system / "bin" / name) ||
             access((system / "bin" / name).c_str(), X_OK) != 0)
             fail("Missing system tool " + std::string(name) + "; run kez init first");
@@ -131,8 +117,7 @@ void build_system_image(const fs::path& output) {
     if (scalar(metadata, "prefix") != system.string() ||
         scalar(metadata, "image_id") != scalar(contract, "image_id"))
         fail("System relocation metadata does not match this installation; run kez init first");
-    const auto hash_tool  = system / "bin/sha256sum";
-    const auto state_hash = sha256(hash_tool, system / "state.yaml");
+    const auto state_hash = image_file_sha256(system, system / "state.yaml");
     if (state_hash.empty() || state_hash != scalar(contract, "packages_sha256"))
         fail("Bootstrap state changed after image preparation; run kez init first");
 
@@ -189,7 +174,7 @@ void build_system_image(const fs::path& output) {
         cleanup(temporary, temporary_checksum);
         fail("System image archive creation failed");
     }
-    const auto digest = sha256(hash_tool, temporary);
+    const auto digest = image_file_sha256(system, temporary);
     std::ofstream manifest_output(temporary_checksum);
     const auto filename = image.filename().string();
     // GNU checksum manifests escape backslashes and newlines in filenames.

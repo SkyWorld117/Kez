@@ -31,6 +31,21 @@ flowchart TD
 packages in `system/state.yaml`. Bootstrap-only `.seed` and `.bootstrap` tools
 are excluded from images.
 
+## Where to make changes
+
+| Area | Files |
+|---|---|
+| Bootstrap versions and dependency order | `manifest.yaml`, `scripts/init.sh` |
+| Essential package build functions | `scripts/init_system_packages.sh` |
+| ELF policy, compiler wrappers and compatibility checks | `src/runtime/` |
+| Image packing | `src/image/builder.cpp` |
+| Preparation, metadata and relocation | `src/image/system.cpp` |
+
+The image module is shared by the backend and statically linked `kez_runtime`.
+The Bash deployment frontend extracts the archive and invokes that helper;
+relocation does not depend on Python or the image's dynamic interpreters.
+Image, deployment and runtime regression tests use GoogleTest.
+
 ## Runtime contract
 
 - Kez builds select private headers, startup files and the loader before

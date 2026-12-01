@@ -86,8 +86,9 @@ make test
 | `ui_commands_test.cpp` | Install, factory, and packages command logic |
 | `ui_utils_test.cpp` | UI utility functions |
 | `runtime_test.cpp` | ELF metadata, runtime policy and environment identity |
-| `system_runtime_test.py` | Runtime closure enforcement and image relocation |
-| `image_command_test.py` | Image command validation and bootstrap-independent dispatch |
+| `runtime_integration_test.cpp` | Runtime closure enforcement and vendor ABI boundaries |
+| `image_test.cpp` | System preparation and relocation with the static helper |
+| `image_command_test.cpp` | Image command validation and bootstrap-independent dispatch |
 
 ## Code Formatting
 

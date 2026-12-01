@@ -1011,9 +1011,9 @@ run_package_mode() {
 # against the completed private toolchain before preparing that image.
 build_bootstrap_runtime_tool() {
     mkdir -p "${KEZ_SYSTEM}/.bootstrap"
-    /usr/bin/g++ -std=c++17 -O2 -static-libstdc++ -static-libgcc \
+    /usr/bin/g++ -std=c++17 -O2 -static-libstdc++ -static-libgcc -DKEZ_RUNTIME_BOOTSTRAP \
         -I"${KEZ_HOME}/include" "${KEZ_HOME}/src/runtime/elf_runtime.cpp" \
-        "${KEZ_HOME}/src/runtime/compatibility.cpp" \
+        "${KEZ_HOME}/src/runtime/compatibility.cpp" "${KEZ_HOME}/src/utils/process.cpp" \
         "${KEZ_HOME}/src/runtime_main.cpp" -o "${KEZ_SYSTEM}/.bootstrap/kez_runtime"
 }
 
@@ -1077,13 +1077,7 @@ main() {
         CXX="${KEZ_SYSTEM}/bin/g++" runtime-tool
     cp "${KEZ_HOME}/bin/kez_runtime" "${KEZ_SYSTEM}/bin/kez_runtime"
     "${KEZ_SYSTEM}/bin/kez_runtime" cache "${KEZ_SYSTEM}" --system "${KEZ_SYSTEM}"
-    local runtime_loader="${KEZ_SYSTEM}/lib/ld-linux-x86-64.so.2"
-    if [[ ${KEZ_ARCH} == arm64 ]]; then
-        runtime_loader="${KEZ_SYSTEM}/lib/ld-linux-aarch64.so.1"
-    fi
-    "${runtime_loader}" \
-        --library-path "${KEZ_SYSTEM}/lib:${KEZ_SYSTEM}/lib64" \
-        "${KEZ_SYSTEM}/bin/python3" "${KEZ_HOME}/tools/system_image.py" prepare \
+    "${KEZ_SYSTEM}/bin/kez_runtime" image-prepare \
         "${KEZ_SYSTEM_ROOT}" --build-prefix "${KEZ_SYSTEM}" \
         --minimum-kernel "$(yq -r '.system-image.minimum-kernel' "${KEZ_HOME}/manifest.yaml")" \
         --cpu-baseline "$(yq -r ".system-image.cpu-baseline.${KEZ_ARCH}" "${KEZ_HOME}/manifest.yaml")"

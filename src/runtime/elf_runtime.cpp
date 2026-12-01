@@ -21,6 +21,7 @@
 #include <sstream>
 #include <utility>
 #include <utils/colored_io.hpp>
+#include <utils/process.hpp>
 
 namespace fs = std::filesystem;
 
@@ -94,56 +95,8 @@ namespace {
         return paths;
     }
 
-    struct ProcessResult {
-        int status;
-        std::string output;
-    };
-
-    ProcessResult execute(const std::vector<std::string>& arguments, bool clean = true) {
-        if (arguments.empty()) runtime_error("Empty runtime subprocess");
-        int descriptors[2];
-        if (pipe(descriptors) != 0) runtime_error("Cannot create runtime subprocess pipe");
-        const pid_t child = fork();
-        if (child < 0) runtime_error("Cannot fork runtime subprocess");
-        if (child == 0) {
-            close(descriptors[0]);
-            if (dup2(descriptors[1], STDOUT_FILENO) < 0 || dup2(descriptors[1], STDERR_FILENO) < 0)
-                _exit(126);
-            close(descriptors[1]);
-            if (clean) {
-                unsetenv("LD_LIBRARY_PATH");
-                unsetenv("LD_PRELOAD");
-                unsetenv("LD_AUDIT");
-            }
-            setenv("LC_ALL", "C", 1);
-            std::vector<char*> argv;
-            for (const auto& argument : arguments)
-                argv.push_back(const_cast<char*>(argument.c_str()));
-            argv.push_back(nullptr);
-            execv(argv[0], argv.data());
-            _exit(127);
-        }
-        close(descriptors[1]);
-        std::string output;
-        char buffer[8192];
-        ssize_t size;
-        while ((size = read(descriptors[0], buffer, sizeof(buffer))) != 0) {
-            if (size < 0) {
-                if (errno == EINTR) continue;
-                runtime_error("Cannot read runtime subprocess output");
-            }
-            output.append(buffer, static_cast<std::size_t>(size));
-        }
-        close(descriptors[0]);
-        int status;
-        while (waitpid(child, &status, 0) < 0) {
-            if (errno != EINTR) runtime_error("Cannot wait for runtime subprocess");
-        }
-        return {WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status), output};
-    }
-
     void checked_execute(const std::vector<std::string>& arguments) {
-        const auto result = execute(arguments);
+        const auto result = run_process(arguments);
         if (result.status != 0)
             runtime_error(arguments.front() + " failed for " + arguments.back() + ":\n" +
                           result.output);
@@ -471,7 +424,7 @@ namespace {
         if (chmod(temporary.c_str(), status.st_mode | S_IWUSR) != 0)
             runtime_error("Cannot make runtime copy writable: " + temporary.string());
         command.push_back(temporary.string());
-        const auto result = execute(command);
+        const auto result = run_process(command);
         if (result.status != 0) {
             fs::remove(temporary, error);
             runtime_error("Runtime patch failed for " + path.string() + ":\n" + result.output);
@@ -923,7 +876,7 @@ RuntimeAudit audit_runtime(const RuntimeOptions& raw_options) {
             command.insert(command.end(), {"--library-path", join_unique(directories)});
         }
         command.insert(command.end(), {"--list", path.string()});
-        const auto result = execute(command);
+        const auto result = run_process(command);
         // --list can return success after printing version errors. Its exit
         // status alone does not certify GLIBC/GLIBCXX/CXXABI compatibility.
         const bool version_error =
