@@ -16,45 +16,61 @@ recipe:
             - target:
               configurations:
                   options:
-                      - name: CC
+                      - name: c-compiler
+                        enabled_format: CC
                         enabled_value:
                             default: ${compiler.c}
-                      - name: FC
+                      - name: fortran-compiler
+                        enabled_format: FC
                         enabled_value:
                             default: ${compiler.fort}
-                      - name: HOSTCC
+                      - name: host-c-compiler
+                        enabled_format: HOSTCC
                         enabled_value:
                             default: ${compiler.c}
-                      - name: DYNAMIC_ARCH
+                      - name: dynamic-arch
+                        enabled_format: DYNAMIC_ARCH
                         description: Build runtime-dispatched CPU kernels (0 selects the build node)
                         user_configurable: true
                         enabled_value:
                             default: 1
-                      - name: USE_THREAD
+                      - name: threads
+                        enabled_format: USE_THREAD
                         description: Enable threaded BLAS
                         user_configurable: true
                         enabled_value:
                             default: 1
-                      - name: NUM_THREADS
+                      - name: max-threads
+                        enabled_format: NUM_THREADS
                         description: Maximum supported runtime thread count
                         user_configurable: true
                         enabled_value:
                             default: 256
-                      - name: NO_STATIC
-                        enabled_value:
+                      - name: static
+                        enabled_format: ''
+                        disabled_format: NO_STATIC
+                        enabled:
+                            default: false
+                        disabled_value:
                             default: 1
-                      - name: MAKE_NB_JOBS
+                      - name: build-jobs
+                        enabled_format: MAKE_NB_JOBS
                         description: Use Kez's make job count without an OpenBLAS override
                         enabled_value:
                             default: -1
             - target: install
               configurations:
                   options:
-                      - name: PREFIX
+                      - name: install-prefix
+                        enabled_format: PREFIX
                         enabled_value:
                             default: ${openblas.prefix}
-                      - name: NO_STATIC
-                        enabled_value:
+                      - name: static
+                        enabled_format: ''
+                        disabled_format: NO_STATIC
+                        enabled:
+                            default: false
+                        disabled_value:
                             default: 1
 
     properties:

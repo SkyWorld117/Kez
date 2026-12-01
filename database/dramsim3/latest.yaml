@@ -19,7 +19,8 @@ recipe:
 
         configurations:
             options:
-                - name: CMAKE_POLICY_VERSION_MINIMUM
+                - name: cmake-policy-version-minimum
+                  enabled_format: CMAKE_POLICY_VERSION_MINIMUM
                   description: CMake policy version minimum
                   enabled_value:
                       default: 3.15

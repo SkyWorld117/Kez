@@ -17,17 +17,20 @@ recipe:
             cp -rsf ${hepmc3.prefix}/lib64/* ${hepmc3.prefix}/lib/
         configurations:
             options:
-                - name: HEPMC3_ENABLE_ROOTIO
+                - name: rootio
+                  enabled_format: HEPMC3_ENABLE_ROOTIO
                   description: Enable ROOT I/O support
                   enabled_value:
                       default: OFF
 
-                - name: HEPMC3_ENABLE_PROTOBUF
+                - name: protobuf
+                  enabled_format: HEPMC3_ENABLE_PROTOBUF
                   description: Enable Protobuf support
                   enabled_value:
                       default: OFF
 
-                - name: HEPMC3_ENABLE_PYTHON
+                - name: python
+                  enabled_format: HEPMC3_ENABLE_PYTHON
                   description: Enable Python bindings
                   enabled_value:
                       default: OFF

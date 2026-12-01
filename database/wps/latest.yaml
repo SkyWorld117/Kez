@@ -64,7 +64,7 @@ recipe:
                   default: ${compiler.lib}:${mpi.lib}:${netcdf.lib}:${jasper.lib}:${libpng.lib}:${zlib.lib}:$LD_LIBRARY_PATH
 
             options:
-                - name: WPS_BUILD_TYPE
+                - name: parallel-model
                   description: >
                       Parallel programming model.  Only geogrid and metgrid use
                       MPI; ungrib is always built serially by upstream design.
@@ -78,7 +78,7 @@ recipe:
                   enabled_value:
                       default: dmpar
 
-                - name: WPS_CONFIG_SELECTION
+                - name: config-selection
                   description: >
                       Numeric WPS configure stanza.  The default "auto" picks
                       the stanza from the Kez compiler and WPS_BUILD_TYPE:
@@ -91,7 +91,7 @@ recipe:
                   enabled_value:
                       default: auto
 
-                - name: WPS_FFLAGS
+                - name: fortran-flags
                   description: >
                       Extra Fortran optimization flags, appended to the flags
                       of the configure stanza (which only use -O).  "auto"
@@ -104,7 +104,7 @@ recipe:
                   enabled_value:
                       default: auto
 
-                - name: WPS_LDFLAGS
+                - name: linker-flags
                   description: >
                       Linker flags.  Kez dependency flags carry the RPATHs that
                       the WPS executables need at run time, since the configure
@@ -114,7 +114,7 @@ recipe:
                   enabled_value:
                       default: ${compiler.ldflags} ${mpi.ldflags} ${netcdf.ldflags} ${jasper.ldflags} ${libpng.ldflags} ${zlib.ldflags}
 
-                - name: WPS_OMP_FLAG
+                - name: openmp-linker-flags
                   description: >
                       OpenMP link flag.  WRF's I/O libraries, which geogrid and
                       metgrid link, are compiled with WRF's OpenMP flags when
@@ -161,17 +161,17 @@ recipe:
                     sed -i "s|^#ARCH    Linux x86_64, PGI compiler|#ARCH    Linux x86_64 aarch64, PGI compiler|" arch/configure.defaults
                 fi
 
-                case "${wps.config.WPS_BUILD_TYPE}" in
+                case "${wps.config.parallel-model}" in
                     serial) offset=0 ;;
                     serial_NO_GRIB2) offset=1 ;;
                     dmpar) offset=2 ;;
                     dmpar_NO_GRIB2) offset=3 ;;
                     *)
-                        echo "invalid WPS_BUILD_TYPE: ${wps.config.WPS_BUILD_TYPE}" >&2
+                        echo "invalid WPS_BUILD_TYPE: ${wps.config.parallel-model}" >&2
                         exit 1
                         ;;
                 esac
-                selection="${wps.config.WPS_CONFIG_SELECTION}"
+                selection="${wps.config.config-selection}"
                 if [ "$selection" = auto ]; then
                     selection=$((base + offset))
                 fi
@@ -196,7 +196,7 @@ recipe:
                 # Record the exact GRIB2 backend locations.  The configure
                 # script derives them from JASPERLIB/JASPERINC but loses the
                 # libpng and zlib paths, which differ from the jasper prefix.
-                case "${wps.config.WPS_BUILD_TYPE}" in
+                case "${wps.config.parallel-model}" in
                     *_NO_GRIB2) ;;
                     *)
                         sed -i "s|^\(COMPRESSION_LIBS[[:space:]]*=[[:space:]]*\).*|\1-L${jasper.lib} -L${libpng.lib} -L${zlib.lib} -ljasper -lpng -lz|" configure.wps
@@ -204,7 +204,7 @@ recipe:
                         ;;
                 esac
 
-                fflags="${wps.config.WPS_FFLAGS}"
+                fflags="${wps.config.fortran-flags}"
                 if [ "$fflags" = auto ]; then
                     case "$family" in
                         gnu) fflags="-O2 -ftree-vectorize -funroll-loops" ;;
@@ -225,7 +225,7 @@ recipe:
 
                 # WRF's I/O libraries inherit WRF's OpenMP flags, so the WPS
                 # executables have to link the OpenMP runtime as well.
-                omp="${wps.config.WPS_OMP_FLAG}"
+                omp="${wps.config.openmp-linker-flags}"
                 if [ "$omp" = auto ]; then
                     case "$family" in
                         gnu) omp="-fopenmp" ;;
@@ -234,7 +234,7 @@ recipe:
                         pgi) omp="-mp" ;;
                     esac
                 fi
-                sed -i "s|^\(LDFLAGS[[:space:]]*=[[:space:]]*\).*|\1${wps.config.WPS_LDFLAGS} $omp|" configure.wps
+                sed -i "s|^\(LDFLAGS[[:space:]]*=[[:space:]]*\).*|\1${wps.config.linker-flags} $omp|" configure.wps
 
                 # Build the three components plus the utilities that do not need
                 # NCAR graphics (plotfmt and plotgrids are therefore skipped).

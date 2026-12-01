@@ -14,14 +14,17 @@ recipe:
     build:
         configurations:
             options:
-                - name: CMAKE_INSTALL_LIBDIR
+                - name: install-libdir
+                  enabled_format: CMAKE_INSTALL_LIBDIR
                   description: Install shared libraries in the package lib directory
                   enabled_value:
                       default: lib
-                - name: BUILD_STATIC
+                - name: static
+                  enabled_format: BUILD_STATIC
                   description: Build the shared loader and layers required by oneAPI
                   enabled_value: {default: OFF}
-                - name: BUILD_L0_LOADER_TESTS
+                - name: tests
+                  enabled_format: BUILD_L0_LOADER_TESTS
                   description: Build the loader unit tests (requires GoogleTest)
                   user_configurable: true
                   enabled: {default: false}

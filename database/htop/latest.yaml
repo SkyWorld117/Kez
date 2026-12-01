@@ -18,33 +18,40 @@ recipe:
     build:
         configurations:
             options:
-                - name: enable-hwloc
+                - name: hwloc
+                  enabled_format: enable-hwloc
                   description: Enable hwloc support
 
-                - name: enable-sensors
+                - name: sensors
+                  enabled_format: enable-sensors
                   description: Enable sensors support
 
-                - name: with-curses
+                - name: curses
+                  enabled_format: with-curses
                   description: Use ncurses library
                   enabled_value:
                       default: ncursesw6
 
-                - name: HWLOC_CFLAGS
+                - name: hwloc-cflags
+                  enabled_format: HWLOC_CFLAGS
                   description: HWLOC CFLAGS
                   enabled_value:
                       default: ${hwloc.incflags}
 
-                - name: HWLOC_LIBS
+                - name: hwloc-libs
+                  enabled_format: HWLOC_LIBS
                   description: HWLOC LIBS
                   enabled_value:
                       default: ${hwloc.ldflags} ${hwloc.libs}
 
-                - name: CURSES_CFLAGS
+                - name: curses-cflags
+                  enabled_format: CURSES_CFLAGS
                   description: NCURSES CFLAGS
                   enabled_value:
                       default: ${ncurses.incflags}
 
-                - name: CURSES_LIBS
+                - name: curses-libs
+                  enabled_format: CURSES_LIBS
                   description: NCURSES LIBS
                   enabled_value:
                       default: ${ncurses.ldflags} ${ncurses.libs}

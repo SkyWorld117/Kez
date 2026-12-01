@@ -31,17 +31,20 @@ recipe:
 
         configurations:
             options:
-                - name: with-netcdf
+                - name: netcdf
+                  enabled_format: with-netcdf
                   description: Path to the merged netCDF-C/Fortran installation
                   enabled_value:
                       default: ${netcdf.prefix}
 
-                - name: with-hdf5
+                - name: hdf5
+                  enabled_format: with-hdf5
                   description: Path to the HDF5 installation
                   enabled_value:
                       default: ${hdf5.prefix}
 
-                - name: with-szip
+                - name: szip
+                  enabled_format: with-szip
                   description: Path to the libaec/Szip installation (HDF5/NetCDF4 compression; add libaec to the environment when enabled)
                   user_configurable: true
                   enabled:
@@ -49,19 +52,22 @@ recipe:
                   enabled_value:
                       default: ${libaec.prefix}
 
-                - name: enable-pnetcdf
+                - name: pnetcdf
+                  enabled_format: enable-pnetcdf
                   description: Enable parallel netCDF (PnetCDF) I/O (add pnetcdf to the environment when enabled)
                   user_configurable: true
                   enabled:
                       default: false
 
-                - name: enable-nc4-filters
+                - name: nc4-filters
+                  enabled_format: enable-nc4-filters
                   description: Enable HDF5-4 compression filters for netCDF4 output (add c-blosc2/bzip2 to the environment when enabled)
                   user_configurable: true
                   enabled:
                       default: false
 
-                - name: MPIFC
+                - name: mpi-fortran-compiler
+                  enabled_format: MPIFC
                   description: MPI Fortran compiler wrapper
                   enabled_value:
                       default: ${mpi.fort}
@@ -72,7 +78,8 @@ recipe:
                 # gfortran (documented in the RegCM build instructions). It is
                 # applied through FCFLAGS so the per-dependency include paths
                 # are preserved.
-                - name: FCFLAGS
+                - name: fortran-flags
+                  enabled_format: FCFLAGS
                   description: Fortran compiler flags
                   enabled_value:
                       default: -O3 -march=native -mtune=native -fno-range-check ${mpi.incflags} ${netcdf.incflags} ${hdf5.incflags}

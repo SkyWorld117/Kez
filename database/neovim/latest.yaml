@@ -24,11 +24,13 @@ recipe:
               multithreaded: false
               configurations:
                   options:
-                      - name: CMAKE_BUILD_TYPE
+                      - name: build-type
+                        enabled_format: CMAKE_BUILD_TYPE
                         description: Build type
                         enabled_value:
                             default: Release
-                      - name: CMAKE_INSTALL_PREFIX
+                      - name: install-prefix
+                        enabled_format: CMAKE_INSTALL_PREFIX
                         description: Installation prefix
                         enabled_value:
                             default: ${neovim.prefix}
@@ -36,7 +38,8 @@ recipe:
               multithreaded: false
               configurations:
                   options:
-                      - name: CMAKE_INSTALL_PREFIX
+                      - name: install-prefix
+                        enabled_format: CMAKE_INSTALL_PREFIX
                         description: Installation prefix
                         enabled_value:
                             default: ${neovim.prefix}

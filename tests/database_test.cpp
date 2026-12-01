@@ -7,7 +7,9 @@
 #include <database/patch_rules.hpp>
 #include <filesystem>
 #include <fstream>
+#include <regex>
 #include <string>
+#include <unordered_set>
 
 namespace {
 
@@ -552,6 +554,33 @@ recipe:
         EXPECT_TRUE(has_property(generic, "ldflags"));
         EXPECT_TRUE(has_property(generic, "libs"));
         EXPECT_FALSE(has_property(generic, "bin"));
+    }
+
+    TEST(DatabaseIntegration, UsesCanonicalOptionNamesInEveryRecipe) {
+        const auto database = std::filesystem::path(KEZ_SOURCE_DIR) / "database";
+        const std::regex canonical("[a-z][a-z0-9]*(-[a-z0-9]+)*");
+        auto check = [&](const BuildConfiguration& configuration) {
+            std::unordered_set<std::string> names;
+            for (const BuildOption& option : configuration.options) {
+                EXPECT_TRUE(std::regex_match(option.name, canonical)) << option.name;
+                EXPECT_TRUE(names.insert(option.name).second) << option.name;
+            }
+        };
+        for (const auto& directory : std::filesystem::directory_iterator(database)) {
+            if (!directory.is_directory()) continue;
+            for (const auto& file : std::filesystem::directory_iterator(directory.path())) {
+                if (!file.is_regular_file() || file.path().extension() != ".yaml") continue;
+                SCOPED_TRACE(file.path().string());
+                const auto config =
+                    parse_config_document(YAML::LoadFile(file.path().string()), {file.path()});
+                if (!config->build.has_value()) continue;
+                if (config->build->configurations.has_value())
+                    check(*config->build->configurations);
+                for (const BuildStage& stage : config->build->stages) {
+                    if (stage.configurations.has_value()) check(*stage.configurations);
+                }
+            }
+        }
     }
 
     TEST(DatabaseIntegration, ParsesEveryRepositoryConfig) {

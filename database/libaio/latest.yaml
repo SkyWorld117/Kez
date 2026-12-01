@@ -17,7 +17,8 @@ recipe:
             - target: install
               configurations:
                   options:
-                      - name: prefix
+                      - name: install-prefix
+                        enabled_format: prefix
                         description: Installation prefix
                         enabled_value:
                             default: ${libaio.prefix}

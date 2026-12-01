@@ -7,61 +7,61 @@ kez:
         build:
             configurations:
                 options:
-                    - name: CMAKE_CXX_FLAGS
+                    - name: cxx-flags
                       description: C++ compiler flags for Release build
                       enabled: true
                       enabled_value: -O3 -DEIGEN_USE_MKL_ALL ${intel-oneapi-mkl.incflags}
-                    - name: CMAKE_INSTALL_PREFIX
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${acts.prefix}
-                    - name: CMAKE_BUILD_TYPE
+                    - name: build-type
                       enabled: true
                       enabled_value: Release
-                    - name: CMAKE_C_COMPILER
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CMAKE_CXX_COMPILER
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: CMAKE_Fortran_COMPILER
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CMAKE_C_FLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${boost.incflags} ${xerces-c.incflags} ${hepmc3.incflags} ${geant4.incflags} 
                           ${dd4hep.incflags} ${root.incflags} ${lcio.incflags} ${sio.incflags} ${pythia.incflags} ${json.incflags} 
                           ${intel-oneapi-tbb.incflags} ${eigen.incflags} ${intel-oneapi-mkl.incflags} ${python.incflags}
-                    - name: CMAKE_Fortran_FLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${boost.incflags} ${xerces-c.incflags} ${hepmc3.incflags} ${geant4.incflags} 
                           ${dd4hep.incflags} ${root.incflags} ${lcio.incflags} ${sio.incflags} ${pythia.incflags} ${json.incflags} 
                           ${intel-oneapi-tbb.incflags} ${eigen.incflags} ${intel-oneapi-mkl.incflags} ${python.incflags}
-                    - name: CMAKE_CUDA_FLAGS
+                    - name: cuda-flags
                       enabled: true
                       enabled_value: -O3 -Xptxas -O3 ${boost.incflags} ${xerces-c.incflags} ${hepmc3.incflags} ${geant4.incflags} ${dd4hep.incflags} 
                           ${root.incflags} ${lcio.incflags} ${sio.incflags} ${pythia.incflags} ${json.incflags} ${intel-oneapi-tbb.incflags} 
                           ${eigen.incflags} ${intel-oneapi-mkl.incflags} ${python.incflags}
-                    - name: CMAKE_SHARED_LINKER_FLAGS
+                    - name: shared-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${boost.ldflags} ${xerces-c.ldflags} ${hepmc3.ldflags} ${geant4.ldflags} ${dd4hep.ldflags} 
                           ${root.ldflags} ${lcio.ldflags} ${sio.ldflags} ${pythia.ldflags} ${intel-oneapi-tbb.ldflags} ${intel-oneapi-mkl.ldflags} 
                           ${python.ldflags} ${acts.ldflags} ${hepmc3.libs} ${root.libs} ${lcio.libs} ${sio.libs} ${intel-oneapi-tbb.libs} 
                           ${intel-oneapi-mkl.libs} ${python.libs}
-                    - name: CMAKE_MODULE_LINKER_FLAGS
+                    - name: module-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${boost.ldflags} ${xerces-c.ldflags} ${hepmc3.ldflags} ${geant4.ldflags} ${dd4hep.ldflags} 
                           ${root.ldflags} ${lcio.ldflags} ${sio.ldflags} ${pythia.ldflags} ${intel-oneapi-tbb.ldflags} ${intel-oneapi-mkl.ldflags} 
                           ${python.ldflags} ${acts.ldflags} ${hepmc3.libs} ${root.libs} ${lcio.libs} ${sio.libs} ${intel-oneapi-tbb.libs} 
                           ${intel-oneapi-mkl.libs} ${python.libs}
-                    - name: CMAKE_BUILD_RPATH
+                    - name: build-rpath
                       enabled: true
                       enabled_value: 
                           ${compiler.lib};${boost.lib};${xerces-c.lib};${hepmc3.lib};${geant4.lib};${dd4hep.lib};${root.lib};${lcio.lib};${sio.lib};${pythia.lib};${intel-oneapi-tbb.lib};${intel-oneapi-mkl.lib};${python.lib};${acts.lib}
-                    - name: CMAKE_INSTALL_RPATH
+                    - name: install-rpath
                       enabled: true
                       enabled_value: 
                           ${compiler.lib};${boost.lib};${xerces-c.lib};${hepmc3.lib};${geant4.lib};${dd4hep.lib};${root.lib};${lcio.lib};${sio.lib};${pythia.lib};${intel-oneapi-tbb.lib};${intel-oneapi-mkl.lib};${python.lib};${acts.lib}
-                    - name: CMAKE_PREFIX_PATH
+                    - name: prefix-path
                       enabled: true
                       enabled_value: 
                           ${boost.prefix};${xerces-c.prefix};${hepmc3.prefix};${geant4.prefix};${dd4hep.prefix};${root.prefix};${lcio.prefix};${sio.prefix};${pythia.prefix};${json.prefix};${intel-oneapi-tbb.prefix};${eigen.prefix};${intel-oneapi-mkl.prefix};${python.prefix}
@@ -70,19 +70,19 @@ kez:
         build:
             configurations:
                 options:
-                    - name: fortran_format
+                    - name: fortran-format
                       description: Fortran Format [ gf | intel ]
                       enabled: true
                       enabled_value: gf
-                    - name: integer_size
+                    - name: integer-size
                       description: Use ilp64 interface [ lp64 | ilp64 ]
                       enabled: true
                       enabled_value: lp64
-                    - name: multithreaded
+                    - name: threads
                       description: Use multithreading
                       enabled: false
                       enabled_value:
-                    - name: multithreading_library
+                    - name: threading-library
                       description: Multithreading library [ gnu | tbb ]
                       enabled: true
                       enabled_value: gnu
@@ -93,46 +93,46 @@ kez:
         build:
             configurations:
                 options:
-                    - name: CMAKE_INSTALL_PREFIX
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${eigen.prefix}
-                    - name: CMAKE_BUILD_TYPE
+                    - name: build-type
                       enabled: true
                       enabled_value: Release
-                    - name: CMAKE_C_COMPILER
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CMAKE_CXX_COMPILER
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: CMAKE_Fortran_COMPILER
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CMAKE_C_FLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CMAKE_CXX_FLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CMAKE_Fortran_FLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CMAKE_CUDA_FLAGS
+                    - name: cuda-flags
                       enabled: true
                       enabled_value: -O3 -Xptxas -O3
-                    - name: CMAKE_EXE_LINKER_FLAGS
+                    - name: executable-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags}
-                    - name: CMAKE_SHARED_LINKER_FLAGS
+                    - name: shared-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags}
-                    - name: CMAKE_MODULE_LINKER_FLAGS
+                    - name: module-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags}
-                    - name: CMAKE_BUILD_RPATH
+                    - name: build-rpath
                       enabled: true
                       enabled_value: ${compiler.lib}
-                    - name: CMAKE_INSTALL_RPATH
+                    - name: install-rpath
                       enabled: true
                       enabled_value: ${compiler.lib}
     json:
@@ -142,46 +142,46 @@ kez:
         build:
             configurations:
                 options:
-                    - name: CMAKE_INSTALL_PREFIX
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${json.prefix}
-                    - name: CMAKE_BUILD_TYPE
+                    - name: build-type
                       enabled: true
                       enabled_value: Release
-                    - name: CMAKE_C_COMPILER
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CMAKE_CXX_COMPILER
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: CMAKE_Fortran_COMPILER
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CMAKE_C_FLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CMAKE_CXX_FLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CMAKE_Fortran_FLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CMAKE_CUDA_FLAGS
+                    - name: cuda-flags
                       enabled: true
                       enabled_value: -O3 -Xptxas -O3
-                    - name: CMAKE_EXE_LINKER_FLAGS
+                    - name: executable-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags}
-                    - name: CMAKE_SHARED_LINKER_FLAGS
+                    - name: shared-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags}
-                    - name: CMAKE_MODULE_LINKER_FLAGS
+                    - name: module-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags}
-                    - name: CMAKE_BUILD_RPATH
+                    - name: build-rpath
                       enabled: true
                       enabled_value: ${compiler.lib}
-                    - name: CMAKE_INSTALL_RPATH
+                    - name: install-rpath
                       enabled: true
                       enabled_value: ${compiler.lib}
     pythia:
@@ -191,46 +191,46 @@ kez:
         build:
             configurations:
                 options:
-                    - name: with-hepmc3
+                    - name: hepmc3
                       description: Use HepMC3 for event record I/O
                       enabled: true
                       enabled_value: ${hepmc3.prefix}
                       disabled_value:
                       requires:
                           - hepmc3
-                    - name: with-openmp
+                    - name: openmp
                       description: Enable OpenMP support
                       enabled: false
                       enabled_value:
-                    - name: cxx-common
+                    - name: cxx-flags
                       description: C++ compiler flags
                       enabled: true
                       enabled_value: -O3 -fPIC
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${pythia.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CPPFLAGS
+                    - name: cpp-flags
                       enabled: true
                       enabled_value: ${hepmc3.incflags}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${hepmc3.incflags}
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${hepmc3.incflags}
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${hepmc3.incflags}
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${hepmc3.ldflags} ${pythia.ldflags}
     dd4hep:
@@ -240,61 +240,61 @@ kez:
         build:
             configurations:
                 options:
-                    - name: CMAKE_INSTALL_PREFIX
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${dd4hep.prefix}
-                    - name: CMAKE_BUILD_TYPE
+                    - name: build-type
                       enabled: true
                       enabled_value: Release
-                    - name: CMAKE_C_COMPILER
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CMAKE_CXX_COMPILER
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: CMAKE_Fortran_COMPILER
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CMAKE_C_FLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${boost.incflags} ${geant4.incflags} ${lcio.incflags} ${sio.incflags} 
                           ${root.incflags} ${xerces-c.incflags} ${intel-oneapi-tbb.incflags}
-                    - name: CMAKE_CXX_FLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${boost.incflags} ${geant4.incflags} ${lcio.incflags} ${sio.incflags} 
                           ${root.incflags} ${xerces-c.incflags} ${intel-oneapi-tbb.incflags}
-                    - name: CMAKE_Fortran_FLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${boost.incflags} ${geant4.incflags} ${lcio.incflags} ${sio.incflags} 
                           ${root.incflags} ${xerces-c.incflags} ${intel-oneapi-tbb.incflags}
-                    - name: CMAKE_CUDA_FLAGS
+                    - name: cuda-flags
                       enabled: true
                       enabled_value: -O3 -Xptxas -O3 ${boost.incflags} ${geant4.incflags} ${lcio.incflags} ${sio.incflags} ${root.incflags} 
                           ${xerces-c.incflags} ${intel-oneapi-tbb.incflags}
-                    - name: CMAKE_EXE_LINKER_FLAGS
+                    - name: executable-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${boost.ldflags} ${geant4.ldflags} ${lcio.ldflags} ${sio.ldflags} ${root.ldflags} 
                           ${xerces-c.ldflags} ${intel-oneapi-tbb.ldflags} ${dd4hep.ldflags} ${lcio.libs} ${sio.libs} ${root.libs} 
                           ${intel-oneapi-tbb.libs}
-                    - name: CMAKE_SHARED_LINKER_FLAGS
+                    - name: shared-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${boost.ldflags} ${geant4.ldflags} ${lcio.ldflags} ${sio.ldflags} ${root.ldflags} 
                           ${xerces-c.ldflags} ${intel-oneapi-tbb.ldflags} ${dd4hep.ldflags} ${lcio.libs} ${sio.libs} ${root.libs} 
                           ${intel-oneapi-tbb.libs}
-                    - name: CMAKE_MODULE_LINKER_FLAGS
+                    - name: module-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${boost.ldflags} ${geant4.ldflags} ${lcio.ldflags} ${sio.ldflags} ${root.ldflags} 
                           ${xerces-c.ldflags} ${intel-oneapi-tbb.ldflags} ${dd4hep.ldflags} ${lcio.libs} ${sio.libs} ${root.libs} 
                           ${intel-oneapi-tbb.libs}
-                    - name: CMAKE_BUILD_RPATH
+                    - name: build-rpath
                       enabled: true
                       enabled_value: 
                           ${compiler.lib};${boost.lib};${geant4.lib};${lcio.lib};${sio.lib};${root.lib};${xerces-c.lib};${intel-oneapi-tbb.lib};${dd4hep.lib}
-                    - name: CMAKE_INSTALL_RPATH
+                    - name: install-rpath
                       enabled: true
                       enabled_value: 
                           ${compiler.lib};${boost.lib};${geant4.lib};${lcio.lib};${sio.lib};${root.lib};${xerces-c.lib};${intel-oneapi-tbb.lib};${dd4hep.lib}
-                    - name: CMAKE_PREFIX_PATH
+                    - name: prefix-path
                       enabled: true
                       enabled_value: 
                           ${boost.prefix};${geant4.prefix};${lcio.prefix};${sio.prefix};${root.prefix};${xerces-c.prefix};${intel-oneapi-tbb.prefix}
@@ -309,46 +309,46 @@ kez:
         build:
             configurations:
                 options:
-                    - name: CMAKE_INSTALL_PREFIX
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${sio.prefix}
-                    - name: CMAKE_BUILD_TYPE
+                    - name: build-type
                       enabled: true
                       enabled_value: Release
-                    - name: CMAKE_C_COMPILER
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CMAKE_CXX_COMPILER
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: CMAKE_Fortran_COMPILER
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CMAKE_C_FLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CMAKE_CXX_FLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CMAKE_Fortran_FLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CMAKE_CUDA_FLAGS
+                    - name: cuda-flags
                       enabled: true
                       enabled_value: -O3 -Xptxas -O3
-                    - name: CMAKE_EXE_LINKER_FLAGS
+                    - name: executable-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${sio.ldflags}
-                    - name: CMAKE_SHARED_LINKER_FLAGS
+                    - name: shared-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${sio.ldflags}
-                    - name: CMAKE_MODULE_LINKER_FLAGS
+                    - name: module-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${sio.ldflags}
-                    - name: CMAKE_BUILD_RPATH
+                    - name: build-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${sio.lib}
-                    - name: CMAKE_INSTALL_RPATH
+                    - name: install-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${sio.lib}
     lcio:
@@ -358,49 +358,49 @@ kez:
         build:
             configurations:
                 options:
-                    - name: CMAKE_INSTALL_PREFIX
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${lcio.prefix}
-                    - name: CMAKE_BUILD_TYPE
+                    - name: build-type
                       enabled: true
                       enabled_value: Release
-                    - name: CMAKE_C_COMPILER
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CMAKE_CXX_COMPILER
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: CMAKE_Fortran_COMPILER
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CMAKE_C_FLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${root.incflags}
-                    - name: CMAKE_CXX_FLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${root.incflags}
-                    - name: CMAKE_Fortran_FLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${root.incflags}
-                    - name: CMAKE_CUDA_FLAGS
+                    - name: cuda-flags
                       enabled: true
                       enabled_value: -O3 -Xptxas -O3 ${root.incflags}
-                    - name: CMAKE_EXE_LINKER_FLAGS
+                    - name: executable-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${root.ldflags} ${lcio.ldflags} ${root.libs}
-                    - name: CMAKE_SHARED_LINKER_FLAGS
+                    - name: shared-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${root.ldflags} ${lcio.ldflags} ${root.libs}
-                    - name: CMAKE_MODULE_LINKER_FLAGS
+                    - name: module-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${root.ldflags} ${lcio.ldflags} ${root.libs}
-                    - name: CMAKE_BUILD_RPATH
+                    - name: build-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${root.lib};${lcio.lib}
-                    - name: CMAKE_INSTALL_RPATH
+                    - name: install-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${root.lib};${lcio.lib}
-                    - name: CMAKE_PREFIX_PATH
+                    - name: prefix-path
                       enabled: true
                       enabled_value: ${root.prefix}
     root:
@@ -415,49 +415,49 @@ kez:
         build:
             configurations:
                 options:
-                    - name: CMAKE_INSTALL_PREFIX
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${root.prefix}
-                    - name: CMAKE_BUILD_TYPE
+                    - name: build-type
                       enabled: true
                       enabled_value: Release
-                    - name: CMAKE_C_COMPILER
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CMAKE_CXX_COMPILER
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: CMAKE_Fortran_COMPILER
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CMAKE_C_FLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${python.incflags}
-                    - name: CMAKE_CXX_FLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${python.incflags}
-                    - name: CMAKE_Fortran_FLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${python.incflags}
-                    - name: CMAKE_CUDA_FLAGS
+                    - name: cuda-flags
                       enabled: true
                       enabled_value: -O3 -Xptxas -O3 ${python.incflags}
-                    - name: CMAKE_EXE_LINKER_FLAGS
+                    - name: executable-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${python.ldflags} ${root.ldflags} ${python.libs}
-                    - name: CMAKE_SHARED_LINKER_FLAGS
+                    - name: shared-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${python.ldflags} ${root.ldflags} ${python.libs}
-                    - name: CMAKE_MODULE_LINKER_FLAGS
+                    - name: module-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${python.ldflags} ${root.ldflags} ${python.libs}
-                    - name: CMAKE_BUILD_RPATH
+                    - name: build-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${python.lib};${root.lib}
-                    - name: CMAKE_INSTALL_RPATH
+                    - name: install-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${python.lib};${root.lib}
-                    - name: CMAKE_PREFIX_PATH
+                    - name: prefix-path
                       enabled: true
                       enabled_value: ${python.prefix}
     python:
@@ -467,28 +467,28 @@ kez:
         build:
             configurations:
                 options:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${python.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${python.ldflags}
     geant4:
@@ -498,49 +498,49 @@ kez:
         build:
             configurations:
                 options:
-                    - name: CMAKE_INSTALL_PREFIX
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${geant4.prefix}
-                    - name: CMAKE_BUILD_TYPE
+                    - name: build-type
                       enabled: true
                       enabled_value: Release
-                    - name: CMAKE_C_COMPILER
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CMAKE_CXX_COMPILER
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: CMAKE_Fortran_COMPILER
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CMAKE_C_FLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${xerces-c.incflags}
-                    - name: CMAKE_CXX_FLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${xerces-c.incflags}
-                    - name: CMAKE_Fortran_FLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${xerces-c.incflags}
-                    - name: CMAKE_CUDA_FLAGS
+                    - name: cuda-flags
                       enabled: true
                       enabled_value: -O3 -Xptxas -O3 ${xerces-c.incflags}
-                    - name: CMAKE_EXE_LINKER_FLAGS
+                    - name: executable-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${xerces-c.ldflags} ${geant4.ldflags}
-                    - name: CMAKE_SHARED_LINKER_FLAGS
+                    - name: shared-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${xerces-c.ldflags} ${geant4.ldflags}
-                    - name: CMAKE_MODULE_LINKER_FLAGS
+                    - name: module-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${xerces-c.ldflags} ${geant4.ldflags}
-                    - name: CMAKE_BUILD_RPATH
+                    - name: build-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${xerces-c.lib};${geant4.lib}
-                    - name: CMAKE_INSTALL_RPATH
+                    - name: install-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${xerces-c.lib};${geant4.lib}
-                    - name: CMAKE_PREFIX_PATH
+                    - name: prefix-path
                       enabled: true
                       enabled_value: ${xerces-c.prefix}
     hepmc3:
@@ -550,46 +550,46 @@ kez:
         build:
             configurations:
                 options:
-                    - name: CMAKE_INSTALL_PREFIX
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${hepmc3.prefix}
-                    - name: CMAKE_BUILD_TYPE
+                    - name: build-type
                       enabled: true
                       enabled_value: Release
-                    - name: CMAKE_C_COMPILER
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CMAKE_CXX_COMPILER
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: CMAKE_Fortran_COMPILER
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CMAKE_C_FLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CMAKE_CXX_FLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CMAKE_Fortran_FLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CMAKE_CUDA_FLAGS
+                    - name: cuda-flags
                       enabled: true
                       enabled_value: -O3 -Xptxas -O3
-                    - name: CMAKE_EXE_LINKER_FLAGS
+                    - name: executable-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${hepmc3.ldflags}
-                    - name: CMAKE_SHARED_LINKER_FLAGS
+                    - name: shared-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${hepmc3.ldflags}
-                    - name: CMAKE_MODULE_LINKER_FLAGS
+                    - name: module-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${hepmc3.ldflags}
-                    - name: CMAKE_BUILD_RPATH
+                    - name: build-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${hepmc3.lib}
-                    - name: CMAKE_INSTALL_RPATH
+                    - name: install-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${hepmc3.lib}
     xerces-c:
@@ -599,28 +599,28 @@ kez:
         build:
             configurations:
                 options:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${xerces-c.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${xerces-c.ldflags}
     boost:
@@ -630,7 +630,7 @@ kez:
         build:
             configurations:
                 options:
-                    - name: cxxflags
+                    - name: cxx-flags
                       description: C++ compiler flags
                       enabled: true
                       enabled_value: -O3 -fPIC

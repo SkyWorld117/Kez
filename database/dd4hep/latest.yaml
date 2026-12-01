@@ -23,72 +23,86 @@ recipe:
     build:
         configurations:
             options:
-                - name: CMAKE_CXX_STANDARD
+                - name: cxx-standard
+                  enabled_format: CMAKE_CXX_STANDARD
                   description: C++ standard version
                   enabled_value:
                       default: 20
 
-                - name: DD4HEP_USE_GEANT4
+                - name: geant4
+                  enabled_format: DD4HEP_USE_GEANT4
                   description: Enable Geant4 support
                   enabled_value:
                       default: ON
 
-                - name: DD4HEP_USE_LCIO
+                - name: lcio
+                  enabled_format: DD4HEP_USE_LCIO
                   description: Enable LCIO support
                   enabled_value:
                       default: ON
 
-                - name: DD4HEP_USE_SIO
+                - name: sio
+                  enabled_format: DD4HEP_USE_SIO
                   description: Enable SIO support
                   enabled_value:
                       default: ON
 
-                - name: DD4HEP_USE_ROOT
+                - name: root
+                  enabled_format: DD4HEP_USE_ROOT
                   description: Enable ROOT support
                   enabled_value:
                       default: ON
 
-                - name: DD4HEP_USE_XERCESC
+                - name: xercesc
+                  enabled_format: DD4HEP_USE_XERCESC
                   description: Enable Xerces-C support
                   enabled_value:
                       default: ON
 
-                - name: Boost_DIR
+                - name: boost-cmake-dir
+                  enabled_format: Boost_DIR
                   description: Path to Boost installation
                   enabled_value:
                       default: ${boost.prefix}/lib/cmake/Boost-${boost.version}
 
-                - name: Geant4_DIR
+                - name: geant4-cmake-dir
+                  enabled_format: Geant4_DIR
                   description: Path to Geant4 installation
                   enabled_value:
                       default: ${geant4.prefix}/lib64/cmake/Geant4
 
-                - name: LCIO_DIR
+                - name: lcio-cmake-dir
+                  enabled_format: LCIO_DIR
                   description: Path to LCIO installation
                   enabled_value:
                       default: ${lcio.prefix}/lib64/cmake/LCIO
 
-                - name: SIO_DIR
+                - name: sio-cmake-dir
+                  enabled_format: SIO_DIR
                   description: Path to SIO installation
                   enabled_value:
                       default: ${sio.prefix}/lib64/cmake/SIO
 
-                - name: ROOT_DIR
+                - name: root-cmake-dir
+                  enabled_format: ROOT_DIR
                   description: Path to ROOT installation
                   enabled_value:
                       default: ${root.prefix}/cmake
 
-                - name: XercesC_ROOT
+                - name: xercesc-prefix
+                  enabled_format: XercesC_ROOT
                   description: Path to Xerces-C installation
                   enabled_value:
                       default: ${xerces-c.prefix}
 
-                - name: TBB_DIR
+                - name: tbb-cmake-dir
+                  enabled_format: TBB_DIR
                   description: Path to Intel oneAPI TBB installation
                   enabled_value:
                       default: ${intel-oneapi-tbb.prefix}/lib/cmake/tbb
 
-                - name: DD4HEP_BUILD_TESTING
+                - name: tests
+                  enabled_format: DD4HEP_BUILD_TESTING
                   description: Enable building of test programs
                   enabled_value:
                       default: OFF

@@ -23,7 +23,8 @@ recipe:
         # JPEG2000 and NetCDF support are also disabled here.
         configurations:
             options:
-                - name: ENABLE_FORTRAN
+                - name: fortran
+                  enabled_format: ENABLE_FORTRAN
                   description: Build the Fortran interface (libeccodes_f90)
                   enabled_value:
                       default: ON
@@ -32,7 +33,8 @@ recipe:
                 # not found, so OFF must be passed explicitly (not just the
                 # absence of the flag). Users can set the value to ON with a
                 # libaec build that ships a CMake package config.
-                - name: ENABLE_AEC
+                - name: aec
+                  enabled_format: ENABLE_AEC
                   description: Enable AEC (libaec, WMO CCSDS) support; OFF by default despite ecbuild's ON default
                   user_configurable: true
                   enabled:
@@ -40,13 +42,15 @@ recipe:
                   enabled_value:
                       default: OFF
 
-                - name: ENABLE_JPG
+                - name: jpeg2000
+                  enabled_format: ENABLE_JPG
                   description: Enable JPEG2000 support (requires a JPEG2000 backend)
                   user_configurable: true
                   enabled_value:
                       default: OFF
 
-                - name: ENABLE_NETCDF
+                - name: netcdf
+                  enabled_format: ENABLE_NETCDF
                   description: Enable NetCDF support for the grib_to_netcdf tool (add netcdf to the environment when enabled)
                   user_configurable: true
                   enabled:
@@ -54,13 +58,15 @@ recipe:
                   enabled_value:
                       default: ON
 
-                - name: ENABLE_EXAMPLES
+                - name: examples
+                  enabled_format: ENABLE_EXAMPLES
                   description: Build example programs
                   user_configurable: true
                   enabled_value:
                       default: OFF
 
-                - name: ENABLE_MEMFS
+                - name: memfs
+                  enabled_format: ENABLE_MEMFS
                   description: Build with in-memory file-system support
                   user_configurable: true
                   enabled_value:

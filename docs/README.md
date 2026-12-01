@@ -18,6 +18,7 @@ Kez is an HPC-focused package manager for GNU/Linux systems. Choose your path:
 | Guide | Description |
 |---|---|
 | [Recipe Schema](packager/recipe-schema.md) | Full YAML format for database entries |
+| [Option Naming](packager/option-names.md) | Stable option keys across packages and toolchains |
 | [User Configuration Format](packager/user-config-format.md) | Format of the generated YAML that users edit |
 | [Templating](packager/templating.md) | `${}` template syntax reference |
 | [Adding a Package](packager/adding-a-package.md) | Step-by-step walkthrough for new packages |

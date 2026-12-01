@@ -23,13 +23,15 @@ recipe:
 
         configurations:
             options:
-                - name: enable-shared
+                - name: shared
+                  enabled_format: enable-shared
                   description: Build shared libraries (static is embedded by clients such as NAMD)
                   user_configurable: true
                   enabled:
                       default: false
 
-                - name: enable-threads
+                - name: threads
+                  enabled_format: enable-threads
                   description: Build with POSIX thread support
                   user_configurable: true
                   enabled:

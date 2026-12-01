@@ -40,13 +40,15 @@ recipe:
                   default: ${llvm.prefix}/bin:${cuda.prefix}/bin:$PATH
 
             options:
-                - name: WITH_CUDA_BACKEND
+                - name: cuda
+                  enabled_format: WITH_CUDA_BACKEND
                   description: Build the CUDA backend (requires clang with NVPTX)
                   enabled_value:
                       default: ON
                   requires: [cuda, llvm]
 
-                - name: ACPP_COMPILER_FEATURE_PROFILE
+                - name: compiler-feature-profile
+                  enabled_format: ACPP_COMPILER_FEATURE_PROFILE
                   description: >
                       AdaptiveCpp compiler feature level. 'minimal' keeps the
                       classic --acpp-targets=cuda/hip interop flows that SeisSol
@@ -57,25 +59,29 @@ recipe:
                   enabled_value:
                       default: minimal
 
-                - name: LLVM_DIR
+                - name: llvm-cmake-dir
+                  enabled_format: LLVM_DIR
                   description: CMake package directory of the LLVM install
                   enabled_value:
                       default: ${llvm.prefix}/lib/cmake/llvm
                   requires: [llvm]
 
-                - name: CLANG_EXECUTABLE_PATH
+                - name: clang-executable-path
+                  enabled_format: CLANG_EXECUTABLE_PATH
                   description: clang++ used by acpp to compile SYCL kernels to CUDA
                   enabled_value:
                       default: ${llvm.prefix}/bin/clang++
                   requires: [llvm]
 
-                - name: CUDA_TOOLKIT_ROOT_DIR
+                - name: cuda-prefix
+                  enabled_format: CUDA_TOOLKIT_ROOT_DIR
                   description: CUDA toolkit root for device-code tooling (ptxas, cudart)
                   enabled_value:
                       default: ${cuda.prefix}
                   requires: [cuda]
 
-                - name: CMAKE_CUDA_COMPILER
+                - name: cuda-compiler
+                  enabled_format: CMAKE_CUDA_COMPILER
                   description: nvcc belonging to the CUDA toolkit to target
                   enabled_value:
                       default: ${cuda.prefix}/bin/nvcc

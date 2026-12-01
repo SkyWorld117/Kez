@@ -67,7 +67,8 @@ recipe:
 
             options:
                 # ── Device backend ──────────────────────────────────────────
-                - name: DEVICE_BACKEND
+                - name: device-backend
+                  enabled_format: DEVICE_BACKEND
                   description: Compute device backend (none, cuda, hip, oneapi, acpp)
                   user_configurable: true
                   enabled_value:
@@ -78,7 +79,8 @@ recipe:
                 # disabled (user enables for GPU builds). Note: there is no
                 # DEVICE_CODEGEN option upstream in 1.3.2 - gemmforge is
                 # auto-appended to GEMM_TOOLS_LIST when DEVICE_BACKEND != none.
-                - name: DEVICE_ARCH
+                - name: device-architecture
+                  enabled_format: DEVICE_ARCH
                   description: Device architecture for CUDA, e.g. sm_80 (valid only with a GPU backend)
                   user_configurable: true
                   enabled:
@@ -86,26 +88,30 @@ recipe:
                   enabled_value:
                       default: sm_90
 
-                - name: CMAKE_CUDA_COMPILER
+                - name: cuda-compiler
+                  enabled_format: CMAKE_CUDA_COMPILER
                   description: nvcc to use for the CUDA device code
                   user_configurable: true
                   enabled_value:
                       default: ${cuda.prefix}/bin/nvcc
                   requires: [cuda]
 
-                - name: ASAGI
+                - name: asagi
+                  enabled_format: ASAGI
                   description: Enable ASAGI interface look-ups (requires easi built with ASAGI)
                   user_configurable: true
                   enabled_value:
                       default: OFF
 
-                - name: USE_GRAPH_CAPTURING
+                - name: cuda-graphs
+                  enabled_format: USE_GRAPH_CAPTURING
                   description: Use CUDA graph capturing on supported GPUs
                   user_configurable: true
                   enabled_value:
                       default: OFF
 
-                - name: HOST_ARCH
+                - name: host-architecture
+                  enabled_format: HOST_ARCH
                   description: >
                       Host CPU microarchitecture from SeisSol's list
                       (noarch;wsm;snb;hsw;knc;knl;skx;naples;rome;milan;bergamo;
@@ -116,12 +122,14 @@ recipe:
                       default: noarch
 
                 # ── Partitioning ────────────────────────────────────────────
-                - name: USE_METIS
+                - name: metis
+                  enabled_format: USE_METIS
                   description: Use METIS for mesh partitioning
                   enabled_value:
                       default: ON
 
-                - name: USE_PARMETIS
+                - name: parmetis
+                  enabled_format: USE_PARMETIS
                   description: Use ParMETIS for parallel mesh partitioning
                   enabled_value:
                       default: ON

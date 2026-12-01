@@ -25,53 +25,70 @@ recipe:
     build:
         configurations:
             options:
-                - name: disable-multilib
+                - name: multilib
+                  enabled_format: ''
+                  disabled_format: disable-multilib
+                  enabled:
+                      default: false
                   description: Disable multilib support
 
-                - name: disable-nls
+                - name: nls
+                  enabled_format: ''
+                  disabled_format: disable-nls
+                  enabled:
+                      default: false
                   description: Disable native language support
 
-                - name: enable-compressed-debug-sections
+                - name: compressed-debug-sections
+                  enabled_format: enable-compressed-debug-sections
                   description: Enable compressed debug sections
                   enabled_value:
                       default: all
 
-                - name: enable-default-compressed-debug-sections-algorithm
+                - name: debug-compression-algorithm
+                  enabled_format: enable-default-compressed-debug-sections-algorithm
                   description: Default algorithm for compressed debug sections
                   enabled_value:
                       default: zstd
 
-                - name: enable-gold
+                - name: gold
+                  enabled_format: enable-gold
                   description: Enable the gold linker
                   user_configurable: true
                   disabled_format: disable-gold
 
-                - name: enable-ld
+                - name: ld
+                  enabled_format: enable-ld
                   description: Enable the ld linker
                   user_configurable: true
                   disabled_format: disable-ld
 
-                - name: with-gmp
+                - name: gmp
+                  enabled_format: with-gmp
                   description: Specify GMP installation prefix
                   enabled_value:
                       default: ${gmp.prefix}
 
-                - name: with-mpfr
+                - name: mpfr
+                  enabled_format: with-mpfr
                   description: Specify MPFR installation prefix
                   enabled_value:
                       default: ${mpfr.prefix}
 
-                - name: with-mpc
+                - name: mpc
+                  enabled_format: with-mpc
                   description: Specify MPC installation prefix
                   enabled_value:
                       default: ${mpc.prefix}
 
-                - name: with-isl
+                - name: isl
+                  enabled_format: with-isl
                   description: Specify ISL installation prefix
                   enabled_value:
                       default: ${isl.prefix}
 
-                - name: with-zstd
+                - name: zstd
+                  enabled_format: with-zstd
                   description: Specify Zstandard installation prefix
                   enabled_value:
                       default: ${zstd.prefix}

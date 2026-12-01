@@ -37,7 +37,8 @@ recipe:
                         default: ${cuda.prefix}/bin:$PATH
 
                   options:
-                      - name: CUDA_HOME
+                      - name: cuda-prefix
+                        enabled_format: CUDA_HOME
                         description: >
                             CUDA toolkit root (NCCL resolves nvcc, libcudart
                             and the CUDA headers from it).  Defaults to the
@@ -45,7 +46,8 @@ recipe:
                         enabled_value:
                             default: ${cuda.prefix}
 
-                      - name: NVCC_GENCODE
+                      - name: cuda-codegen-flags
+                        enabled_format: NVCC_GENCODE
                         description: >
                             CUDA compute-capability list for the device-side
                             code (e.g. -gencode=arch=compute_90,code=sm_90 for
@@ -63,7 +65,8 @@ recipe:
             - target: install
               configurations:
                   options:
-                      - name: PREFIX
+                      - name: install-prefix
+                        enabled_format: PREFIX
                         description: Installation prefix
                         enabled_value:
                             default: ${nccl.prefix}

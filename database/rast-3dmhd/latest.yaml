@@ -30,14 +30,16 @@ recipe:
                         default: ${mpi.prefix}/bin:${cuda.prefix}/bin:$PATH
 
                   options:
-                      - name: BACKEND
+                      - name: backend
+                        enabled_format: BACKEND
                         description: Build backend [ cpu | gpu ]
                         user_configurable: true
                         enabled_value:
                             default: gpu
                         requires: [cuda]
 
-                      - name: CXX
+                      - name: cxx-compiler
+                        enabled_format: CXX
                         description: >
                             MPI C++ compiler (the makefile is MPI-only; CXX is
                             also used to discover the MPI include/link flags
@@ -45,24 +47,27 @@ recipe:
                         enabled_value:
                             default: ${mpi.cxx}
 
-                      - name: NVCC
+                      - name: cuda-compiler
+                        enabled_format: NVCC
                         description: NVIDIA CUDA compiler
                         enabled:
                             default: false
                             conditions:
-                                - condition: ${rast-3dmhd.config.BACKEND} true gpu
+                                - condition: ${rast-3dmhd.config.backend} true gpu
                                   value: true
                         enabled_value:
                             default: ${cuda.prefix}/bin/nvcc
                         requires: [cuda]
 
-                      - name: NVCC_ARCH
+                      - name: cuda-architecture
+                        enabled_format: NVCC_ARCH
                         description: CUDA compute capability (e.g. sm_90 for H100/H200)
                         user_configurable: true
                         enabled_value:
                             default: sm_90
 
-                      - name: USE_NCCL
+                      - name: nccl
+                        enabled_format: USE_NCCL
                         description: >
                             Use device-side NCCL collectives for the GPU halo
                             exchange and the per-step timestep reduction
@@ -79,20 +84,22 @@ recipe:
                             default: 1
                         requires: [nccl]
 
-                      - name: NCCL_HOME
+                      - name: nccl-prefix
+                        enabled_format: NCCL_HOME
                         description: >
                             NCCL installation prefix, used when USE_NCCL is
                             enabled (ignored otherwise).
                         enabled:
                             default: false
                             conditions:
-                                - condition: ${rast-3dmhd.config.USE_NCCL} true
+                                - condition: ${rast-3dmhd.config.nccl} true
                                   value: true
                         enabled_value:
                             default: ${nccl.prefix}
                         requires: [nccl]
 
-                      - name: NVCCFLAGS
+                      - name: cuda-flags
+                        enabled_format: NVCCFLAGS
                         description: >
                             Device (CUDA) compiler flags.  The default keeps the
                             golden bit-exact match (-fmad=false disables FMA
@@ -105,7 +112,8 @@ recipe:
                             default: -O2 -g -std=c++17 -fmad=false
                         requires: [cuda]
 
-                      - name: CXXFLAGS
+                      - name: cxx-flags
+                        enabled_format: CXXFLAGS
                         description: >
                             C++ compiler flags.  The default (fast) flags keep
                             the golden bit-exact match (-ffp-contract=off, the
@@ -117,7 +125,8 @@ recipe:
                         enabled_value:
                             default: -O3 -std=c++17 -ffp-contract=off
 
-                      - name: DUMPMODE
+                      - name: dump-mode
+                        enabled_format: DUMPMODE
                         description: >
                             Compile-time gstate dump policy [ periodic | final |
                             none ].  periodic writes a dump every NSTEP0 steps
@@ -131,7 +140,8 @@ recipe:
                         enabled_value:
                             default: none
 
-                      - name: WITH_TESTS
+                      - name: tests
+                        enabled_format: WITH_TESTS
                         description: >
                             Build and run the optional GoogleTest suite
                             (requires the googletest system package, which is
@@ -142,7 +152,8 @@ recipe:
                             default: 0
                         requires: [googletest]
 
-                      - name: GTEST_PREFIX
+                      - name: gtest-prefix
+                        enabled_format: GTEST_PREFIX
                         description: GoogleTest prefix (used only when WITH_TESTS=1)
                         enabled_value:
                             default: ${googletest.prefix}
@@ -151,7 +162,8 @@ recipe:
             - target: install
               configurations:
                   options:
-                      - name: PREFIX
+                      - name: install-prefix
+                        enabled_format: PREFIX
                         description: Installation prefix
                         enabled_value:
                             default: ${rast-3dmhd.prefix}

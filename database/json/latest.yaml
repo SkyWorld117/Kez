@@ -14,7 +14,8 @@ recipe:
     build:
         configurations:
             options:
-                - name: JSON_BuildTests
+                - name: tests
+                  enabled_format: JSON_BuildTests
                   description: Enable building of test programs
                   enabled_value:
                       default: OFF

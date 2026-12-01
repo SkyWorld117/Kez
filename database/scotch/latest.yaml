@@ -22,24 +22,28 @@ recipe:
     build:
         configurations:
             options:
-                - name: BUILD_SHARED_LIBS
+                - name: shared
+                  enabled_format: BUILD_SHARED_LIBS
                   description: Build shared libraries
                   enabled:
                       default: true
                   enabled_value:
                       default: ON
 
-                - name: BISON_EXECUTABLE
+                - name: bison-executable
+                  enabled_format: BISON_EXECUTABLE
                   description: Path to Bison executable
                   enabled_value:
                       default: ${bison.prefix}/bin/bison
 
-                - name: FLEX_EXECUTABLE
+                - name: flex-executable
+                  enabled_format: FLEX_EXECUTABLE
                   description: Path to Flex executable
                   enabled_value:
                       default: ${flex.prefix}/bin/flex
 
-                - name: MPI_HOME
+                - name: mpi-prefix
+                  enabled_format: MPI_HOME
                   description: MPI installation path
                   enabled_value:
                       default: ${mpi.prefix}

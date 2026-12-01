@@ -23,14 +23,16 @@ recipe:
 
         configurations:
             options:
-                - name: with-python
+                - name: python
+                  enabled_format: with-python
                   description: Path to Python interpreter
                   enabled_value:
                       default: ${python.prefix}
                   requires:
                       - python
 
-                - name: with-hdf5
+                - name: hdf5
+                  enabled_format: with-hdf5
                   description: Use HDF5 statistics format
                   user_configurable: true
                   enabled:
@@ -41,12 +43,14 @@ recipe:
                   requires:
                       - hdf5
 
-                - name: MPICC
+                - name: mpi-c-compiler
+                  enabled_format: MPICC
                   description: MPI C compiler
                   enabled_value:
                       default: ${mpi.c}
 
-                - name: MPICXX
+                - name: mpi-cxx-compiler
+                  enabled_format: MPICXX
                   description: MPI C++ compiler
                   enabled_value:
                       default: ${mpi.cxx}

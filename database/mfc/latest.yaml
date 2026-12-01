@@ -68,7 +68,7 @@ recipe:
             sol = ct.Solution('h2o2.yaml')
             code = pyro.FortranCodeGenerator().generate(
                 'm_thermochem', sol,
-                pyro.CodeGenerationOptions(scalar_type='${mfc.config.MFC_SCALAR_TYPE}', directive_offload='${mfc.config.MFC_OFFLOAD_TARGET}'),
+                pyro.CodeGenerationOptions(scalar_type='${mfc.config.scalar-type}', directive_offload='${mfc.config.offload-target}'),
             )
             for target in ('simulation', 'pre_process', 'post_process'):
                 mod_dir = f'build/modules/{target}'
@@ -85,32 +85,37 @@ recipe:
                 # Doxygen.  Rather than pulling that in, we enable the three
                 # compute targets individually so the default build is useful
                 # without documentation tooling.
-                - name: MFC_PRE_PROCESS
+                - name: pre-process
+                  enabled_format: MFC_PRE_PROCESS
                   description: Build pre-processor (grid generation, initial conditions)
                   user_configurable: true
                   enabled_value:
                       default: ON
 
-                - name: MFC_SIMULATION
+                - name: simulation
+                  enabled_format: MFC_SIMULATION
                   description: Build simulation (time-integration solver)
                   user_configurable: true
                   enabled_value:
                       default: ON
 
-                - name: MFC_POST_PROCESS
+                - name: post-process
+                  enabled_format: MFC_POST_PROCESS
                   description: Build post-processor (analysis, visualization I/O)
                   user_configurable: true
                   enabled_value:
                       default: ON
 
-                - name: MFC_SYSCHECK
+                - name: syscheck
+                  enabled_format: MFC_SYSCHECK
                   description: Build system-check tool (verification of GPU/CPU setup)
                   user_configurable: true
                   enabled_value:
                       default: OFF
 
                 # ── Convenience meta-option ────────────────────────────────
-                - name: MFC_ALL
+                - name: all
+                  enabled_format: MFC_ALL
                   description: >
                       Build everything including documentation.  Forces all
                       targets ON, including MFC_DOCUMENTATION (which requires
@@ -119,12 +124,14 @@ recipe:
                       default: OFF
 
                 # ── Parallelism back-ends ──────────────────────────────────
-                - name: MFC_MPI
+                - name: mpi
+                  enabled_format: MFC_MPI
                   description: Build with MPI distributed-memory parallelism
                   enabled_value:
                       default: ON
 
-                - name: MFC_OpenACC
+                - name: openacc
+                  enabled_format: MFC_OpenACC
                   description: Build with OpenACC GPU offloading (NVHPC or Cray compilers)
                   user_configurable: true
                   enabled:
@@ -133,7 +140,8 @@ recipe:
                       default: ON
                   requires: [cuda]
 
-                - name: MFC_OpenMP
+                - name: openmp
+                  enabled_format: MFC_OpenMP
                   description: Build with OpenMP GPU offloading (NVHPC or Cray compilers)
                   user_configurable: true
                   enabled:
@@ -150,14 +158,14 @@ recipe:
                 # in a compute region must have acc routine information")
                 # when compiling m_chemistry.fpp, which calls thermochem
                 # functions inside !$acc compute regions.
-                - name: MFC_OFFLOAD_TARGET
+                - name: offload-target
                   description: Virtual target for OpenACC/OpenMP offload
                   enabled_value:
                       default: None
                       conditions:
-                          - condition: ${mfc.config.MFC_OpenACC} true
+                          - condition: ${mfc.config.openacc} true
                             value: acc
-                          - condition: ${mfc.config.MFC_OpenMP} true
+                          - condition: ${mfc.config.openmp} true
                             value: mp
                   enabled_format: ''
 
@@ -165,18 +173,20 @@ recipe:
                 # the offload builds, and without this hint CMake resolves it
                 # from the ambient /usr/local/cuda instead of the toolkit the
                 # rest of the environment was built against.
-                - name: CUDAToolkit_ROOT
+                - name: cuda-prefix
+                  enabled_format: CUDAToolkit_ROOT
                   description: CUDA toolkit root used for the GPU offload builds
                   enabled:
                       default: false
                       conditions:
-                          - condition: ${mfc.config.MFC_OpenACC} true || ${mfc.config.MFC_OpenMP} true
+                          - condition: ${mfc.config.openacc} true || ${mfc.config.openmp} true
                             value: true
                   enabled_value:
                       default: ${cuda.prefix}
 
                 # ── Precision ──────────────────────────────────────────────
-                - name: MFC_SINGLE_PRECISION
+                - name: single-precision
+                  enabled_format: MFC_SINGLE_PRECISION
                   description: Use single precision (32-bit floats)
                   user_configurable: true
                   enabled:
@@ -184,7 +194,8 @@ recipe:
                   enabled_value:
                       default: ON
 
-                - name: MFC_MIXED_PRECISION
+                - name: mixed-precision
+                  enabled_format: MFC_MIXED_PRECISION
                   description: Use mixed precision (64/32-bit hybrid)
                   user_configurable: true
                   enabled:
@@ -195,23 +206,25 @@ recipe:
                 # Mirror MFC's precision selection for the thermochem scalar
                 # type (real(sp) for single or mixed precision, real(dp)
                 # otherwise).
-                - name: MFC_SCALAR_TYPE
+                - name: scalar-type
                   description: Virtual scalar type for thermochemistry module (real(sp) or real(dp))
                   enabled_value:
                       default: real(dp)
                       conditions:
-                          - condition: ${mfc.config.MFC_SINGLE_PRECISION} true || ${mfc.config.MFC_MIXED_PRECISION} true
+                          - condition: ${mfc.config.single-precision} true || ${mfc.config.mixed-precision} true
                             value: real(sp)
                   enabled_format: ''
 
                 # ── GPU / hardware-specific ────────────────────────────────
-                - name: MFC_Unified
+                - name: unified-memory
+                  enabled_format: MFC_Unified
                   description: Use unified CPU & GPU memory (GH-200 Grace Hopper only)
                   user_configurable: true
                   enabled_value:
                       default: OFF
 
-                - name: MFC_Fastmath
+                - name: fast-math
+                  enabled_format: MFC_Fastmath
                   description: Use -gpu=fastmath on NVIDIA GPUs
                   user_configurable: true
                   enabled:
@@ -220,12 +233,14 @@ recipe:
                       default: ON
 
                 # ── Development / debugging ────────────────────────────────
-                - name: MFC_GCov
+                - name: coverage
+                  enabled_format: MFC_GCov
                   description: Build with GCov code-coverage instrumentation
                   enabled_value:
                       default: OFF
 
-                - name: MFC_DOCUMENTATION
+                - name: docs
+                  enabled_format: MFC_DOCUMENTATION
                   description: Build Doxygen documentation
                   enabled_value:
                       default: OFF
@@ -237,7 +252,8 @@ recipe:
                 # Intel MKL provides LAPACK through libmkl_rt.so (not liblapack.so),
                 # so we must pass an explicit path hint.  This option is only
                 # enabled when MKL is the selected BLAS/LAPACK provider.
-                - name: LAPACK_LIBRARY
+                - name: lapack-library
+                  enabled_format: LAPACK_LIBRARY
                   description: Path to the LAPACK library (hint for CMake find_package)
                   enabled:
                       default: false
@@ -266,7 +282,7 @@ recipe:
                       - name: NVHPC_CUDA_HOME
                         description: NVHPC CUDA toolkit root for the offload build
                         conditions:
-                            - condition: ${mfc.config.MFC_OpenACC} true || ${mfc.config.MFC_OpenMP} true
+                            - condition: ${mfc.config.openacc} true || ${mfc.config.openmp} true
                               value: ${cuda.prefix}
             - target: pre_process
               configurations:

@@ -21,86 +21,86 @@ kez:
         build:
             configurations:
                 options:
-                    - name: enable-openmp
+                    - name: openmp
                       description: Enable OpenMP shared-memory parallelism
                       # NVHPC GPU build: OpenMP must be off (nvfortran rejects the
                       # !$omp do inside !$ACC PARALLEL LOOP of fortran-support).
                       enabled: false
                       enabled_value:
-                    - name: enable-atmo
+                    - name: atmosphere
                       description: Enable the atmosphere component (dynamical core)
                       enabled: true
                       enabled_value:
-                    - name: enable-ocean
+                    - name: ocean
                       description: Enable the ocean component
                       enabled: false
                       enabled_value:
-                    - name: enable-jsbach
+                    - name: jsbach
                       description: Enable the JSBACH land-biosphere component
                       enabled: false
                       enabled_value:
-                    - name: enable-yaxt
+                    - name: yaxt
                       description: Enable the YAXT communication abstraction (recommended for performance)
                       enabled: true
                       enabled_value:
-                    - name: enable-grib2
+                    - name: grib2
                       description: Enable GRIB2 output (requires eccodes with Fortran interface)
                       enabled: true
                       enabled_value:
-                    - name: enable-parallel-netcdf
+                    - name: pnetcdf
                       description: Enable parallel netCDF I/O (add pnetcdf to the environment when enabled)
                       enabled: false
                       enabled_value:
-                    - name: enable-gpu
+                    - name: gpu
                       description: Enable GPU support, value like openacc+cuda (requires the CUDA toolkit)
                       enabled: true
                       enabled_value: openacc+cuda
                       requires:
                           - cuda
-                    - name: CUDACXX
+                    - name: cuda-compiler
                       description: CUDA C++ compiler (nvcc) for the GPU build (CUDACXX)
                       enabled: true
                       enabled_value: ${cuda.prefix}/bin/nvcc
                       requires:
                           - cuda
-                    - name: CUDAFLAGS
+                    - name: cuda-flags
                       description: CUDA C++ compiler flags for the GPU build (CUDAFLAGS), e.g. -arch=sm_90
                       enabled: true
                       enabled_value: -arch=sm_90
                       requires:
                           - cuda
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${icon.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${mpi.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${mpi.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${mpi.fort}
-                    - name: CPPFLAGS
+                    - name: cpp-flags
                       enabled: true
                       enabled_value: ${mpi.incflags} ${netcdf.incflags} ${hdf5.incflags} ${zlib.incflags} ${blas.incflags} ${lapack.incflags} 
                           ${libfyaml.incflags} ${eccodes.incflags} ${libaec.incflags} ${libxml2.incflags} ${cuda.incflags}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${netcdf.incflags} ${hdf5.incflags} ${zlib.incflags} 
                           ${blas.incflags} ${lapack.incflags} ${libfyaml.incflags} ${eccodes.incflags} ${libaec.incflags} ${libxml2.incflags} 
                           ${cuda.incflags}
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${netcdf.incflags} ${hdf5.incflags} ${zlib.incflags} 
                           ${blas.incflags} ${lapack.incflags} ${libfyaml.incflags} ${eccodes.incflags} ${libaec.incflags} ${libxml2.incflags} 
                           ${cuda.incflags}
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native -acc=gpu -gpu=cc90 ${mpi.incflags} ${netcdf.incflags} ${hdf5.incflags} 
                           ${zlib.incflags} ${blas.incflags} ${lapack.incflags} ${libfyaml.incflags} ${eccodes.incflags} ${libaec.incflags} 
                           ${libxml2.incflags} ${cuda.incflags}
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${netcdf.ldflags} ${hdf5.ldflags} ${zlib.ldflags} ${blas.ldflags} 
                           ${lapack.ldflags} ${libfyaml.ldflags} ${eccodes.ldflags} ${libaec.ldflags} ${libxml2.ldflags} ${cuda.ldflags} 
@@ -116,31 +116,31 @@ kez:
         build:
             configurations:
                 options:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${libxml2.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CPPFLAGS
+                    - name: cpp-flags
                       enabled: true
                       enabled_value: ${zlib.incflags} ${xz.incflags} ${python.incflags}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${zlib.incflags} ${xz.incflags} ${python.incflags}
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${zlib.incflags} ${xz.incflags} ${python.incflags}
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${zlib.incflags} ${xz.incflags} ${python.incflags}
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${zlib.ldflags} ${xz.ldflags} ${python.ldflags} ${libxml2.ldflags}
     python:
@@ -150,28 +150,28 @@ kez:
         build:
             configurations:
                 options:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${python.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${python.ldflags}
     libaec:
@@ -182,32 +182,32 @@ kez:
         build:
             configurations:
                 options:
-                    - name: enable-shared
+                    - name: shared
                       description: Build shared libraries
                       enabled: true
                       enabled_value:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${libaec.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${libaec.ldflags}
     libfyaml:
@@ -218,32 +218,32 @@ kez:
         build:
             configurations:
                 options:
-                    - name: enable-shared
+                    - name: shared
                       description: Build shared libraries
                       enabled: true
                       enabled_value:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${libfyaml.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${libfyaml.ldflags}
     intel-oneapi-mkl:
@@ -251,19 +251,19 @@ kez:
         build:
             configurations:
                 options:
-                    - name: fortran_format
+                    - name: fortran-format
                       description: Fortran Format [ gf | intel ]
                       enabled: true
                       enabled_value: gf
-                    - name: integer_size
+                    - name: integer-size
                       description: Use ilp64 interface [ lp64 | ilp64 ]
                       enabled: true
                       enabled_value: lp64
-                    - name: multithreaded
+                    - name: threads
                       description: Use multithreading
                       enabled: false
                       enabled_value:
-                    - name: multithreading_library
+                    - name: threading-library
                       description: Multithreading library [ gnu | tbb ]
                       enabled: true
                       enabled_value: gnu
@@ -279,32 +279,32 @@ kez:
         build:
             configurations:
                 options:
-                    - name: enable-shared
+                    - name: shared
                       description: Build shared libraries
                       enabled: true
                       enabled_value:
                       disabled_value:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${netcdf-fortran.prefix}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: CPPFLAGS
+                    - name: cpp-flags
                       enabled: true
                       enabled_value: ${netcdf-c.incflags}
                     # -fPIC is mandatory: libtool does not know nvfortran's PIC
                     # flag, so shared libnetcdff.so objects must be PIC by hand.
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -fPIC -O3 -march=native -mtune=native ${netcdf-c.incflags}
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -fPIC -O3 -march=native -mtune=native ${netcdf-c.incflags}
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -fPIC -O3 -march=native -mtune=native ${netcdf-c.incflags}
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${netcdf-c.ldflags} ${netcdf-fortran.ldflags}
     netcdf-c:
@@ -315,48 +315,48 @@ kez:
         build:
             configurations:
                 options:
-                    - name: enable-shared
+                    - name: shared
                       description: Build shared libraries, required for --enable-plugins dynamic filter loading
                       enabled: true
                       enabled_value:
                       disabled_value:
-                    - name: enable-pnetcdf
+                    - name: pnetcdf
                       description: Enable parallel netCDF (pnetCDF) support
                       enabled: false
                       enabled_value:
-                    - name: with-default-chunk-size
+                    - name: default-chunk-size
                       description: Default chunk size in bytes for netCDF-4 variables
                       enabled: true
                       enabled_value: 4194304
-                    - name: with-default-chunk-cache-size
+                    - name: default-chunk-cache-size
                       description: Default per-variable chunk cache size in bytes, raised above the upstream default for large HPC datasets
                       enabled: true
                       enabled_value: 134217728
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${netcdf-c.prefix}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${mpi.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${mpi.fort}
-                    - name: CPPFLAGS
+                    - name: cpp-flags
                       enabled: true
                       enabled_value: ${hdf5.incflags} ${zlib.incflags} ${zstd.incflags} ${bzip2.incflags} ${mpi.incflags}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${hdf5.incflags} ${zlib.incflags} ${zstd.incflags} ${bzip2.incflags} 
                           ${mpi.incflags}
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${hdf5.incflags} ${zlib.incflags} ${zstd.incflags} ${bzip2.incflags} 
                           ${mpi.incflags}
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${hdf5.incflags} ${zlib.incflags} ${zstd.incflags} ${bzip2.incflags} 
                           ${mpi.incflags}
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${hdf5.ldflags} ${zlib.ldflags} ${zstd.ldflags} ${bzip2.ldflags} ${mpi.ldflags} 
                           ${netcdf-c.ldflags}
@@ -367,81 +367,81 @@ kez:
         build:
             configurations:
                 options:
-                    - name: BUILD_SHARED_LIBS
+                    - name: shared
                       description: Build shared libraries
                       enabled: true
                       enabled_value: ON
-                    - name: HDF5_BUILD_CPP_LIB
+                    - name: cxx
                       description: Build C++ library
                       enabled: false
                       enabled_value: ON
-                    - name: HDF5_BUILD_FORTRAN
+                    - name: fortran
                       description: Build Fortran library
                       enabled: false
                       enabled_value: ON
-                    - name: HDF5_BUILD_HL_LIB
+                    - name: high-level
                       description: Build High Level library
                       enabled: true
                       enabled_value: ON
-                    - name: HDF5_BUILD_TOOLS
+                    - name: tools
                       description: Build tools
                       enabled: true
                       enabled_value: ON
-                    - name: HDF5_ENABLE_PARALLEL
+                    - name: mpi
                       description: Enable parallel support
                       enabled: true
                       enabled_value: ON
                       requires:
                           - mpi
-                    - name: HDF5_ENABLE_ZLIB_SUPPORT
+                    - name: zlib
                       description: Enable Zlib (deflate) compression filters
                       enabled: true
                       enabled_value: ON
                       requires:
                           - zlib
-                    - name: CMAKE_INSTALL_PREFIX
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${hdf5.prefix}
-                    - name: CMAKE_BUILD_TYPE
+                    - name: build-type
                       enabled: true
                       enabled_value: Release
-                    - name: CMAKE_C_COMPILER
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${mpi.c}
-                    - name: CMAKE_CXX_COMPILER
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${mpi.cxx}
-                    - name: CMAKE_Fortran_COMPILER
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${mpi.fort}
-                    - name: CMAKE_C_FLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${zlib.incflags}
-                    - name: CMAKE_CXX_FLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${zlib.incflags}
-                    - name: CMAKE_Fortran_FLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${zlib.incflags}
-                    - name: CMAKE_CUDA_FLAGS
+                    - name: cuda-flags
                       enabled: true
                       enabled_value: -O3 -Xptxas -O3 ${mpi.incflags} ${zlib.incflags}
-                    - name: CMAKE_EXE_LINKER_FLAGS
+                    - name: executable-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${zlib.ldflags} ${hdf5.ldflags} ${mpi.libs} ${zlib.libs}
-                    - name: CMAKE_SHARED_LINKER_FLAGS
+                    - name: shared-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${zlib.ldflags} ${hdf5.ldflags} ${mpi.libs} ${zlib.libs}
-                    - name: CMAKE_MODULE_LINKER_FLAGS
+                    - name: module-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${zlib.ldflags} ${hdf5.ldflags} ${mpi.libs} ${zlib.libs}
-                    - name: CMAKE_BUILD_RPATH
+                    - name: build-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${mpi.lib};${zlib.lib};${hdf5.lib}
-                    - name: CMAKE_INSTALL_RPATH
+                    - name: install-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${mpi.lib};${zlib.lib};${hdf5.lib}
-                    - name: CMAKE_PREFIX_PATH
+                    - name: prefix-path
                       enabled: true
                       enabled_value: ${mpi.prefix};${zlib.prefix}
     openmpi:
@@ -456,66 +456,66 @@ kez:
         build:
             configurations:
                 options:
-                    - name: ENABLE_AEC
+                    - name: aec
                       description: Enable AEC (libaec, WMO CCSDS) support; OFF by default despite ecbuild's ON default
                       enabled: true
                       enabled_value: OFF
-                    - name: ENABLE_JPG
+                    - name: jpeg2000
                       description: Enable JPEG2000 support (requires a JPEG2000 backend)
                       enabled: true
                       enabled_value: OFF
-                    - name: ENABLE_NETCDF
+                    - name: netcdf
                       description: Enable NetCDF support for the grib_to_netcdf tool (add netcdf to the environment when enabled)
                       enabled: false
                       enabled_value: ON
-                    - name: ENABLE_EXAMPLES
+                    - name: examples
                       description: Build example programs
                       enabled: true
                       enabled_value: OFF
-                    - name: ENABLE_MEMFS
+                    - name: memfs
                       description: Build with in-memory file-system support
                       enabled: true
                       enabled_value: OFF
-                    - name: CMAKE_INSTALL_PREFIX
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${eccodes.prefix}
-                    - name: CMAKE_BUILD_TYPE
+                    - name: build-type
                       enabled: true
                       enabled_value: Release
-                    - name: CMAKE_C_COMPILER
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CMAKE_CXX_COMPILER
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: CMAKE_Fortran_COMPILER
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CMAKE_C_FLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CMAKE_CXX_FLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CMAKE_Fortran_FLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CMAKE_CUDA_FLAGS
+                    - name: cuda-flags
                       enabled: true
                       enabled_value: -O3 -Xptxas -O3
-                    - name: CMAKE_EXE_LINKER_FLAGS
+                    - name: executable-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${eccodes.ldflags}
-                    - name: CMAKE_SHARED_LINKER_FLAGS
+                    - name: shared-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${eccodes.ldflags}
-                    - name: CMAKE_MODULE_LINKER_FLAGS
+                    - name: module-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${eccodes.ldflags}
-                    - name: CMAKE_BUILD_RPATH
+                    - name: build-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${eccodes.lib}
-                    - name: CMAKE_INSTALL_RPATH
+                    - name: install-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${eccodes.lib}
     cuda:
@@ -534,14 +534,14 @@ kez:
                 - target: -f Makefile-libbz2_so
                   configurations:
                       options:
-                          - name: CFLAGS
+                          - name: c-flags
                             description: C compiler flags
                             enabled: true
                             enabled_value: -O3 -fPIC -D_FILE_OFFSET_BITS=64
                 - target:
                   configurations:
                       options:
-                          - name: CFLAGS
+                          - name: c-flags
                             description: C compiler flags
                             enabled: true
                             enabled_value: -O3 -fPIC -D_FILE_OFFSET_BITS=64

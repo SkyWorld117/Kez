@@ -19,7 +19,8 @@ recipe:
     build:
         configurations:
             options:
-                - name: CMAKE_CXX_STANDARD
+                - name: cxx-standard
+                  enabled_format: CMAKE_CXX_STANDARD
                   description: C++ standard version
                   enabled_value:
                       default: 20
@@ -49,7 +50,8 @@ recipe:
                   enabled_value:
                       default: OFF
 
-                - name: DAVIX
+                - name: davix
+                  enabled_format: DAVIX
                   description: Enable DAVIX support
                   enabled_value:
                       default: OFF

@@ -19,53 +19,65 @@ recipe:
     build:
         configurations:
             options:
-                - name: CMAKE_CUDA_COMPILER
+                - name: cuda-compiler
+                  enabled_format: CMAKE_CUDA_COMPILER
                   enabled_value:
                       default: ${cuda.prefix}/bin/nvcc
 
-                - name: CUDA_TOOLKIT_ROOT_DIR
+                - name: cuda-prefix
+                  enabled_format: CUDA_TOOLKIT_ROOT_DIR
                   enabled_value:
                       default: ${cuda.prefix}
 
                 # ── CUDA backend ──────────────────────────────────────────────────
-                - name: GGML_CUDA
+                - name: cuda
+                  enabled_format: GGML_CUDA
                   enabled_value:
                       default: ON
 
-                - name: CMAKE_CUDA_ARCHITECTURES
+                - name: cuda-architectures
+                  enabled_format: CMAKE_CUDA_ARCHITECTURES
                   user_configurable: true
                   enabled_value:
                       default: 90a
 
-                - name: GGML_NATIVE
+                - name: native
+                  enabled_format: GGML_NATIVE
                   enabled_value:
                       default: OFF
 
-                - name: GGML_CUDA_F16
+                - name: cuda-f16
+                  enabled_format: GGML_CUDA_F16
                   enabled_value:
                       default: ON
 
-                - name: GGML_CUDA_FA_ALL_QUANTS
+                - name: cuda-fa-all-quants
+                  enabled_format: GGML_CUDA_FA_ALL_QUANTS
                   enabled_value:
                       default: OFF
 
-                - name: GGML_CUDA_PEER_MAX_BATCH_SIZE
+                - name: cuda-peer-max-batch-size
+                  enabled_format: GGML_CUDA_PEER_MAX_BATCH_SIZE
                   enabled_value:
                       default: '1073741824'
 
-                - name: GGML_NCCL
+                - name: nccl
+                  enabled_format: GGML_NCCL
                   enabled_value:
                       default: ON
 
-                - name: NCCL_ROOT
+                - name: nccl-prefix
+                  enabled_format: NCCL_ROOT
                   enabled_value:
                       default: ${nvhpc-nccl.prefix}
 
-                - name: BUILD_SHARED_LIBS
+                - name: shared
+                  enabled_format: BUILD_SHARED_LIBS
                   enabled_value:
                       default: OFF
 
-                - name: BUILD_TESTING
+                - name: tests
+                  enabled_format: BUILD_TESTING
                   enabled_value:
                       default: OFF
 

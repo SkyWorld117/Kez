@@ -29,22 +29,26 @@ recipe:
             - target: config
               configurations:
                   options:
-                      - name: prefix
+                      - name: install-prefix
+                        enabled_format: prefix
                         description: Installation prefix
                         enabled_value:
                             default: ${parmetis.prefix}
 
-                      - name: gklib_path
+                      - name: gklib-prefix
+                        enabled_format: gklib_path
                         description: GKlib installation path
                         enabled_value:
                             default: ${gklib.prefix}
 
-                      - name: metis_path
+                      - name: metis-prefix
+                        enabled_format: metis_path
                         description: Metis installation path
                         enabled_value:
                             default: ${metis.prefix}
 
-                      - name: cc
+                      - name: c-compiler
+                        enabled_format: cc
                         description: C compiler
                         enabled_value:
                             default: ${mpi.c}

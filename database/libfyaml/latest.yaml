@@ -30,7 +30,8 @@ recipe:
 
         configurations:
             options:
-                - name: enable-shared
+                - name: shared
+                  enabled_format: enable-shared
                   description: Build shared libraries
                   user_configurable: true
                   enabled:

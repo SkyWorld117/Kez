@@ -178,14 +178,16 @@ namespace {
 
     void append_default(BuildConfiguration& configuration,
                         const std::unordered_set<std::string>& explicit_options,
-                        Toolchain toolchain, const std::string& name, const std::string& value) {
-        if (value.empty() ||
-            explicit_options.find(option_key(name, toolchain)) != explicit_options.end()) {
+                        Toolchain toolchain, const std::string& name, const std::string& format,
+                        const std::string& value) {
+        if (value.empty() || explicit_options.count(name) ||
+            explicit_options.count(option_key(format, toolchain))) {
             return;
         }
 
         BuildOption option;
         option.name                         = name;
+        option.enabled_format               = format;
         option.user_configurable            = true;
         option.enabled_value                = ConfigurableValue<std::string> {};
         option.enabled_value->default_value = value;
@@ -228,64 +230,77 @@ namespace uconf_generator {
                                                     : cuda_optimization_flags + " " + include_flags;
 
         if (toolchain == Toolchain::Autotools) {
-            append_default(result, explicit_options, toolchain, "prefix",
+            append_default(result, explicit_options, toolchain, "install-prefix", "prefix",
                            template_value(package.name, "prefix"));
-            append_default(result, explicit_options, toolchain, "CC",
+            append_default(result, explicit_options, toolchain, "c-compiler", "CC",
                            compiler_property("c", dependency_names, abstract_packages, compiler));
-            append_default(result, explicit_options, toolchain, "CXX",
+            append_default(result, explicit_options, toolchain, "cxx-compiler", "CXX",
                            compiler_property("cxx", dependency_names, abstract_packages, compiler));
             append_default(
-                result, explicit_options, toolchain, "FC",
+                result, explicit_options, toolchain, "fortran-compiler", "FC",
                 compiler_property("fort", dependency_names, abstract_packages, compiler));
-            append_default(result, explicit_options, toolchain, "CPPFLAGS", include_flags);
-            append_default(result, explicit_options, toolchain, "CFLAGS", cpu_compiler_flags);
-            append_default(result, explicit_options, toolchain, "CXXFLAGS", cpu_compiler_flags);
-            append_default(result, explicit_options, toolchain, "FCFLAGS", cpu_compiler_flags);
-            append_default(result, explicit_options, toolchain, "LDFLAGS", linker_flags);
+            append_default(result, explicit_options, toolchain, "cpp-flags", "CPPFLAGS",
+                           include_flags);
+            append_default(result, explicit_options, toolchain, "c-flags", "CFLAGS",
+                           cpu_compiler_flags);
+            append_default(result, explicit_options, toolchain, "cxx-flags", "CXXFLAGS",
+                           cpu_compiler_flags);
+            append_default(result, explicit_options, toolchain, "fortran-flags", "FCFLAGS",
+                           cpu_compiler_flags);
+            append_default(result, explicit_options, toolchain, "linker-flags", "LDFLAGS",
+                           linker_flags);
         } else if (toolchain == Toolchain::CMake) {
-            append_default(result, explicit_options, toolchain, "CMAKE_INSTALL_PREFIX",
-                           template_value(package.name, "prefix"));
-            append_default(result, explicit_options, toolchain, "CMAKE_BUILD_TYPE", "Release");
-            append_default(result, explicit_options, toolchain, "CMAKE_C_COMPILER",
+            append_default(result, explicit_options, toolchain, "install-prefix",
+                           "CMAKE_INSTALL_PREFIX", template_value(package.name, "prefix"));
+            append_default(result, explicit_options, toolchain, "build-type", "CMAKE_BUILD_TYPE",
+                           "Release");
+            append_default(result, explicit_options, toolchain, "c-compiler", "CMAKE_C_COMPILER",
                            compiler_property("c", dependency_names, abstract_packages, compiler));
-            append_default(result, explicit_options, toolchain, "CMAKE_CXX_COMPILER",
+            append_default(result, explicit_options, toolchain, "cxx-compiler",
+                           "CMAKE_CXX_COMPILER",
                            compiler_property("cxx", dependency_names, abstract_packages, compiler));
             append_default(
-                result, explicit_options, toolchain, "CMAKE_Fortran_COMPILER",
+                result, explicit_options, toolchain, "fortran-compiler", "CMAKE_Fortran_COMPILER",
                 compiler_property("fort", dependency_names, abstract_packages, compiler));
-            append_default(result, explicit_options, toolchain, "CMAKE_C_FLAGS",
+            append_default(result, explicit_options, toolchain, "c-flags", "CMAKE_C_FLAGS",
                            cpu_compiler_flags);
-            append_default(result, explicit_options, toolchain, "CMAKE_CXX_FLAGS",
+            append_default(result, explicit_options, toolchain, "cxx-flags", "CMAKE_CXX_FLAGS",
                            cpu_compiler_flags);
-            append_default(result, explicit_options, toolchain, "CMAKE_Fortran_FLAGS",
-                           cpu_compiler_flags);
-            append_default(result, explicit_options, toolchain, "CMAKE_CUDA_FLAGS",
+            append_default(result, explicit_options, toolchain, "fortran-flags",
+                           "CMAKE_Fortran_FLAGS", cpu_compiler_flags);
+            append_default(result, explicit_options, toolchain, "cuda-flags", "CMAKE_CUDA_FLAGS",
                            cuda_compiler_flags);
-            append_default(result, explicit_options, toolchain, "CMAKE_EXE_LINKER_FLAGS",
-                           all_linker_flags);
-            append_default(result, explicit_options, toolchain, "CMAKE_SHARED_LINKER_FLAGS",
-                           all_linker_flags);
-            append_default(result, explicit_options, toolchain, "CMAKE_MODULE_LINKER_FLAGS",
-                           all_linker_flags);
-            append_default(result, explicit_options, toolchain, "CMAKE_BUILD_RPATH",
+            append_default(result, explicit_options, toolchain, "executable-linker-flags",
+                           "CMAKE_EXE_LINKER_FLAGS", all_linker_flags);
+            append_default(result, explicit_options, toolchain, "shared-linker-flags",
+                           "CMAKE_SHARED_LINKER_FLAGS", all_linker_flags);
+            append_default(result, explicit_options, toolchain, "module-linker-flags",
+                           "CMAKE_MODULE_LINKER_FLAGS", all_linker_flags);
+            append_default(result, explicit_options, toolchain, "build-rpath", "CMAKE_BUILD_RPATH",
                            join(paths.library_paths, ";"));
-            append_default(result, explicit_options, toolchain, "CMAKE_INSTALL_RPATH",
-                           join(paths.library_paths, ";"));
-            append_default(result, explicit_options, toolchain, "CMAKE_PREFIX_PATH",
+            append_default(result, explicit_options, toolchain, "install-rpath",
+                           "CMAKE_INSTALL_RPATH", join(paths.library_paths, ";"));
+            append_default(result, explicit_options, toolchain, "prefix-path", "CMAKE_PREFIX_PATH",
                            join(paths.prefix_paths, ";"));
         } else if (toolchain == Toolchain::Meson) {
-            append_default(result, explicit_options, toolchain, "prefix",
+            append_default(result, explicit_options, toolchain, "install-prefix", "prefix",
                            template_value(package.name, "prefix"));
-            append_default(result, explicit_options, toolchain, "buildtype", "release");
-            append_default(result, explicit_options, toolchain, "c_args", cpu_compiler_flags);
-            append_default(result, explicit_options, toolchain, "cpp_args", cpu_compiler_flags);
-            append_default(result, explicit_options, toolchain, "fortran_args", cpu_compiler_flags);
-            append_default(result, explicit_options, toolchain, "c_link_args", all_linker_flags);
-            append_default(result, explicit_options, toolchain, "cpp_link_args", all_linker_flags);
-            append_default(result, explicit_options, toolchain, "fortran_link_args",
+            append_default(result, explicit_options, toolchain, "build-type", "buildtype",
+                           "release");
+            append_default(result, explicit_options, toolchain, "c-flags", "c_args",
+                           cpu_compiler_flags);
+            append_default(result, explicit_options, toolchain, "cxx-flags", "cpp_args",
+                           cpu_compiler_flags);
+            append_default(result, explicit_options, toolchain, "fortran-flags", "fortran_args",
+                           cpu_compiler_flags);
+            append_default(result, explicit_options, toolchain, "c-linker-flags", "c_link_args",
                            all_linker_flags);
-            append_default(result, explicit_options, toolchain, "pkg_config_path",
-                           join(paths.prefix_paths, ":"));
+            append_default(result, explicit_options, toolchain, "cxx-linker-flags", "cpp_link_args",
+                           all_linker_flags);
+            append_default(result, explicit_options, toolchain, "fortran-linker-flags",
+                           "fortran_link_args", all_linker_flags);
+            append_default(result, explicit_options, toolchain, "pkg-config-path",
+                           "pkg_config_path", join(paths.prefix_paths, ":"));
         }
 
         return result;

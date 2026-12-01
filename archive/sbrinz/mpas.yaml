@@ -8,17 +8,17 @@ kez:
         build:
             configurations:
                 options:
-                    - name: enable-openmp
+                    - name: openmp
                       description: Enable OpenMP threading (sets the OPENMP makefile variable)
                       enabled: true
                       enabled_value:
                       disabled_value:
-                    - name: enable-openmp-offload
+                    - name: openmp-offload
                       description: Enable OpenMP GPU offload (sets OPENMP_OFFLOAD; NVHPC target)
                       enabled: false
                       enabled_value:
                       disabled_value:
-                    - name: enable-debug
+                    - name: debug
                       description: Build with DEBUG=true (reduced optimization)
                       enabled: false
                       enabled_value:
@@ -27,102 +27,102 @@ kez:
                 - target: init_atmosphere
                   configurations:
                       options:
-                          - name: BUILD_TARGET
+                          - name: target
                             description: MPAS compiler build target (gnu, gfortran, ifort, nvhpc, ...)
                             enabled: true
                             enabled_value: gnu
-                          - name: FFLAGS_PROMOTION
+                          - name: fortran-promotion-flags
                             description: Fortran real/double-8 promotion flags
                             enabled: true
                             enabled_value: -fdefault-real-8 -fdefault-double-8
-                          - name: FFLAGS_OPT
+                          - name: fortran-flags
                             description: Fortran optimisation flags
                             enabled: true
                             enabled_value: -std=f2008 -O3 -march=native -mtune=native -ffree-line-length-none -fconvert=big-endian -ffree-form
-                          - name: CFLAGS_OPT
+                          - name: c-flags
                             description: C optimisation flags
                             enabled: true
                             enabled_value: -O3 -march=native -mtune=native
-                          - name: CXXFLAGS_OPT
+                          - name: cxx-flags
                             description: C++ optimisation flags
                             enabled: true
                             enabled_value: -O3 -march=native -mtune=native
-                          - name: LDFLAGS_OPT
+                          - name: linker-flags
                             description: Linker optimisation flags
                             enabled: true
                             enabled_value: -O3
-                          - name: FFLAGS_OMP
+                          - name: fortran-openmp-flags
                             description: Fortran OpenMP flags
                             enabled: true
                             enabled_value: -fopenmp
-                          - name: CFLAGS_OMP
+                          - name: c-openmp-flags
                             description: C OpenMP flags
                             enabled: true
                             enabled_value: -fopenmp
-                          - name: PICFLAG
+                          - name: pic-flags
                             description: Position-independent-code flag
                             enabled: true
                             enabled_value: -fPIC
-                          - name: USE_PAPI
+                          - name: papi
                             description: Enable PAPI profiling
                             enabled: true
                             enabled_value: false
-                          - name: OPENACC
+                          - name: openacc
                             description: Enable OpenACC offload
                             enabled: true
                             enabled_value: false
-                          - name: CPPFLAGS
+                          - name: cpp-flags
                             description: C preprocessor defines
                             enabled: true
                             enabled_value: -D_MPI
                 - target: atmosphere
                   configurations:
                       options:
-                          - name: BUILD_TARGET
+                          - name: target
                             description: MPAS compiler build target (gnu, gfortran, ifort, nvhpc, ...)
                             enabled: true
                             enabled_value: gnu
-                          - name: FFLAGS_PROMOTION
+                          - name: fortran-promotion-flags
                             description: Fortran real/double-8 promotion flags
                             enabled: true
                             enabled_value: -fdefault-real-8 -fdefault-double-8
-                          - name: FFLAGS_OPT
+                          - name: fortran-flags
                             description: Fortran optimisation flags
                             enabled: true
                             enabled_value: -std=f2008 -O3 -march=native -mtune=native -ffree-line-length-none -fconvert=big-endian -ffree-form
-                          - name: CFLAGS_OPT
+                          - name: c-flags
                             description: C optimisation flags
                             enabled: true
                             enabled_value: -O3 -march=native -mtune=native
-                          - name: CXXFLAGS_OPT
+                          - name: cxx-flags
                             description: C++ optimisation flags
                             enabled: true
                             enabled_value: -O3 -march=native -mtune=native
-                          - name: LDFLAGS_OPT
+                          - name: linker-flags
                             description: Linker optimisation flags
                             enabled: true
                             enabled_value: -O3
-                          - name: FFLAGS_OMP
+                          - name: fortran-openmp-flags
                             description: Fortran OpenMP flags
                             enabled: true
                             enabled_value: -fopenmp
-                          - name: CFLAGS_OMP
+                          - name: c-openmp-flags
                             description: C OpenMP flags
                             enabled: true
                             enabled_value: -fopenmp
-                          - name: PICFLAG
+                          - name: pic-flags
                             description: Position-independent-code flag
                             enabled: true
                             enabled_value: -fPIC
-                          - name: USE_PAPI
+                          - name: papi
                             description: Enable PAPI profiling
                             enabled: true
                             enabled_value: false
-                          - name: OPENACC
+                          - name: openacc
                             description: Enable OpenACC offload
                             enabled: true
                             enabled_value: false
-                          - name: CPPFLAGS
+                          - name: cpp-flags
                             description: C preprocessor defines
                             enabled: true
                             enabled_value: -D_MPI
@@ -133,39 +133,39 @@ kez:
         build:
             configurations:
                 options:
-                    - name: enable-cxx
+                    - name: cxx
                       description: Enable C++ interface
                       enabled: true
                       enabled_value:
-                    - name: enable-fortran
+                    - name: fortran
                       description: Enable Fortran interface
                       enabled: true
                       enabled_value:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${pnetcdf.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${mpi.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${mpi.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${mpi.fort}
-                    - name: CPPFLAGS
+                    - name: cpp-flags
                       enabled: true
                       enabled_value: ${mpi.incflags}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${mpi.incflags}
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${mpi.incflags}
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${mpi.incflags}
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${pnetcdf.ldflags}
     netcdf:
@@ -178,30 +178,30 @@ kez:
         build:
             configurations:
                 options:
-                    - name: enable-shared
+                    - name: shared
                       description: Build shared libraries
                       enabled: true
                       enabled_value:
                       disabled_value:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${netcdf-fortran.prefix}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: CPPFLAGS
+                    - name: cpp-flags
                       enabled: true
                       enabled_value: ${netcdf-c.incflags}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${netcdf-c.incflags}
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${netcdf-c.incflags}
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${netcdf-c.incflags}
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${netcdf-c.ldflags} ${netcdf-fortran.ldflags}
     netcdf-c:
@@ -212,48 +212,48 @@ kez:
         build:
             configurations:
                 options:
-                    - name: enable-shared
+                    - name: shared
                       description: Build shared libraries, required for --enable-plugins dynamic filter loading
                       enabled: true
                       enabled_value:
                       disabled_value:
-                    - name: enable-pnetcdf
+                    - name: pnetcdf
                       description: Enable parallel netCDF (pnetCDF) support
                       enabled: false
                       enabled_value:
-                    - name: with-default-chunk-size
+                    - name: default-chunk-size
                       description: Default chunk size in bytes for netCDF-4 variables
                       enabled: true
                       enabled_value: 4194304
-                    - name: with-default-chunk-cache-size
+                    - name: default-chunk-cache-size
                       description: Default per-variable chunk cache size in bytes, raised above the upstream default for large HPC datasets
                       enabled: true
                       enabled_value: 134217728
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${netcdf-c.prefix}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${mpi.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${mpi.fort}
-                    - name: CPPFLAGS
+                    - name: cpp-flags
                       enabled: true
                       enabled_value: ${hdf5.incflags} ${zlib.incflags} ${zstd.incflags} ${bzip2.incflags} ${mpi.incflags}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${hdf5.incflags} ${zlib.incflags} ${zstd.incflags} ${bzip2.incflags} 
                           ${mpi.incflags}
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${hdf5.incflags} ${zlib.incflags} ${zstd.incflags} ${bzip2.incflags} 
                           ${mpi.incflags}
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${hdf5.incflags} ${zlib.incflags} ${zstd.incflags} ${bzip2.incflags} 
                           ${mpi.incflags}
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${hdf5.ldflags} ${zlib.ldflags} ${zstd.ldflags} ${bzip2.ldflags} ${mpi.ldflags} 
                           ${netcdf-c.ldflags}
@@ -264,81 +264,81 @@ kez:
         build:
             configurations:
                 options:
-                    - name: BUILD_SHARED_LIBS
+                    - name: shared
                       description: Build shared libraries
                       enabled: true
                       enabled_value: ON
-                    - name: HDF5_BUILD_CPP_LIB
+                    - name: cxx
                       description: Build C++ library
                       enabled: false
                       enabled_value: ON
-                    - name: HDF5_BUILD_FORTRAN
+                    - name: fortran
                       description: Build Fortran library
                       enabled: false
                       enabled_value: ON
-                    - name: HDF5_BUILD_HL_LIB
+                    - name: high-level
                       description: Build High Level library
                       enabled: true
                       enabled_value: ON
-                    - name: HDF5_BUILD_TOOLS
+                    - name: tools
                       description: Build tools
                       enabled: true
                       enabled_value: ON
-                    - name: HDF5_ENABLE_PARALLEL
+                    - name: mpi
                       description: Enable parallel support
                       enabled: true
                       enabled_value: ON
                       requires:
                           - mpi
-                    - name: HDF5_ENABLE_ZLIB_SUPPORT
+                    - name: zlib
                       description: Enable Zlib (deflate) compression filters
                       enabled: true
                       enabled_value: ON
                       requires:
                           - zlib
-                    - name: CMAKE_INSTALL_PREFIX
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${hdf5.prefix}
-                    - name: CMAKE_BUILD_TYPE
+                    - name: build-type
                       enabled: true
                       enabled_value: Release
-                    - name: CMAKE_C_COMPILER
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${mpi.c}
-                    - name: CMAKE_CXX_COMPILER
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${mpi.cxx}
-                    - name: CMAKE_Fortran_COMPILER
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${mpi.fort}
-                    - name: CMAKE_C_FLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${zlib.incflags}
-                    - name: CMAKE_CXX_FLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${zlib.incflags}
-                    - name: CMAKE_Fortran_FLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${zlib.incflags}
-                    - name: CMAKE_CUDA_FLAGS
+                    - name: cuda-flags
                       enabled: true
                       enabled_value: -O3 -Xptxas -O3 ${mpi.incflags} ${zlib.incflags}
-                    - name: CMAKE_EXE_LINKER_FLAGS
+                    - name: executable-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${zlib.ldflags} ${hdf5.ldflags} ${mpi.libs} ${zlib.libs}
-                    - name: CMAKE_SHARED_LINKER_FLAGS
+                    - name: shared-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${zlib.ldflags} ${hdf5.ldflags} ${mpi.libs} ${zlib.libs}
-                    - name: CMAKE_MODULE_LINKER_FLAGS
+                    - name: module-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${zlib.ldflags} ${hdf5.ldflags} ${mpi.libs} ${zlib.libs}
-                    - name: CMAKE_BUILD_RPATH
+                    - name: build-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${mpi.lib};${zlib.lib};${hdf5.lib}
-                    - name: CMAKE_INSTALL_RPATH
+                    - name: install-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${mpi.lib};${zlib.lib};${hdf5.lib}
-                    - name: CMAKE_PREFIX_PATH
+                    - name: prefix-path
                       enabled: true
                       enabled_value: ${mpi.prefix};${zlib.prefix}
     openmpi:
@@ -354,14 +354,14 @@ kez:
                 - target: -f Makefile-libbz2_so
                   configurations:
                       options:
-                          - name: CFLAGS
+                          - name: c-flags
                             description: C compiler flags
                             enabled: true
                             enabled_value: -O3 -fPIC -D_FILE_OFFSET_BITS=64
                 - target:
                   configurations:
                       options:
-                          - name: CFLAGS
+                          - name: c-flags
                             description: C compiler flags
                             enabled: true
                             enabled_value: -O3 -fPIC -D_FILE_OFFSET_BITS=64

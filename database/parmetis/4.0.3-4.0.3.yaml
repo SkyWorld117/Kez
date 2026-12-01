@@ -30,12 +30,14 @@ recipe:
             - target: config
               configurations:
                   options:
-                      - name: prefix
+                      - name: install-prefix
+                        enabled_format: prefix
                         description: Installation prefix
                         enabled_value:
                             default: ${parmetis.prefix}
 
-                      - name: cc
+                      - name: c-compiler
+                        enabled_format: cc
                         description: C compiler
                         enabled_value:
                             default: ${mpi.c}
@@ -43,7 +45,8 @@ recipe:
                       # parmetis-4.0.3 defaults cxx to the bare 'mpicxx' command,
                       # which is only valid with the MPI bin directory on PATH,
                       # so the full path is passed explicitly.
-                      - name: cxx
+                      - name: cxx-compiler
+                        enabled_format: cxx
                         description: C++ compiler
                         enabled_value:
                             default: ${mpi.cxx}

@@ -22,7 +22,8 @@ recipe:
                 # File an issue if you want proper CUDA support.
                 # Right now it can only be built with the CMake build system, which is discouraged by the developers.
                 # A fix will require a patch to the autotools build system.
-                - name: enable-cuda
+                - name: cuda
+                  enabled_format: enable-cuda
                   enabled:
                       default: false
                   disabled_format: disable-cuda

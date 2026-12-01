@@ -7,52 +7,52 @@ kez:
         build:
             configurations:
                 options:
-                    - name: CMAKE_CUDA_ARCHITECTURES
+                    - name: cuda-architectures
                       enabled: true
                       enabled_value: 80
-                    - name: CMAKE_INSTALL_PREFIX
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${llamacpp.prefix}
-                    - name: CMAKE_BUILD_TYPE
+                    - name: build-type
                       enabled: true
                       enabled_value: Release
-                    - name: CMAKE_C_COMPILER
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CMAKE_CXX_COMPILER
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: CMAKE_Fortran_COMPILER
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CMAKE_C_FLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${cuda.incflags} ${nvhpc-nccl.incflags}
-                    - name: CMAKE_CXX_FLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${cuda.incflags} ${nvhpc-nccl.incflags}
-                    - name: CMAKE_Fortran_FLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${cuda.incflags} ${nvhpc-nccl.incflags}
-                    - name: CMAKE_CUDA_FLAGS
+                    - name: cuda-flags
                       enabled: true
                       enabled_value: -O3 -Xptxas -O3 ${cuda.incflags} ${nvhpc-nccl.incflags}
-                    - name: CMAKE_EXE_LINKER_FLAGS
+                    - name: executable-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${cuda.ldflags} ${nvhpc-nccl.ldflags} ${cuda.libs} ${nvhpc-nccl.libs}
-                    - name: CMAKE_SHARED_LINKER_FLAGS
+                    - name: shared-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${cuda.ldflags} ${nvhpc-nccl.ldflags} ${cuda.libs} ${nvhpc-nccl.libs}
-                    - name: CMAKE_MODULE_LINKER_FLAGS
+                    - name: module-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${cuda.ldflags} ${nvhpc-nccl.ldflags} ${cuda.libs} ${nvhpc-nccl.libs}
-                    - name: CMAKE_BUILD_RPATH
+                    - name: build-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${cuda.lib};${nvhpc-nccl.lib}
-                    - name: CMAKE_INSTALL_RPATH
+                    - name: install-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${cuda.lib};${nvhpc-nccl.lib}
-                    - name: CMAKE_PREFIX_PATH
+                    - name: prefix-path
                       enabled: true
                       enabled_value: ${cuda.prefix};${nvhpc-nccl.prefix}
     nvhpc-nccl:

@@ -9,62 +9,62 @@ kez:
                 - target: ascot5_main
                   configurations:
                       options:
-                          - name: MPI
+                          - name: mpi
                             description: Toggle MPI
                             enabled: true
                             enabled_value: 1
                             requires:
                                 - mpi
-                          - name: OMP
+                          - name: openmp
                             description: Toggle OpenMP
                             enabled: false
                             enabled_value: 1
-                          - name: ACC
+                          - name: openacc
                             description: Toggle OpenACC
                             enabled: true
                             enabled_value: 1
-                          - name: GPU
+                          - name: nvhpc
                             description: Toggle NVHPC
                             enabled: true
                             enabled_value: 1
                             requires:
                                 - nvhpc-compilers
-                          - name: NSIMD
+                          - name: simd-length
                             description: SIMD vector length used for CPU vectorization
                             enabled: false
                             enabled_value: 8
-                          - name: FLAGS
+                          - name: c-flags
                             description: C flags
                             enabled: true
                             enabled_value: -O3 -fast -gpu=cc90
                 - target: libascot
                   configurations:
                       options:
-                          - name: MPI
+                          - name: mpi
                             description: Toggle MPI
                             enabled: true
                             enabled_value: 1
                             requires:
                                 - mpi
-                          - name: OMP
+                          - name: openmp
                             description: Toggle OpenMP
                             enabled: false
                             enabled_value: 1
-                          - name: ACC
+                          - name: openacc
                             description: Toggle OpenACC
                             enabled: true
                             enabled_value: 1
-                          - name: GPU
+                          - name: nvhpc
                             description: Toggle NVHPC
                             enabled: true
                             enabled_value: 1
                             requires:
                                 - nvhpc-compilers
-                          - name: NSIMD
+                          - name: simd-length
                             description: SIMD vector length used for CPU vectorization
                             enabled: false
                             enabled_value: 8
-                          - name: FLAGS
+                          - name: c-flags
                             description: C flags
                             enabled: true
                             enabled_value: -O3 -fast -gpu=cc90
@@ -79,49 +79,49 @@ kez:
         build:
             configurations:
                 options:
-                    - name: enable-cxx
+                    - name: cxx
                       description: Compile the C++ interface
                       enabled: false
                       enabled_value:
-                    - name: enable-fortran
+                    - name: fortran
                       description: Compile the Fortran interface
                       enabled: false
                       enabled_value:
-                    - name: HDF5_ENABLE_PARALLEL
+                    - name: mpi
                       description: Search for MPI-IO and MPI support
                       enabled: true
                       enabled_value:
                       requires:
                           - mpi
-                    - name: enable-hl
+                    - name: high-level
                       description: Compile the high-level library
                       enabled: true
                       enabled_value:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${hdf5.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${mpi.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${mpi.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${mpi.fort}
-                    - name: CPPFLAGS
+                    - name: cpp-flags
                       enabled: true
                       enabled_value: ${mpi.incflags}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 ${mpi.incflags}
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 ${mpi.incflags}
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 ${mpi.incflags}
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${hdf5.ldflags}
     openmpi:

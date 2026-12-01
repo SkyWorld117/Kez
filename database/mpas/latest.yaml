@@ -31,7 +31,7 @@ recipe:
         configurations:
             options:
                 # ── Virtual switches driving the makefile variables ──────────
-                - name: enable-openmp
+                - name: openmp
                   description: Enable OpenMP threading (sets the OPENMP makefile variable)
                   user_configurable: true
                   enabled_format: ''
@@ -39,7 +39,7 @@ recipe:
                   enabled:
                       default: true
 
-                - name: enable-openmp-offload
+                - name: openmp-offload
                   description: Enable OpenMP GPU offload (sets OPENMP_OFFLOAD; NVHPC target)
                   user_configurable: true
                   enabled_format: ''
@@ -47,7 +47,7 @@ recipe:
                   enabled:
                       default: false
 
-                - name: enable-debug
+                - name: debug
                   description: Build with DEBUG=true (reduced optimization)
                   user_configurable: true
                   enabled_format: ''
@@ -72,128 +72,148 @@ recipe:
                   # make-variable options, appended as NAME="value" to `make`.
                   options: &mpas_vars
                       # ── Derived from the virtual switches above ───────────
-                      - name: OPENMP
+                      - name: openmp-value
+                        enabled_format: OPENMP
                         description: OPENMP makefile variable
                         enabled_value:
                             default: 'true'
                             conditions:
-                                - condition: ${mpas.config.enable-openmp} true
+                                - condition: ${mpas.config.openmp} true
                                   action: set
                                   value: 'true'
-                                - condition: ${mpas.config.enable-openmp} false
+                                - condition: ${mpas.config.openmp} false
                                   action: set
                                   value: 'false'
 
-                      - name: OPENMP_OFFLOAD
+                      - name: openmp-offload-value
+                        enabled_format: OPENMP_OFFLOAD
                         description: OPENMP_OFFLOAD makefile variable
                         enabled_value:
                             default: 'false'
                             conditions:
-                                - condition: ${mpas.config.enable-openmp-offload} true
+                                - condition: ${mpas.config.openmp-offload} true
                                   action: set
                                   value: 'true'
 
-                      - name: DEBUG
+                      - name: debug-value
+                        enabled_format: DEBUG
                         description: DEBUG makefile variable
                         enabled_value:
                             default: 'false'
                             conditions:
-                                - condition: ${mpas.config.enable-debug} true
+                                - condition: ${mpas.config.debug} true
                                   action: set
                                   value: 'true'
 
                       # ── Tuning / toolchain selection ───────────────────────
-                      - name: BUILD_TARGET
+                      - name: target
+                        enabled_format: BUILD_TARGET
                         description: MPAS compiler build target (gnu, gfortran, ifort, nvhpc, ...)
                         user_configurable: true
                         enabled_value:
                             default: gnu
 
-                      - name: FC_PARALLEL
+                      - name: mpi-fortran-compiler
+                        enabled_format: FC_PARALLEL
                         description: Parallel Fortran compiler wrapper
                         enabled_value:
                             default: ${mpi.fort}
 
-                      - name: CC_PARALLEL
+                      - name: mpi-c-compiler
+                        enabled_format: CC_PARALLEL
                         description: Parallel C compiler wrapper
                         enabled_value:
                             default: ${mpi.c}
 
-                      - name: CXX_PARALLEL
+                      - name: mpi-cxx-compiler
+                        enabled_format: CXX_PARALLEL
                         description: Parallel C++ compiler wrapper
                         enabled_value:
                             default: ${mpi.cxx}
 
-                      - name: FC_SERIAL
+                      - name: fortran-compiler
+                        enabled_format: FC_SERIAL
                         description: Serial Fortran compiler
                         enabled_value:
                             default: ${compiler.fort}
 
-                      - name: CC_SERIAL
+                      - name: c-compiler
+                        enabled_format: CC_SERIAL
                         description: Serial C compiler
                         enabled_value:
                             default: ${compiler.c}
 
-                      - name: CXX_SERIAL
+                      - name: cxx-compiler
+                        enabled_format: CXX_SERIAL
                         description: Serial C++ compiler
                         enabled_value:
                             default: ${compiler.cxx}
 
-                      - name: FFLAGS_PROMOTION
+                      - name: fortran-promotion-flags
+                        enabled_format: FFLAGS_PROMOTION
                         description: Fortran real/double-8 promotion flags
                         user_configurable: true
                         enabled_value:
                             default: -fdefault-real-8 -fdefault-double-8
 
-                      - name: FFLAGS_OPT
+                      - name: fortran-flags
+                        enabled_format: FFLAGS_OPT
                         description: Fortran optimisation flags
                         user_configurable: true
                         enabled_value:
                             default: -std=f2008 -O3 -march=native -mtune=native -ffree-line-length-none -fconvert=big-endian -ffree-form
 
-                      - name: CFLAGS_OPT
+                      - name: c-flags
+                        enabled_format: CFLAGS_OPT
                         description: C optimisation flags
                         user_configurable: true
                         enabled_value:
                             default: -O3 -march=native -mtune=native
 
-                      - name: CXXFLAGS_OPT
+                      - name: cxx-flags
+                        enabled_format: CXXFLAGS_OPT
                         description: C++ optimisation flags
                         user_configurable: true
                         enabled_value:
                             default: -O3 -march=native -mtune=native
 
-                      - name: LDFLAGS_OPT
+                      - name: linker-flags
+                        enabled_format: LDFLAGS_OPT
                         description: Linker optimisation flags
                         user_configurable: true
                         enabled_value:
                             default: -O3
 
-                      - name: FFLAGS_OMP
+                      - name: fortran-openmp-flags
+                        enabled_format: FFLAGS_OMP
                         description: Fortran OpenMP flags
                         user_configurable: true
                         enabled_value:
                             default: -fopenmp
 
-                      - name: CFLAGS_OMP
+                      - name: c-openmp-flags
+                        enabled_format: CFLAGS_OMP
                         description: C OpenMP flags
                         user_configurable: true
                         enabled_value:
                             default: -fopenmp
 
-                      - name: PICFLAG
+                      - name: pic-flags
+                        enabled_format: PICFLAG
                         description: Position-independent-code flag
                         user_configurable: true
                         enabled_value:
                             default: -fPIC
 
-                      - name: USE_PAPI
+                      - name: papi
+                        enabled_format: USE_PAPI
                         description: Enable PAPI profiling
                         user_configurable: true
                         enabled_value:
                             default: 'false'
 
-                      - name: OPENACC
+                      - name: openacc
+                        enabled_format: OPENACC
                         description: Enable OpenACC offload
                         user_configurable: true
                         enabled_value:
@@ -202,12 +222,14 @@ recipe:
                       # libnetcdf.so leaves the HDF5 symbols to be resolved at
                       # the final executable link; MPAS exposes MPAS_EXTERNAL_LIBS
                       # as the sanctioned hook to append extra libraries.
-                      - name: MPAS_EXTERNAL_LIBS
+                      - name: external-libraries
+                        enabled_format: MPAS_EXTERNAL_LIBS
                         description: Extra libraries appended to the MPAS link (HDF5 for netCDF-4)
                         enabled_value:
                             default: -L${hdf5.prefix}/lib -lhdf5_hl -lhdf5 -lz ${hdf5.libs}
 
-                      - name: CPPFLAGS
+                      - name: cpp-flags
+                        enabled_format: CPPFLAGS
                         description: C preprocessor defines
                         user_configurable: true
                         enabled_value:

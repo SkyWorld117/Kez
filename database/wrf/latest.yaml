@@ -65,7 +65,7 @@ recipe:
                   default: -j ${KEZ_NPROC}
 
             options:
-                - name: WRF_BUILD_TYPE
+                - name: parallel-model
                   description: >
                       Parallel programming model.
                         serial = MPI disabled, OpenMP disabled
@@ -78,7 +78,7 @@ recipe:
                   enabled_value:
                       default: dm+sm
 
-                - name: WRF_CONFIG_SELECTION
+                - name: config-selection
                   description: >
                       Numeric WRF configure stanza.  The default "auto" picks
                       the stanza from the Kez compiler and WRF_BUILD_TYPE:
@@ -92,7 +92,7 @@ recipe:
                   enabled_value:
                       default: auto
 
-                - name: WRF_NESTING
+                - name: nesting
                   description: Nesting level (0=none, 1=basic, 2=preset moves, 3=vortex following)
                   user_configurable: true
                   enabled_format: ''
@@ -100,7 +100,7 @@ recipe:
                   enabled_value:
                       default: 1
 
-                - name: WRF_BUILD_TARGET
+                - name: target
                   description: |-
                       em_real (3d real case)
                       em_quarter_ss (3d ideal case)
@@ -120,7 +120,7 @@ recipe:
                   enabled_value:
                       default: em_real
 
-                - name: WRF_FCOPTIM
+                - name: fortran-optimization-flags
                   description: >
                       Fortran optimization flags for the model.  "auto" keeps
                       WRF's own tuned GNU flags (-O2 -ftree-vectorize
@@ -135,7 +135,7 @@ recipe:
                   enabled_value:
                       default: auto
 
-                - name: WRF_FCNOOPT
+                - name: fortran-no-optimization-flags
                   description: >
                       Fortran no-optimization flags.  WRF compiles a curated
                       list of I/O, registry and restart routines
@@ -150,7 +150,7 @@ recipe:
                   enabled_value:
                       default: -O0
 
-                - name: WRF_FCREDUCEDOPT
+                - name: fortran-reduced-optimization-flags
                   description: >
                       Fortran reduced optimization flags (used for the RUC land
                       surface, module_sf_ruclsm.F).  Overrides FCREDUCEDOPT in
@@ -162,7 +162,7 @@ recipe:
                   enabled_value:
                       default: auto
 
-                - name: WRF_CFLAGS_LOCAL
+                - name: c-flags
                   description: >
                       Extra C compiler flags.  Appended to CFLAGS_LOCAL in
                       configure.wrf, preserving stanza flags like -c and -w
@@ -175,7 +175,7 @@ recipe:
                   enabled_value:
                       default: auto
 
-                - name: WRF_FCBASEOPTS
+                - name: fortran-base-flags
                   description: >
                       Extra Fortran flags for the common FCBASEOPTS line.
                       "auto" adds fast-math, SVML and alignment flags for Intel
@@ -186,7 +186,7 @@ recipe:
                   enabled_value:
                       default: auto
 
-                - name: WRF_LDFLAGS_LOCAL
+                - name: linker-flags
                   description: >
                       Extra linker flags.  Appended to LDFLAGS_LOCAL in
                       configure.wrf.
@@ -212,24 +212,24 @@ recipe:
                         exit 1
                         ;;
                 esac
-                case "${wrf.config.WRF_BUILD_TYPE}" in
+                case "${wrf.config.parallel-model}" in
                     serial) offset=0 ;;
                     smpar) offset=1 ;;
                     dmpar) offset=2 ;;
                     dm+sm) offset=3 ;;
                     *)
-                        echo "invalid WRF_BUILD_TYPE: ${wrf.config.WRF_BUILD_TYPE}" >&2
+                        echo "invalid WRF_BUILD_TYPE: ${wrf.config.parallel-model}" >&2
                         exit 1
                         ;;
                 esac
-                selection="${wrf.config.WRF_CONFIG_SELECTION}"
+                selection="${wrf.config.config-selection}"
                 if [ "$selection" = auto ]; then
                     selection=$((base + offset))
                 fi
 
                 # Compiler-appropriate default flags.  Users can override every
                 # one of these from the generated user configuration.
-                fco="${wrf.config.WRF_FCOPTIM}"
+                fco="${wrf.config.fortran-optimization-flags}"
                 if [ "$fco" = auto ]; then
                     case "$family" in
                         gnu) fco="-O2 -ftree-vectorize -funroll-loops" ;;
@@ -239,7 +239,7 @@ recipe:
                         pgi) fco="-O3 -fast" ;;
                     esac
                 fi
-                cflags="${wrf.config.WRF_CFLAGS_LOCAL}"
+                cflags="${wrf.config.c-flags}"
                 if [ "$cflags" = auto ]; then
                     case "$family" in
                         gnu) cflags="" ;;
@@ -249,11 +249,11 @@ recipe:
                         pgi) cflags="-O3 -fast" ;;
                     esac
                 fi
-                freduced="${wrf.config.WRF_FCREDUCEDOPT}"
+                freduced="${wrf.config.fortran-reduced-optimization-flags}"
                 if [ "$freduced" = auto ]; then
                     freduced=$fco
                 fi
-                baseopts="${wrf.config.WRF_FCBASEOPTS}"
+                baseopts="${wrf.config.fortran-base-flags}"
                 if [ "$baseopts" = auto ]; then
                     case "$family" in
                         intel) baseopts="-O3 -ftz -align array64byte -fno-alias -fp-model fast=2 -fimf-use-svml=true -vec-threshold0" ;;
@@ -262,7 +262,7 @@ recipe:
                     esac
                 fi
 
-                printf "%s\n%s\n" "$selection" "${wrf.config.WRF_NESTING}" | ./configure
+                printf "%s\n%s\n" "$selection" "${wrf.config.nesting}" | ./configure
 
                 # Use the compiler and MPI wrappers selected by Kez, not
                 # whatever happened to be first on PATH when WRF was configured.
@@ -273,7 +273,7 @@ recipe:
                 sed -i "s|^\(DM_CC[[:space:]]*=[[:space:]]*\).*|\1${mpi.c}|" configure.wrf
 
                 sed -i "s|^\(FCOPTIM[[:space:]]*=[[:space:]]*\).*|\1$fco|" configure.wrf
-                sed -i "s|^\(FCNOOPT[[:space:]]*=[[:space:]]*\).*|\1${wrf.config.WRF_FCNOOPT}|" configure.wrf
+                sed -i "s|^\(FCNOOPT[[:space:]]*=[[:space:]]*\).*|\1${wrf.config.fortran-no-optimization-flags}|" configure.wrf
                 sed -i "s|^\(FCREDUCEDOPT[[:space:]]*=[[:space:]]*\).*|\1$freduced|" configure.wrf
                 if [ -n "$cflags" ]; then
                     sed -i "s|^\(CFLAGS_LOCAL[[:space:]]*=[[:space:]]*\)\([^#]*\)|\1\2 $cflags |" configure.wrf
@@ -288,8 +288,8 @@ recipe:
                     sed -i "s|^\(BYTESWAPIO[[:space:]]*=[[:space:]]*\).*|\1-fconvert=big-endian -frecord-marker=4|" configure.wrf
                     sed -i "s|-lamdlibm||g; s|-lomp||g; s|-Mstack_arrays||g; s|\$(AMDMATHLIB)||g; s|\$(AMDFCFLAGS)||g" configure.wrf
                 fi
-                sed -i "s|^\(LDFLAGS_LOCAL[[:space:]]*=[[:space:]]*\)\(.*\)|\1\2 ${wrf.config.WRF_LDFLAGS_LOCAL}|" configure.wrf
-                ./compile ${wrf.config.WRF_BUILD_TARGET}
+                sed -i "s|^\(LDFLAGS_LOCAL[[:space:]]*=[[:space:]]*\)\(.*\)|\1\2 ${wrf.config.linker-flags}|" configure.wrf
+                ./compile ${wrf.config.target}
 
         postprocessing: |-
             mkdir -p ${wrf.prefix}/bin ${wrf.prefix}/run

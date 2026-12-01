@@ -21,6 +21,9 @@ namespace uconf_generator {
      *   - Applying any Override entries from the PackageConfig that target
      *     options or environment variables.
      *   - Injecting compiler-specific environment variables or flags.
+     *     Generated options use stable keys such as ``install-prefix``, ``c-compiler``
+     *     and ``c-flags``; their native spellings are stored in ``enabled_format``.
+     *     Explicit recipe keys or native formats suppress equivalent defaults.
      *   - Resolving conditional values (ConfigurableValue conditions) against
      *     the current dependency set and compiler.
      *

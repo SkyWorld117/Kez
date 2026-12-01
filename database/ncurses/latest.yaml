@@ -14,13 +14,16 @@ recipe:
     build:
         configurations:
             options:
-                - name: with-shared
+                - name: shared
+                  enabled_format: with-shared
                   description: Build shared libraries
 
-                - name: enable-widec
+                - name: widec
+                  enabled_format: enable-widec
                   description: Enable wide character support
 
-                - name: with-termlib
+                - name: termlib
+                  enabled_format: with-termlib
                   description: Build terminfo library
         stages:
             - target:

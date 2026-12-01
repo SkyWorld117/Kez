@@ -15,7 +15,8 @@ recipe:
     build:
         configurations:
             options:
-                - name: with-hepmc3
+                - name: hepmc3
+                  enabled_format: with-hepmc3
                   description: Use HepMC3 for event record I/O
                   user_configurable: true
                   enabled:
@@ -25,18 +26,21 @@ recipe:
                   disabled_format: without-hepmc3
                   requires: [hepmc3]
 
-                - name: with-openmp
+                - name: openmp
+                  enabled_format: with-openmp
                   description: Enable OpenMP support
                   user_configurable: true
                   enabled:
                       default: false
 
-                - name: cxx
+                - name: cxx-compiler
+                  enabled_format: cxx
                   description: C++ compiler
                   enabled_value:
                       default: ${compiler.cxx}
 
-                - name: cxx-common
+                - name: cxx-flags
+                  enabled_format: cxx-common
                   description: C++ compiler flags
                   user_configurable: true
                   enabled_value:

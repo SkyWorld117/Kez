@@ -37,37 +37,43 @@ recipe:
                   default: ${json-fortran.prefix}/lib/pkgconfig:${json-fortran.prefix}/lib64/pkgconfig:${PKG_CONFIG_PATH:-}
 
             options:
-                - name: enable-openmp
+                - name: openmp
+                  enabled_format: enable-openmp
                   description: Enable OpenMP threading
                   user_configurable: true
                   enabled:
                       default: false
 
-                - name: with-blas
+                - name: blas
+                  enabled_format: with-blas
                   description: BLAS link flags (--with-blas)
                   enabled_value:
                       default: ${blas.libs}
 
-                - name: with-lapack
+                - name: lapack
+                  enabled_format: with-lapack
                   description: LAPACK link flags (--with-lapack)
                   enabled_value:
                       default: ${lapack.libs}
 
-                - name: with-metis
+                - name: metis
+                  enabled_format: with-metis
                   description: Enable METIS for mesh partitioning
                   user_configurable: true
                   enabled_value:
                       default: ${metis.prefix}
                   requires: [metis]
 
-                - name: with-parmetis
+                - name: parmetis
+                  enabled_format: with-parmetis
                   description: Enable ParMETIS for parallel mesh partitioning
                   user_configurable: true
                   enabled_value:
                       default: ${parmetis.prefix}
                   requires: [parmetis]
 
-                - name: with-hdf5
+                - name: hdf5
+                  enabled_format: with-hdf5
                   description: Enable HDF5 I/O support
                   user_configurable: true
                   enabled:
@@ -77,7 +83,8 @@ recipe:
                   requires: [hdf5]
 
                 # ── GPU backend ────────────────────────────────────────────
-                - name: with-cuda
+                - name: cuda
+                  enabled_format: with-cuda
                   description: Enable the CUDA device backend
                   user_configurable: true
                   enabled:
@@ -86,25 +93,27 @@ recipe:
                       default: ${cuda.prefix}
                   requires: [cuda]
 
-                - name: CUDA_ARCH
+                - name: cuda-architecture-flags
+                  enabled_format: CUDA_ARCH
                   description: CUDA architecture flags, e.g. -arch=sm_90
                   user_configurable: true
                   enabled:
                       default: false
                       conditions:
-                          - condition: ${neko.config.with-cuda} true
+                          - condition: ${neko.config.cuda} true
                             value: true
                   enabled_value:
                       default: -arch=sm_90
                   requires: [cuda]
 
-                - name: enable-device-mpi
+                - name: gpu-aware-mpi
+                  enabled_format: enable-device-mpi
                   description: Enable device-aware MPI (requires an explicit CUDA_ARCH >= sm_60)
                   user_configurable: true
                   enabled:
                       default: false
                       conditions:
-                          - condition: ${neko.config.with-cuda} true
+                          - condition: ${neko.config.cuda} true
                             value: true
                   requires: [cuda]
 

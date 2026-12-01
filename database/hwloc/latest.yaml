@@ -21,7 +21,7 @@ recipe:
     build:
         configurations:
             options:
-                - name: use_cuda
+                - name: cuda
                   description: Use CUDA support
                   user_configurable: true
                   enabled:
@@ -30,33 +30,35 @@ recipe:
                   disabled_format: disable-cuda
                   requires: [cuda]
 
-                - name: with-cuda
+                - name: cuda-prefix
+                  enabled_format: with-cuda
                   description: Specify CUDA installation path
                   enabled:
                       conditions:
-                          - condition: ${hwloc.config.use_cuda} true
+                          - condition: ${hwloc.config.cuda} true
                             value: true
-                          - condition: ${hwloc.config.use_cuda} false
+                          - condition: ${hwloc.config.cuda} false
                             value: false
                   enabled_value:
                       conditions:
-                          - condition: ${hwloc.config.use_cuda} true
+                          - condition: ${hwloc.config.cuda} true
                             value: ${cuda.prefix}
 
-                - name: with-cuda-version
+                - name: cuda-version
+                  enabled_format: with-cuda-version
                   description: Specify CUDA version
                   enabled:
                       conditions:
-                          - condition: ${hwloc.config.use_cuda} true
+                          - condition: ${hwloc.config.cuda} true
                             value: true
-                          - condition: ${hwloc.config.use_cuda} false
+                          - condition: ${hwloc.config.cuda} false
                             value: false
                   enabled_value:
                       conditions:
-                          - condition: ${hwloc.config.use_cuda} true
+                          - condition: ${hwloc.config.cuda} true
                             value: ${cuda.version}
 
-                - name: use_pciaccess
+                - name: pciaccess
                   description: Use libpciaccess for PCI device discovery
                   user_configurable: true
                   enabled:
@@ -65,7 +67,7 @@ recipe:
                   disabled_format: disable-pci
                   requires: [libpciaccess]
 
-                - name: use_rocm
+                - name: rocm
                   description: Use ROCm support
                   user_configurable: true
                   enabled:
@@ -74,30 +76,32 @@ recipe:
                   disabled_format: disable-rsmi
                   requires: [rocm]
 
-                - name: with-rocm
+                - name: rocm-prefix
+                  enabled_format: with-rocm
                   description: Specify ROCm installation path
                   enabled:
                       conditions:
-                          - condition: ${hwloc.config.use_rocm} true
+                          - condition: ${hwloc.config.rocm} true
                             value: true
-                          - condition: ${hwloc.config.use_rocm} false
+                          - condition: ${hwloc.config.rocm} false
                             value: false
                   enabled_value:
                       conditions:
-                          - condition: ${hwloc.config.use_rocm} true
+                          - condition: ${hwloc.config.rocm} true
                             value: ${rocm.prefix}
 
-                - name: with-rocm-version
+                - name: rocm-version
+                  enabled_format: with-rocm-version
                   description: Specify ROCm version
                   enabled:
                       conditions:
-                          - condition: ${hwloc.config.use_rocm} true
+                          - condition: ${hwloc.config.rocm} true
                             value: true
-                          - condition: ${hwloc.config.use_rocm} false
+                          - condition: ${hwloc.config.rocm} false
                             value: false
                   enabled_value:
                       conditions:
-                          - condition: ${hwloc.config.use_rocm} true
+                          - condition: ${hwloc.config.rocm} true
                             value: ${rocm.version}
 
         stages:

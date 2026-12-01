@@ -17,23 +17,27 @@ recipe:
         configurations:
             command: ./configure
             options:
-                - name: --extra-cflags
+                - name: c-flags
+                  enabled_format: --extra-cflags
                   description: C Flags
                   user_configurable: true
                   enabled_value:
                       default: -O3 ${libaio.incflags}
 
-                - name: --extra-ldflags
+                - name: linker-flags
+                  enabled_format: --extra-ldflags
                   description: LD flags
                   enabled_value:
                       default: ${libaio.ldflags}
 
-                - name: --cc
+                - name: c-compiler
+                  enabled_format: --cc
                   description: C compiler
                   enabled_value:
                       default: ${compiler.c}
 
-                - name: --prefix
+                - name: install-prefix
+                  enabled_format: --prefix
                   description: Installation prefix
                   enabled_value:
                       default: ${fio.prefix}

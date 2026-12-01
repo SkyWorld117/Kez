@@ -24,12 +24,14 @@ recipe:
 
         configurations:
             options:
-                - name: with-sst-core
+                - name: sst-core
+                  enabled_format: with-sst-core
                   description: Path to SST Core installation
                   enabled_value:
                       default: ${sst-core.prefix}
 
-                - name: with-dramsim3
+                - name: dramsim3
+                  enabled_format: with-dramsim3
                   description: Enable DRAMSim3 support
                   user_configurable: true
                   enabled:
@@ -39,7 +41,8 @@ recipe:
                   disabled_format: without-dramsim3
                   requires: [dramsim3]
 
-                - name: with-pin
+                - name: pin
+                  enabled_format: with-pin
                   description: Enable Intel PIN support
                   user_configurable: true
                   enabled:
@@ -49,7 +52,8 @@ recipe:
                   disabled_format: without-pin
                   requires: [intelpin]
 
-                - name: with-goblin-hmcsim
+                - name: goblin-hmcsim
+                  enabled_format: with-goblin-hmcsim
                   description: Enable Goblin HMC Sim support
                   user_configurable: true
                   enabled:
@@ -59,7 +63,8 @@ recipe:
                   disabled_format: without-goblinhmcsim
                   requires: [goblinhmcsim]
 
-                - name: with-ramulator2
+                - name: ramulator2
+                  enabled_format: with-ramulator2
                   description: Enable Ramulator2 support
                   user_configurable: true
                   enabled:
@@ -69,12 +74,14 @@ recipe:
                   disabled_format: without-ramulator2
                   requires: [ramulator2]
 
-                - name: MPICC
+                - name: mpi-c-compiler
+                  enabled_format: MPICC
                   description: MPI C compiler
                   enabled_value:
                       default: ${mpi.c}
 
-                - name: MPICXX
+                - name: mpi-cxx-compiler
+                  enabled_format: MPICXX
                   description: MPI C++ compiler
                   enabled_value:
                       default: ${mpi.cxx}

@@ -35,71 +35,91 @@ recipe:
 
         configurations:
             options:
-                - name: enable-languages
+                - name: languages
+                  enabled_format: enable-languages
                   description: Enable specific programming languages
                   user_configurable: true
                   enabled_value:
                       default: c,c++,fortran
 
-                - name: disable-multilib
-                  description: Disable multilib support
-
-                - name: disable-bootstrap
-                  description: Build once with the selected compiler instead of comparing bootstrap stages
-                  user_configurable: true
+                - name: multilib
+                  enabled_format: ''
+                  disabled_format: disable-multilib
                   enabled:
                       default: false
+                  description: Disable multilib support
 
-                - name: disable-nls
+                - name: bootstrap
+                  enabled_format: ''
+                  disabled_format: disable-bootstrap
+                  description: Compare compiler bootstrap stages
+                  user_configurable: true
+                  enabled:
+                      default: true
+
+                - name: nls
+                  enabled_format: ''
+                  disabled_format: disable-nls
+                  enabled:
+                      default: false
                   description: Disable native language support
 
-                - name: with-native-system-header-dir
+                - name: native-system-header-dir
+                  enabled_format: with-native-system-header-dir
                   description: Use the private Kez glibc headers
                   enabled_value:
                       default: $KEZ_SYSTEM/include
 
-                - name: with-specs
+                - name: specs
+                  enabled_format: with-specs
                   description: Select the private Kez glibc during compiler bootstrapping
                   enabled_value:
                       default: $(bash $KEZ_HOME/tools/glibc_specs.sh $KEZ_SYSTEM --driver-flags)
 
-                - name: with-gmp
+                - name: gmp
+                  enabled_format: with-gmp
                   description: Specify GMP installation prefix
                   enabled_value:
                       default: ${gmp.prefix}
 
-                - name: with-mpfr
+                - name: mpfr
+                  enabled_format: with-mpfr
                   description: Specify MPFR installation prefix
                   enabled_value:
                       default: ${mpfr.prefix}
 
-                - name: with-mpc
+                - name: mpc
+                  enabled_format: with-mpc
                   description: Specify MPC installation prefix
                   enabled_value:
                       default: ${mpc.prefix}
 
-                - name: with-isl
+                - name: isl
+                  enabled_format: with-isl
                   description: Specify ISL installation prefix
                   enabled_value:
                       default: ${isl.prefix}
 
-                - name: with-zstd-include
+                - name: zstd-include
                   description: Specify Zstandard include directory
                   enabled_format: with-zstd-include
                   enabled_value:
                       default: ${zstd.prefix}/include
 
-                - name: with-zstd-lib
+                - name: zstd-lib
+                  enabled_format: with-zstd-lib
                   description: Specify Zstandard library directory
                   enabled_value:
                       default: ${zstd.prefix}/lib
 
-                - name: with-stage1-ldflags
+                - name: bootstrap-stage1-linker-flags
+                  enabled_format: with-stage1-ldflags
                   description: Linker flags for stage 1
                   enabled_value:
                       default: ${gmp.ldflags} ${mpfr.ldflags} ${mpc.ldflags} ${isl.ldflags} ${zstd.ldflags} ${gcc.self_build_ldflags}
 
-                - name: with-boot-ldflags
+                - name: bootstrap-linker-flags
+                  enabled_format: with-boot-ldflags
                   description: Linker flags for bootstrapping
                   enabled_value:
                       default: ${gmp.ldflags} ${mpfr.ldflags} ${mpc.ldflags} ${isl.ldflags} ${zstd.ldflags} ${gcc.self_build_ldflags} 

@@ -17,7 +17,8 @@ recipe:
     build:
         configurations:
             options:
-                - name: with-zlib
+                - name: zlib-prefix
+                  enabled_format: with-zlib
                   description: Use zlib for compression
                   enabled_value:
                       default: ${zlib.prefix}

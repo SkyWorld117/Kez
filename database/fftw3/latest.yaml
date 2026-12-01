@@ -15,22 +15,26 @@ recipe:
     build:
         configurations:
             options:
-                - name: enable-shared
+                - name: shared
+                  enabled_format: enable-shared
                   description: Build shared library
 
-                - name: enable-float
+                - name: single-precision
+                  enabled_format: enable-float
                   description: Build single-precision version of the library
                   user_configurable: true
                   enabled:
                       default: false
 
-                - name: enable-long-double
+                - name: long-double-precision
+                  enabled_format: enable-long-double
                   description: Build long double-precision version of the library
                   user_configurable: true
                   enabled:
                       default: false
 
-                - name: enable-quad-precision
+                - name: quad-precision
+                  enabled_format: enable-quad-precision
                   description: Build quad-precision version of the library
                   user_configurable: true
                   enabled:
@@ -53,7 +57,7 @@ recipe:
                   enabled_format: ''
                   disabled_format: ''
 
-                - name: arm
+                - name: arm-simd
                   description: Build arm vectorized version
                   user_configurable: true
                   enabled:
@@ -62,15 +66,17 @@ recipe:
                   disabled_format: ''
 
                 # ========= Actual Options for CPU Instruction Set Extensions =========
-                - name: enable-sse
+                - name: sse
+                  enabled_format: enable-sse
                   description: Build SSE-optimized version of the library [x86_64]
                   enabled:
                       default: false
                       conditions:
-                          - condition: ${fftw3.config.enable-float} true && (${fftw3.config.x86-256bit} true || ${fftw3.config.x86-512bit} true)
+                          - condition: ${fftw3.config.single-precision} true && (${fftw3.config.x86-256bit} true || ${fftw3.config.x86-512bit} true)
                             value: true
 
-                - name: enable-sse2
+                - name: sse2
+                  enabled_format: enable-sse2
                   description: Build SSE/SSE2-optimized version of the library [x86_64]
                   enabled:
                       default: false
@@ -78,7 +84,8 @@ recipe:
                           - condition: ${fftw3.config.x86-256bit} true || ${fftw3.config.x86-512bit} true
                             value: true
 
-                - name: enable-avx
+                - name: avx
+                  enabled_format: enable-avx
                   description: Build AVX-optimized version of the library [x86_64]
                   enabled:
                       default: false
@@ -86,7 +93,8 @@ recipe:
                           - condition: ${fftw3.config.x86-256bit} true || ${fftw3.config.x86-512bit} true
                             value: true
 
-                - name: enable-avx2
+                - name: avx2
+                  enabled_format: enable-avx2
                   description: Build AVX/AVX2-optimized version of the library [x86_64]
                   enabled:
                       default: false
@@ -94,7 +102,8 @@ recipe:
                           - condition: ${fftw3.config.x86-256bit} true || ${fftw3.config.x86-512bit} true
                             value: true
 
-                - name: enable-avx512
+                - name: avx512
+                  enabled_format: enable-avx512
                   description: Build AVX-512-optimized version of the library [x86_64]
                   enabled:
                       default: false
@@ -102,7 +111,8 @@ recipe:
                           - condition: ${fftw3.config.x86-512bit} true
                             value: true
 
-                - name: enable-avx-128-fma
+                - name: avx-128-fma
+                  enabled_format: enable-avx-128-fma
                   description: Build AVX-128-FMA-optimized version of the library [x86_64]
                   enabled:
                       default: false
@@ -110,52 +120,59 @@ recipe:
                           - condition: ${fftw3.config.x86-256bit} true || ${fftw3.config.x86-512bit} true
                             value: true
 
-                - name: enable-neon
+                - name: neon
+                  enabled_format: enable-neon
                   description: Build NEON-optimized version of the library [arm64]
                   enabled:
                       default: false
                       conditions:
-                          - condition: ${fftw3.config.arm} true
+                          - condition: ${fftw3.config.arm-simd} true
                             value: true
 
-                - name: enable-sve
+                - name: sve
+                  enabled_format: enable-sve
                   description: Build SVE-optimized version of the library [arm64]
                   enabled:
                       default: false
                       conditions:
-                          - condition: ${fftw3.config.arm} true
+                          - condition: ${fftw3.config.arm-simd} true
                             value: true
 
-                - name: enable-fma
+                - name: fma
+                  enabled_format: enable-fma
                   description: Enable FMA if the machine architecture "naturally" prefers it
                   enabled:
                       default: true
 
                 # ========= Optional Features =========
-                - name: enable-mpi
+                - name: mpi
+                  enabled_format: enable-mpi
                   description: Enable MPI support
                   user_configurable: true
                   enabled:
                       default: false
                   requires: [mpi]
 
-                - name: enable-openmp
+                - name: openmp
+                  enabled_format: enable-openmp
                   description: Enable OpenMP support
                   user_configurable: true
                   enabled:
                       default: true
 
-                - name: MPICC
+                - name: mpi-c-compiler
+                  enabled_format: MPICC
                   description: MPI C compiler wrapper
                   enabled:
                       default: false
                       conditions:
-                          - condition: ${fftw3.config.enable-mpi} true
+                          - condition: ${fftw3.config.mpi} true
                             value: true
                   enabled_value:
                       default: ${mpi.c}
 
-                - name: CFLAGS
+                - name: c-flags
+                  enabled_format: CFLAGS
                   description: C compiler flags
                   user_configurable: true
                   enabled_value:
@@ -169,7 +186,7 @@ recipe:
         libs:
             default: -lfftw3
             conditions:
-                - condition: ${fftw3.config.enable-openmp} true
+                - condition: ${fftw3.config.openmp} true
                   action: prepend
                   value: -lfftw3_omp
         include: ${fftw3.prefix}/include

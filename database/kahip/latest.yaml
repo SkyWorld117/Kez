@@ -19,7 +19,8 @@ recipe:
     build:
         configurations:
             options:
-                - name: LIB_METIS
+                - name: lib-metis
+                  enabled_format: LIB_METIS
                   description: Path to METIS library
                   enabled_value:
                       # METIS builds a shared library by default. If it is
@@ -27,16 +28,18 @@ recipe:
                       # static archive.
                       default: ${metis.prefix}/lib/libmetis.so
                       conditions:
-                          - condition: ${metis.config.SHARED} false
+                          - condition: ${metis.config.shared} false
                             action: set
                             value: ${metis.prefix}/lib/libmetis.a
 
-                - name: MPI_C_COMPILER
+                - name: mpi-c-compiler
+                  enabled_format: MPI_C_COMPILER
                   description: MPI C compiler
                   enabled_value:
                       default: ${mpi.c}
 
-                - name: MPI_CXX_COMPILER
+                - name: mpi-cxx-compiler
+                  enabled_format: MPI_CXX_COMPILER
                   description: MPI C++ compiler
                   enabled_value:
                       default: ${mpi.cxx}

@@ -30,29 +30,34 @@ recipe:
 
         configurations:
             options:
-                - name: HEMELB_USE_SSE3
+                - name: sse3
+                  enabled_format: HEMELB_USE_SSE3
                   description: Enable SSE3 vectorisation
                   user_configurable: true
                   enabled_value:
                       default: ON
 
-                - name: HEMELB_USE_AVX2
+                - name: avx2
+                  enabled_format: HEMELB_USE_AVX2
                   description: Enable AVX2 vectorisation
                   user_configurable: true
                   enabled_value:
                       default: ON
 
-                - name: HEMELB_USE_GMYPLUS
+                - name: gmyplus
+                  enabled_format: HEMELB_USE_GMYPLUS
                   description: Disable GMY+ geometry format (not needed for benchmark)
                   enabled_value:
                       default: OFF
 
-                - name: HEMELB_USE_MPI_WIN
+                - name: mpi-windows
+                  enabled_format: HEMELB_USE_MPI_WIN
                   description: Disable MPI window-based communication (SRCbuild_Benchmark default)
                   enabled_value:
                       default: OFF
 
-                - name: CTEMPLATE_LIBRARY
+                - name: ctemplate-library
+                  enabled_format: CTEMPLATE_LIBRARY
                   description: Static ctemplate library — avoids shared-lib RPATH issue after source cleanup
                   enabled_value:
                       default: ${source}/dep/install/lib/libctemplate.a

@@ -17,12 +17,14 @@ recipe:
     build:
         configurations:
             options:
-                - name: BUILD_TESTING
+                - name: tests
+                  enabled_format: BUILD_TESTING
                   description: Enable building of test programs
                   enabled_value:
                       default: OFF
 
-                - name: ROOT_DIR
+                - name: root-cmake-dir
+                  enabled_format: ROOT_DIR
                   description: Path to ROOT installation
                   enabled_value:
                       default: ${root.prefix}/cmake

@@ -21,25 +21,29 @@ recipe:
                 # Only the library is needed as a GRIB2 backend: the optional
                 # libjpeg, OpenGL and doxygen dependencies are off by default.
                 # None of them affects JPEG-2000 decoding.
-                - name: JAS_ENABLE_LIBJPEG
+                - name: jpeg
+                  enabled_format: JAS_ENABLE_LIBJPEG
                   description: Use the JPEG library for JPEG (not JPEG-2000) support
                   user_configurable: true
                   enabled_value:
                       default: OFF
 
-                - name: JAS_ENABLE_OPENGL
+                - name: opengl
+                  enabled_format: JAS_ENABLE_OPENGL
                   description: Build the OpenGL/GLUT based programs
                   user_configurable: true
                   enabled_value:
                       default: OFF
 
-                - name: JAS_ENABLE_DOC
+                - name: docs
+                  enabled_format: JAS_ENABLE_DOC
                   description: Build the developer documentation (requires doxygen)
                   user_configurable: true
                   enabled_value:
                       default: OFF
 
-                - name: JAS_ENABLE_SHARED
+                - name: shared
+                  enabled_format: JAS_ENABLE_SHARED
                   description: Build the shared libjasper library
                   user_configurable: true
                   enabled_value:
@@ -48,7 +52,8 @@ recipe:
                 # GNUInstallDirs installs to lib64 on 64-bit systems while
                 # autotools-based packages of the database use lib.  Force lib
                 # so that ${jasper.lib} stays valid on every architecture.
-                - name: CMAKE_INSTALL_LIBDIR
+                - name: install-libdir
+                  enabled_format: CMAKE_INSTALL_LIBDIR
                   description: Library installation directory, fixed to lib for predictable ${jasper.lib} paths
                   enabled_value:
                       default: lib

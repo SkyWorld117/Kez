@@ -36,7 +36,7 @@ recipe:
         configurations:
             options:
                 # ── GPU acceleration ────────────────────────────────────────
-                - name: enable-cuda
+                - name: cuda
                   description: Enable NVIDIA GPU acceleration (--with-cuda)
                   user_configurable: true
                   enabled_format: ''
@@ -47,7 +47,7 @@ recipe:
 
                 # CUDA compute capability for the GPU build; consumed by the
                 # NAMD_CUDA_ARGS gencode below (virtual option, not a make var).
-                - name: CUDA_ARCH
+                - name: cuda-architecture
                   description: CUDA compute capability for the GPU build (e.g. 90 for Hopper, 80 for Ampere)
                   user_configurable: true
                   enabled_format: ''
@@ -58,7 +58,8 @@ recipe:
 
                 # Compiler optimisation flags for the NAMD `make` step (rendered
                 # as a make variable, e.g. FLOATOPTS="-O3 -ffast-math ...").
-                - name: FLOATOPTS
+                - name: float-flags
+                  enabled_format: FLOATOPTS
                   description: Fortran/float optimisation flags passed to the NAMD make
                   user_configurable: true
                   enabled_value:
@@ -89,13 +90,13 @@ recipe:
                   description: Extra ./config options appended when CUDA is enabled
                   default: ''
                   conditions:
-                      - condition: ${namd.config.enable-cuda} true
+                      - condition: ${namd.config.cuda} true
                         action: set
                         value: >-
                             --with-cuda --with-single-node-cuda
                             --cuda-prefix ${cuda.prefix}
-                            --cuda-gencode arch=compute_${namd.config.CUDA_ARCH},code=sm_${namd.config.CUDA_ARCH}
-                            --cuda-dlink arch=compute_${namd.config.CUDA_ARCH},code=sm_${namd.config.CUDA_ARCH}
+                            --cuda-gencode arch=compute_${namd.config.cuda-architecture},code=sm_${namd.config.cuda-architecture}
+                            --cuda-dlink arch=compute_${namd.config.cuda-architecture},code=sm_${namd.config.cuda-architecture}
 
             # The make toolchain has no configure step: the whole architecture
             # selection, charm build, NAMD config and compile happen here. The

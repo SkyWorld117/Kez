@@ -17,19 +17,19 @@ kez:
                       description: Extra linker dirs/libs for the wrapped OpenMPI (its bundled PMIx/PRRTE)
                       value: -L${mpi.prefix}/../pmix/lib -L${mpi.prefix}/../prrte/lib -lpmix -lprrte
                 options:
-                    - name: PARAVIEW_USE_QT
+                    - name: gui
                       description: Build the Qt GUI (off for headless HPC server builds)
                       enabled: true
                       enabled_value: OFF
-                    - name: PARAVIEW_USE_EGL
+                    - name: egl
                       description: Enable EGL offscreen rendering for GPU compute nodes without a display
                       enabled: true
                       enabled_value: OFF
-                    - name: PARAVIEW_USE_OSMESA
+                    - name: osmesa
                       description: Enable OSMesa software offscreen rendering (CPU-only fallback)
                       enabled: true
                       enabled_value: OFF
-                    - name: PARAVIEW_USE_CUDA
+                    - name: cuda
                       # GPU rendering build. ParaView 6.1's bundled VTK-m is
                       # incompatible with the CUDA 13 thrust API
                       # (thrust::pair/distance moved), so the CUDA toolkit is
@@ -40,66 +40,66 @@ kez:
                       enabled_value: ON
                       requires:
                           - cuda
-                    - name: CMAKE_CUDA_ARCHITECTURES
+                    - name: cuda-architectures
                       description: CUDA architecture to target (e.g. 80 for Ampere, 90 for Hopper)
                       enabled: true
                       enabled_value: 90
                       requires:
                           - cuda
 
-                    - name: CMAKE_CUDA_COMPILER
+                    - name: cuda-compiler
                       description: nvcc to use for the CUDA device code (pinned toolkit)
                       enabled: true
                       enabled_value: ${cuda.prefix}/bin/nvcc
                       requires:
                           - cuda
 
-                    - name: CMAKE_INSTALL_PREFIX
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${paraview.prefix}
-                    - name: CMAKE_C_COMPILER
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${mpi.c}
-                    - name: CMAKE_CXX_COMPILER
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${mpi.cxx}
-                    - name: CMAKE_Fortran_COMPILER
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${mpi.fort}
-                    - name: CMAKE_C_FLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${python.incflags} ${cuda.incflags}
-                    - name: CMAKE_CXX_FLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${python.incflags} ${cuda.incflags}
-                    - name: CMAKE_Fortran_FLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${python.incflags} ${cuda.incflags}
-                    - name: CMAKE_CUDA_FLAGS
+                    - name: cuda-flags
                       enabled: true
                       enabled_value: -O3 -Xptxas -O3 ${mpi.incflags} ${python.incflags} ${cuda.incflags}
-                    - name: CMAKE_EXE_LINKER_FLAGS
+                    - name: executable-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${python.ldflags} ${cuda.ldflags} ${paraview.ldflags} ${mpi.libs} 
                           -L${mpi.prefix}/../pmix/lib -L${mpi.prefix}/../prrte/lib -Wl,-rpath,${mpi.prefix}/../pmix/lib 
                           -Wl,-rpath,${mpi.prefix}/../prrte/lib -lpmix -lprrte ${python.libs} ${cuda.libs}
-                    - name: CMAKE_SHARED_LINKER_FLAGS
+                    - name: shared-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${python.ldflags} ${cuda.ldflags} ${paraview.ldflags} ${mpi.libs} 
                           -L${mpi.prefix}/../pmix/lib -L${mpi.prefix}/../prrte/lib -Wl,-rpath,${mpi.prefix}/../pmix/lib 
                           -Wl,-rpath,${mpi.prefix}/../prrte/lib -lpmix -lprrte ${python.libs} ${cuda.libs}
-                    - name: CMAKE_MODULE_LINKER_FLAGS
+                    - name: module-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${python.ldflags} ${cuda.ldflags} ${paraview.ldflags} ${mpi.libs} 
                           -L${mpi.prefix}/../pmix/lib -L${mpi.prefix}/../prrte/lib -Wl,-rpath,${mpi.prefix}/../pmix/lib 
                           -Wl,-rpath,${mpi.prefix}/../prrte/lib -lpmix -lprrte ${python.libs} ${cuda.libs}
-                    - name: CMAKE_BUILD_RPATH
+                    - name: build-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${mpi.lib};${python.lib};${cuda.lib};${paraview.lib}
-                    - name: CMAKE_INSTALL_RPATH
+                    - name: install-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${mpi.lib};${python.lib};${cuda.lib};${paraview.lib}
-                    - name: CMAKE_PREFIX_PATH
+                    - name: prefix-path
                       enabled: true
                       enabled_value: ${mpi.prefix};${python.prefix};${cuda.prefix}
     python:
@@ -109,28 +109,28 @@ kez:
         build:
             configurations:
                 options:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${python.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${python.ldflags}
     openmpi:

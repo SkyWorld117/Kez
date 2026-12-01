@@ -16,19 +16,22 @@ recipe:
             - target:
               configurations:
                   options:
-                      - name: CC
+                      - name: c-compiler
+                        enabled_format: CC
                         description: C compiler
                         enabled_value:
                             default: ${compiler.c}
 
-                      - name: CXX
+                      - name: cxx-compiler
+                        enabled_format: CXX
                         description: C++ compiler
                         enabled_value:
                             default: ${compiler.cxx}
             - target: install
               configurations:
                   options:
-                      - name: PREFIX
+                      - name: install-prefix
+                        enabled_format: PREFIX
                         description: Installation prefix
                         enabled_value:
                             default: ${goblinhmcsim.prefix}

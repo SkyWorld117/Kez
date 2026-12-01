@@ -14,7 +14,8 @@ recipe:
     build:
         configurations:
             options:
-                - name: BUILD_SHARED_LIBS
+                - name: shared
+                  enabled_format: BUILD_SHARED_LIBS
                   description: Build shared libraries
                   user_configurable: true
                   enabled:
@@ -22,14 +23,16 @@ recipe:
                   enabled_value:
                       default: ON
 
-                - name: ONLY_SHARED_LIBS
+                - name: shared-only
+                  enabled_format: ONLY_SHARED_LIBS
                   description: Build only shared libraries
                   enabled:
                       default: false
                   enabled_value:
                       default: OFF
 
-                - name: HDF5_BUILD_CPP_LIB
+                - name: cxx
+                  enabled_format: HDF5_BUILD_CPP_LIB
                   description: Build C++ library
                   user_configurable: true
                   enabled:
@@ -37,7 +40,8 @@ recipe:
                   enabled_value:
                       default: ON
 
-                - name: HDF5_BUILD_FORTRAN
+                - name: fortran
+                  enabled_format: HDF5_BUILD_FORTRAN
                   description: Build Fortran library
                   user_configurable: true
                   enabled:
@@ -45,7 +49,8 @@ recipe:
                   enabled_value:
                       default: ON
 
-                - name: HDF5_BUILD_HL_LIB
+                - name: high-level
+                  enabled_format: HDF5_BUILD_HL_LIB
                   description: Build High Level library
                   user_configurable: true
                   enabled:
@@ -53,7 +58,8 @@ recipe:
                   enabled_value:
                       default: ON
 
-                - name: HDF5_BUILD_TOOLS
+                - name: tools
+                  enabled_format: HDF5_BUILD_TOOLS
                   description: Build tools
                   user_configurable: true
                   enabled:
@@ -61,7 +67,8 @@ recipe:
                   enabled_value:
                       default: ON
 
-                - name: HDF5_ENABLE_PARALLEL
+                - name: mpi
+                  enabled_format: HDF5_ENABLE_PARALLEL
                   description: Enable parallel support
                   user_configurable: true
                   enabled:
@@ -71,35 +78,39 @@ recipe:
                   requires:
                       - mpi
 
-                - name: MPI_C_COMPILER
+                - name: mpi-c-compiler
+                  enabled_format: MPI_C_COMPILER
                   description: MPI C compiler
                   enabled:
                       conditions:
-                          - condition: ${hdf5.config.HDF5_ENABLE_PARALLEL} true
+                          - condition: ${hdf5.config.mpi} true
                             value: true
                   enabled_value:
                       default: ${mpi.c}
 
-                - name: MPI_CXX_COMPILER
+                - name: mpi-cxx-compiler
+                  enabled_format: MPI_CXX_COMPILER
                   description: MPI C++ compiler
                   enabled:
                       conditions:
-                          - condition: ${hdf5.config.HDF5_ENABLE_PARALLEL} true
+                          - condition: ${hdf5.config.mpi} true
                             value: true
                   enabled_value:
                       default: ${mpi.cxx}
 
-                - name: MPI_Fortran_COMPILER
+                - name: mpi-fortran-compiler
+                  enabled_format: MPI_Fortran_COMPILER
                   description: MPI Fortran compiler
                   enabled:
                       conditions:
-                          - condition: ${hdf5.config.HDF5_ENABLE_PARALLEL} true
+                          - condition: ${hdf5.config.mpi} true
                             value: true
                   enabled_value:
                       default: ${mpi.fort}
 
                 # ============ Compression filters ============
-                - name: HDF5_ENABLE_ZLIB_SUPPORT
+                - name: zlib
+                  enabled_format: HDF5_ENABLE_ZLIB_SUPPORT
                   description: Enable Zlib (deflate) compression filters
                   user_configurable: true
                   enabled:
@@ -109,11 +120,12 @@ recipe:
                   requires:
                       - zlib
 
-                - name: ZLIB_ROOT
+                - name: zlib-prefix
+                  enabled_format: ZLIB_ROOT
                   description: Path to zlib installation
                   enabled:
                       conditions:
-                          - condition: ${hdf5.config.HDF5_ENABLE_ZLIB_SUPPORT} true
+                          - condition: ${hdf5.config.zlib} true
                             value: true
                   enabled_value:
                       default: ${zlib.prefix}

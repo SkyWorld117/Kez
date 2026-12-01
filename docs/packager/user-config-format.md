@@ -214,6 +214,11 @@ recipe's default), and optional `requires`.
 
 ### `build.configurations.options`
 
+Option names are stable lowercase-hyphenated Kez keys, such as `shared`, `mpi`
+and `c-flags`, rather than native build-system flags. Equivalent features keep
+the same key across recipe versions. See [Option Naming](option-names.md) for
+the common keys and migration instructions for older saved configurations.
+
 Includes only build options that meet **all** of:
 1. Marked `user_configurable: true` in the database recipe.
 2. Every package in the option's `requires` list is satisfied.

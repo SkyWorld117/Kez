@@ -19,12 +19,14 @@ recipe:
         preprocessing: ./autogen.sh
         configurations:
             options:
-                - name: with-hdf5
+                - name: hdf5
+                  enabled_format: with-hdf5
                   description: Installation prefix
                   enabled_value:
                       default: ${hdf5.prefix}
 
-                - name: enable-parallel
+                - name: mpi
+                  enabled_format: enable-parallel
                   description: enable parallel io, needs to be true if we are using a parallel hdf5
                   user_configurable: true
                   enabled:

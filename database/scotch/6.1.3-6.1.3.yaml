@@ -30,27 +30,32 @@ recipe:
                         description: PATH environment variable for Scotch
                         default: ${bison.prefix}/bin:${flex.prefix}/bin:${compiler.prefix}/bin:$PATH
                   options:
-                      - name: prefix
+                      - name: install-prefix
+                        enabled_format: prefix
                         description: Installation prefix
                         enabled_value:
                             default: ${scotch.prefix}
 
-                      - name: CCS
+                      - name: c-compiler
+                        enabled_format: CCS
                         description: C compiler command (Sequential)
                         enabled_value:
                             default: ${compiler.c}
 
-                      - name: CCD
+                      - name: distributed-c-compiler
+                        enabled_format: CCD
                         description: C compiler command (Debug)
                         enabled_value:
                             default: ${mpi.c}
 
-                      - name: CCP
+                      - name: mpi-c-compiler
+                        enabled_format: CCP
                         description: C compiler command (Parallel)
                         enabled_value:
                             default: ${mpi.c}
 
-                      - name: CFLAGS
+                      - name: c-flags
+                        enabled_format: CFLAGS
                         description: C compiler flags
                         user_configurable: true
                         enabled:
@@ -61,7 +66,8 @@ recipe:
             - target: install
               configurations:
                   options:
-                      - name: prefix
+                      - name: install-prefix
+                        enabled_format: prefix
                         description: Installation prefix
                         enabled_value:
                             default: ${scotch.prefix}

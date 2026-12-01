@@ -10,66 +10,66 @@ kez:
         build:
             configurations:
                 options:
-                    - name: WITH_MPI
+                    - name: mpi
                       enabled: true
                       enabled_value:
                       disabled_value:
                       requires:
                           - mpi
-                    - name: WITH_OMP
+                    - name: openmp
                       enabled: true
                       enabled_value:
                       disabled_value:
-                    - name: WITH_ELSI
+                    - name: elsi
                       enabled: true
                       enabled_value:
                       disabled_value:
                       requires:
                           - elsi
-                    - name: WITH_GPU
+                    - name: gpu
                       enabled: true
                       enabled_value:
                       disabled_value:
                       requires:
                           - cuda
-                    - name: CMAKE_C_FLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3
-                    - name: CMAKE_INSTALL_PREFIX
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${dftbplus.prefix}
-                    - name: CMAKE_BUILD_TYPE
+                    - name: build-type
                       enabled: true
                       enabled_value: Release
-                    - name: CMAKE_C_COMPILER
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${mpi.c}
-                    - name: CMAKE_CXX_COMPILER
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${mpi.cxx}
-                    - name: CMAKE_Fortran_COMPILER
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${mpi.fort}
-                    - name: CMAKE_CXX_FLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 ${mpi.incflags} ${blas.incflags} ${lapack.incflags} ${scalapack.incflags} ${elsi.incflags} ${cuda.incflags}
-                    - name: CMAKE_Fortran_FLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 ${mpi.incflags} ${blas.incflags} ${lapack.incflags} ${scalapack.incflags} ${elsi.incflags} ${cuda.incflags}
-                    - name: CMAKE_CUDA_FLAGS
+                    - name: cuda-flags
                       enabled: true
                       enabled_value: -O3 ${mpi.incflags} ${blas.incflags} ${lapack.incflags} ${scalapack.incflags} ${elsi.incflags} ${cuda.incflags}
-                    - name: CMAKE_MODULE_LINKER_FLAGS
+                    - name: module-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${blas.ldflags} ${lapack.ldflags} ${scalapack.ldflags} ${elsi.ldflags} 
                           ${cuda.ldflags} ${dftbplus.ldflags} ${mpi.libs} ${blas.libs} ${lapack.libs} ${scalapack.libs} ${elsi.libs} ${cuda.libs}
-                    - name: CMAKE_BUILD_RPATH
+                    - name: build-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${mpi.lib};${blas.lib};${lapack.lib};${scalapack.lib};${elsi.lib};${cuda.lib};${dftbplus.lib}
-                    - name: CMAKE_INSTALL_RPATH
+                    - name: install-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${mpi.lib};${blas.lib};${lapack.lib};${scalapack.lib};${elsi.lib};${cuda.lib};${dftbplus.lib}
-                    - name: CMAKE_PREFIX_PATH
+                    - name: prefix-path
                       enabled: true
                       enabled_value: ${mpi.prefix};${blas.prefix};${lapack.prefix};${scalapack.prefix};${elsi.prefix};${cuda.prefix}
     elsi:
@@ -84,52 +84,52 @@ kez:
                       enabled: true
                       enabled_value:
                       disabled_value:
-                    - name: CMAKE_INSTALL_PREFIX
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${elsi.prefix}
-                    - name: CMAKE_BUILD_TYPE
+                    - name: build-type
                       enabled: true
                       enabled_value: Release
-                    - name: CMAKE_C_COMPILER
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${mpi.c}
-                    - name: CMAKE_CXX_COMPILER
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${mpi.cxx}
-                    - name: CMAKE_Fortran_COMPILER
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${mpi.fort}
-                    - name: CMAKE_C_FLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -fallow-argument-mismatch ${mpi.incflags} ${lapack.incflags} ${scalapack.incflags} ${elpa.incflags}
-                    - name: CMAKE_CXX_FLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -fallow-argument-mismatch ${mpi.incflags} ${lapack.incflags} ${scalapack.incflags} ${elpa.incflags}
-                    - name: CMAKE_Fortran_FLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -fallow-argument-mismatch ${mpi.incflags} ${lapack.incflags} ${scalapack.incflags} ${elpa.incflags}
-                    - name: CMAKE_CUDA_FLAGS
+                    - name: cuda-flags
                       enabled: true
                       enabled_value: -O3 ${mpi.incflags} ${lapack.incflags} ${scalapack.incflags} ${elpa.incflags}
-                    - name: CMAKE_EXE_LINKER_FLAGS
+                    - name: executable-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${lapack.ldflags} ${scalapack.ldflags} ${elpa.ldflags} ${elsi.ldflags} 
                           ${mpi.libs} ${lapack.libs} ${scalapack.libs} ${elpa.libs}
-                    - name: CMAKE_SHARED_LINKER_FLAGS
+                    - name: shared-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${lapack.ldflags} ${scalapack.ldflags} ${elpa.ldflags} ${elsi.ldflags} 
                           ${mpi.libs} ${lapack.libs} ${scalapack.libs} ${elpa.libs}
-                    - name: CMAKE_MODULE_LINKER_FLAGS
+                    - name: module-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${lapack.ldflags} ${scalapack.ldflags} ${elpa.ldflags} ${elsi.ldflags} 
                           ${mpi.libs} ${lapack.libs} ${scalapack.libs} ${elpa.libs}
-                    - name: CMAKE_BUILD_RPATH
+                    - name: build-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${mpi.lib};${lapack.lib};${scalapack.lib};${elpa.lib};${elsi.lib}
-                    - name: CMAKE_INSTALL_RPATH
+                    - name: install-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${mpi.lib};${lapack.lib};${scalapack.lib};${elpa.lib};${elsi.lib}
-                    - name: CMAKE_PREFIX_PATH
+                    - name: prefix-path
                       enabled: true
                       enabled_value: ${mpi.prefix};${lapack.prefix};${scalapack.prefix};${elpa.prefix}
     elpa:
@@ -139,17 +139,17 @@ kez:
         build:
             configurations:
                 options:
-                    - name: with-mpi
+                    - name: mpi
                       description: Enable MPI parallelization
                       enabled: true
                       enabled_value:
                       disabled_value:
-                    - name: enable-openmp
+                    - name: openmp
                       description: Enable OpenMP for shared-memory parallelism
                       enabled: false
                       enabled_value:
                       disabled_value:
-                    - name: enable-generic-kernels
+                    - name: generic-kernels
                       description: Build generic kernels
                       enabled: false
                       enabled_value:
@@ -174,21 +174,21 @@ kez:
                       enabled: false
                       enabled_value:
                       disabled_value:
-                    - name: enable-nvidia-gpu-kernels
+                    - name: cuda-kernels
                       description: Build Nvidia GPU kernels (requires CUDA). Set compute capability with --with-NVIDIA-GPU-compute-capability
                       enabled: true
                       enabled_value:
                       disabled_value:
                       requires:
                           - cuda
-                    - name: enable-cuda-aware-mpi
+                    - name: cuda-aware-mpi
                       description: Enable CUDA-aware MPI (experimental)
                       enabled: false
                       enabled_value:
                       disabled_value:
                       requires:
                           - cuda
-                    - name: enable-gpu-ccl
+                    - name: nccl
                       description: Enable collective communication library (NCCL from NVHPC)
                       enabled: false
                       enabled_value:
@@ -196,52 +196,52 @@ kez:
                       requires:
                           - cuda
                           - nvhpc-nccl
-                    - name: with-NVIDIA-GPU-compute-capability
+                    - name: cuda-architectures
                       description: NVIDIA GPU compute capabilities to build for (comma-separated, e.g. sm_60,sm_80)
                       enabled_value: sm_80
-                    - name: enable-nvidia-sm80-gpu-kernels
+                    - name: cuda-sm80-kernels
                       description: Build Nvidia GPU kernels for compute capability 8.0+ (A100, H100, etc.)
                       enabled: true
                       enabled_value:
                       disabled_value:
                       requires:
                           - cuda
-                    - name: enable-single-precision
+                    - name: single-precision
                       description: Build also for single precision
                       enabled: true
                       enabled_value:
                       disabled_value:
-                    - name: enable-autotuning
+                    - name: autotuning
                       description: Enable runtime autotuning
                       enabled: false
                       enabled_value:
-                    - name: enable-timings
+                    - name: timings
                       description: Enable internal timing measurements
                       enabled: false
                       enabled_value:
                       disabled_value:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${elpa.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${mpi.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${mpi.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${mpi.fort}
-                    - name: CPPFLAGS
+                    - name: cpp-flags
                       enabled: true
                       enabled_value: ${mpi.incflags} ${blas.incflags} ${lapack.incflags} ${scalapack.incflags} ${cuda.incflags}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 ${mpi.incflags} ${blas.incflags} ${lapack.incflags} ${scalapack.incflags} ${cuda.incflags}
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 ${mpi.incflags} ${blas.incflags} ${lapack.incflags} ${scalapack.incflags} ${cuda.incflags}
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 ${mpi.incflags} ${blas.incflags} ${lapack.incflags} ${scalapack.incflags} ${cuda.incflags}
     nvhpc:
@@ -251,19 +251,19 @@ kez:
         build:
             configurations:
                 options:
-                    - name: fortran_format
+                    - name: fortran-format
                       description: Fortran Format [ gf | intel ]
                       enabled: true
                       enabled_value: gf
-                    - name: integer_size
+                    - name: integer-size
                       description: Use ilp64 interface [ lp64 | ilp64 ]
                       enabled: true
                       enabled_value: lp64
-                    - name: multithreaded
+                    - name: threads
                       description: Use multithreading
                       enabled: false
                       enabled_value:
-                    - name: multithreading_library
+                    - name: threading-library
                       description: Multithreading library [ gnu | tbb ]
                       enabled: true
                       enabled_value: gnu

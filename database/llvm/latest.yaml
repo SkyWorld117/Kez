@@ -29,7 +29,8 @@ recipe:
             command: cmake -S llvm -B build
 
             options:
-                - name: LLVM_ENABLE_PROJECTS
+                - name: projects
+                  enabled_format: LLVM_ENABLE_PROJECTS
                   description: >
                       Sub-projects to build: clang, lld for device-code linking,
                       the openmp runtime (libomp + omp.h) that clang -fopenmp
@@ -41,7 +42,8 @@ recipe:
                           - condition: version ${llvm.version}>=21.0.0
                             value: flang;mlir;clang;lld
 
-                - name: LLVM_ENABLE_RUNTIMES
+                - name: runtimes
+                  enabled_format: LLVM_ENABLE_RUNTIMES
                   description: Build the Fortran and OpenMP runtimes with the new Clang
                   enabled:
                       default: false
@@ -51,31 +53,37 @@ recipe:
                   enabled_value:
                       default: flang-rt;openmp
 
-                - name: LLVM_ENABLE_ZLIB
+                - name: zlib
+                  enabled_format: LLVM_ENABLE_ZLIB
                   enabled_value:
                       default: FORCE_ON
 
-                - name: RUNTIMES_CMAKE_ARGS
+                - name: runtimes-cmake-args
+                  enabled_format: RUNTIMES_CMAKE_ARGS
                   description: Keep the newly built Clang's runtime sub-build on the private toolchain
                   enabled_value:
                       default: >-
                           -DCMAKE_C_FLAGS=${llvm.runtime_flags};-DCMAKE_CXX_FLAGS=${llvm.runtime_flags};-DCMAKE_ASM_FLAGS=${llvm.runtime_flags};-DCMAKE_EXE_LINKER_FLAGS=${llvm.runtime_ldflags};-DCMAKE_SHARED_LINKER_FLAGS=${llvm.runtime_ldflags}
 
-                - name: LLVM_ENABLE_ZSTD
+                - name: zstd
+                  enabled_format: LLVM_ENABLE_ZSTD
                   enabled_value:
                       default: FORCE_ON
 
-                - name: LLVM_ENABLE_LIBXML2
+                - name: libxml2
+                  enabled_format: LLVM_ENABLE_LIBXML2
                   description: Disable optional XML support without a declared dependency
                   enabled_value:
                       default: OFF
 
-                - name: LLVM_ENABLE_LIBEDIT
+                - name: libedit
+                  enabled_format: LLVM_ENABLE_LIBEDIT
                   description: Disable optional command-line editing without a declared dependency
                   enabled_value:
                       default: OFF
 
-                - name: LLVM_TARGETS_TO_BUILD
+                - name: targets
+                  enabled_format: LLVM_TARGETS_TO_BUILD
                   description: >
                       Target backends compiled into clang. NVPTX is mandatory for
                       AdaptiveCpp to compile SYCL kernels to NVIDIA GPUs; add the
@@ -84,42 +92,50 @@ recipe:
                   enabled_value:
                       default: ${kez.arch.llvm};NVPTX
 
-                - name: LLVM_BUILD_LLVM_DYLIB
+                - name: shared
+                  enabled_format: LLVM_BUILD_LLVM_DYLIB
                   description: Build a monolithic libLLVM shared library (required by AdaptiveCpp's clang plugin)
                   enabled_value:
                       default: ON
 
-                - name: LLVM_LINK_LLVM_DYLIB
+                - name: link-shared
+                  enabled_format: LLVM_LINK_LLVM_DYLIB
                   description: Link clang/lld against the monolithic libLLVM
                   enabled_value:
                       default: ON
 
-                - name: LLVM_ENABLE_ASSERTIONS
+                - name: assertions
+                  enabled_format: LLVM_ENABLE_ASSERTIONS
                   description: Enable LLVM assertions (kept off for a release build)
                   enabled_value:
                       default: OFF
 
-                - name: LLVM_INCLUDE_TESTS
+                - name: tests
+                  enabled_format: LLVM_INCLUDE_TESTS
                   description: Build the LLVM test suite
                   enabled_value:
                       default: OFF
 
-                - name: LLVM_INCLUDE_BENCHMARKS
+                - name: benchmarks
+                  enabled_format: LLVM_INCLUDE_BENCHMARKS
                   description: Build the LLVM benchmark suite
                   enabled_value:
                       default: OFF
 
-                - name: LLVM_INCLUDE_EXAMPLES
+                - name: examples
+                  enabled_format: LLVM_INCLUDE_EXAMPLES
                   description: Build LLVM examples
                   enabled_value:
                       default: OFF
 
-                - name: LLVM_INCLUDE_DOCS
+                - name: docs
+                  enabled_format: LLVM_INCLUDE_DOCS
                   description: Build LLVM documentation
                   enabled_value:
                       default: OFF
 
-                - name: LLVM_PARALLEL_LINK_JOBS
+                - name: link-jobs
+                  enabled_format: LLVM_PARALLEL_LINK_JOBS
                   description: Cap parallel link jobs (each LLVM link uses a few GB of RSS)
                   user_configurable: true
                   enabled_value:

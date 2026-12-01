@@ -20,12 +20,14 @@ recipe:
     build:
         configurations:
             options:
-                - name: with-hwloc
+                - name: hwloc
+                  enabled_format: with-hwloc
                   description: Specify hwloc installation path
                   enabled_value:
                       default: ${hwloc.prefix}
 
-                - name: with-libevent
+                - name: libevent
+                  enabled_format: with-libevent
                   description: Specify libevent installation path
                   enabled_value:
                       default: ${libevent.prefix}

@@ -12,14 +12,14 @@ kez:
                       description: OpenLB config.mk template (CPU or GPU)
                       value: config/cpu_gcc_openmpi.mk
                 options:
-                    - name: enable-cuda
+                    - name: cuda
                       description: Enable NVIDIA GPU acceleration (switch the config template to a CUDA build)
                       enabled: true
                       enabled_value:
                       disabled_value:
                       requires:
                           - cuda
-                    - name: CUDA_ARCH
+                    - name: cuda-architecture
                       description: CUDA compute capability for the GPU build (e.g. 90 for Hopper, 86 for Ampere)
                       enabled: true
                       enabled_value: 90

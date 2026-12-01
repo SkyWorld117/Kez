@@ -20,86 +20,86 @@ kez:
         build:
             configurations:
                 options:
-                    - name: HEMELB_GPU_BACKEND
+                    - name: gpu-backend
                       description: GPU backend (CUDA / HIP_CUDA / HIP_ROCM)
                       enabled: true
                       enabled_value: CUDA
-                    - name: CMAKE_CUDA_ARCHITECTURES
+                    - name: cuda-architectures
                       description: CUDA compute capability (90 = H100, 80 = A100, 70 = V100)
                       enabled: true
                       enabled_value: 90
-                    - name: HEMELB_CUDA_AWARE_MPI
+                    - name: cuda-aware-mpi
                       description: Enable CUDA-aware MPI (requires CUDA-aware OpenMPI)
                       enabled: true
                       enabled_value: ON
-                    - name: HEMELB_USE_MPI_PARALLEL_IO
+                    - name: mpi-io
                       description: Use MPI parallel I/O for reading geometry files
                       enabled: true
                       enabled_value: ON
-                    - name: HEMELB_USE_VELOCITY_WEIGHTS_FILE
+                    - name: velocity-weights-file
                       description: 'Inlet BC mode: OFF = pressure-pressure, ON = velocity-pressure'
                       enabled: true
                       enabled_value: OFF
-                    - name: HEMELB_LATTICE
+                    - name: lattice
                       description: Lattice type [D3Q15, D3Q19, D3Q27]
                       enabled: true
                       enabled_value: D3Q19
-                    - name: HEMELB_INLET_BOUNDARY
+                    - name: inlet-boundary
                       description: Inlet boundary condition type
                       enabled: true
                       enabled_value: NASHZEROTHORDERPRESSUREIOLET
-                    - name: HEMELB_WALL_INLET_BOUNDARY
+                    - name: wall-inlet-boundary
                       description: Wall-inlet corner boundary condition
                       enabled: true
                       enabled_value: NASHZEROTHORDERPRESSURESBB
-                    - name: HEMELB_OUTLET_BOUNDARY
+                    - name: outlet-boundary
                       description: Outlet boundary condition type
                       enabled: true
                       enabled_value: NASHZEROTHORDERPRESSUREIOLET
-                    - name: HEMELB_WALL_OUTLET_BOUNDARY
+                    - name: wall-outlet-boundary
                       description: Wall-outlet corner boundary condition
                       enabled: true
                       enabled_value: NASHZEROTHORDERPRESSURESBB
-                    - name: HEMELB_USE_MPI_WIN
+                    - name: mpi-windows
                       description: MPI window-based communication
                       enabled: true
                       enabled_value: OFF
-                    - name: CMAKE_CXX_FLAGS
+                    - name: cxx-flags
                       description: Extra C++ flags for nvcc to find MPI headers
                       enabled: true
                       enabled_value: -O3 -std=c++11
-                    - name: CMAKE_CUDA_FLAGS
+                    - name: cuda-flags
                       description: Extra CUDA flags for nvcc to find MPI headers
                       enabled: true
                       enabled_value: -O3 -I${mpi.prefix}/include -I${hemelb-gpu.prefix}/include/tirpc
-                    - name: CMAKE_INSTALL_PREFIX
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${hemelb-gpu.prefix}
-                    - name: CMAKE_BUILD_TYPE
+                    - name: build-type
                       enabled: true
                       enabled_value: Release
-                    - name: CMAKE_C_COMPILER
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${mpi.c}
-                    - name: CMAKE_CXX_COMPILER
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${mpi.cxx}
-                    - name: CMAKE_Fortran_COMPILER
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${mpi.fort}
-                    - name: CMAKE_C_FLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 ${mpi.incflags} ${cuda.incflags}
-                    - name: CMAKE_Fortran_FLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 ${mpi.incflags} ${cuda.incflags}
-                    - name: CMAKE_MODULE_LINKER_FLAGS
+                    - name: module-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${cuda.ldflags} ${mpi.libs} ${cuda.libs}
-                    - name: CMAKE_BUILD_RPATH
+                    - name: build-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${mpi.lib};${cuda.lib}
-                    - name: CMAKE_INSTALL_RPATH
+                    - name: install-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${mpi.lib};${cuda.lib}
     openmpi:

@@ -7,7 +7,7 @@ kez:
         build:
             configurations:
                 options:
-                    - name: --extra-cflags
+                    - name: c-flags
                       description: C Flags
                       enabled: true
                       enabled_value: -O3 ${libaio.incflags}

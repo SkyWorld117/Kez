@@ -23,17 +23,20 @@ recipe:
         # compiler-namespaced jsonfortran-gnu-<version>/ directory.
         configurations:
             options:
-                - name: CMAKE_BUILD_TYPE
+                - name: build-type
+                  enabled_format: CMAKE_BUILD_TYPE
                   description: CMake build type
                   enabled_value:
                       default: Release
 
-                - name: USE_GNU_INSTALL_CONVENTION
+                - name: gnu-install-convention
+                  enabled_format: USE_GNU_INSTALL_CONVENTION
                   description: Install with the standard GNU library layout
                   enabled_value:
                       default: 'TRUE'
 
-                - name: ENABLE_RUNTIME_CHECKS
+                - name: runtime-checks
+                  enabled_format: ENABLE_RUNTIME_CHECKS
                   description: Enable Fortran runtime checks (-fcheck=all)
                   user_configurable: true
                   enabled_value:

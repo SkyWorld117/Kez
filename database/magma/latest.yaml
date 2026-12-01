@@ -25,29 +25,35 @@ recipe:
     build:
         configurations:
             options:
-                - name: MAGMA_ENABLE_CUDA
+                - name: cuda
+                  enabled_format: MAGMA_ENABLE_CUDA
                   enabled_value:
                       default: ON
                   requires: [cuda]
 
-                - name: GPU_TARGET
+                - name: gpu-targets
+                  enabled_format: GPU_TARGET
                   user_configurable: true
                   enabled_value:
                       default: sm_90
 
-                - name: MKLROOT
+                - name: mkl-prefix
+                  enabled_format: MKLROOT
                   enabled_value:
                       default: ${intel-oneapi-mkl.prefix}
 
-                - name: LAPACK_LIBRARIES
+                - name: lapack-libraries
+                  enabled_format: LAPACK_LIBRARIES
                   enabled_value:
                       default: ${blas.ldflags} ${blas.libs} ${lapack.ldflags} ${lapack.libs}
 
-                - name: BUILD_SHARED_LIBS
+                - name: shared
+                  enabled_format: BUILD_SHARED_LIBS
                   enabled_value:
                       default: ON
 
-                - name: USE_FORTRAN
+                - name: fortran
+                  enabled_format: USE_FORTRAN
                   enabled_value:
                       default: ON
 

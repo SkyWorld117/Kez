@@ -41,57 +41,66 @@ recipe:
                   default: ${cuda.prefix}/bin:$PATH
 
             options:
-                - name: CMAKE_BUILD_TYPE
+                - name: build-type
+                  enabled_format: CMAKE_BUILD_TYPE
                   description: CMake build type
                   enabled_value:
                       default: Release
 
-                - name: BUILD_MPI
+                - name: mpi
+                  enabled_format: BUILD_MPI
                   description: Enable MPI parallel communication for HPC builds
                   enabled_value:
                       default: yes
 
-                - name: BUILD_OMP
+                - name: openmp
+                  enabled_format: BUILD_OMP
                   description: Enable OpenMP thread parallelism
                   user_configurable: true
                   enabled_value:
                       default: yes
 
-                - name: BUILD_SHARED_LIBS
+                - name: shared
+                  enabled_format: BUILD_SHARED_LIBS
                   description: Build shared libraries in addition to the static one
                   user_configurable: true
                   enabled_value:
                       default: no
 
-                - name: FFTW3
+                - name: fftw3
+                  enabled_format: FFTW3
                   description: Use FFTW3 for the KSPACE package FFTs (falls back to the internal KISS FFT otherwise)
                   user_configurable: true
                   enabled_value:
                       default: yes
 
                 # ── Core packages used by virtually all production MD setups ──
-                - name: PKG_KSPACE
+                - name: pkg-kspace
+                  enabled_format: PKG_KSPACE
                   description: Enable the KSPACE package (long-range Coulomb/wave-space solvers)
                   enabled_value:
                       default: yes
 
-                - name: PKG_MOLECULE
+                - name: pkg-molecule
+                  enabled_format: PKG_MOLECULE
                   description: Enable the MOLECULE package
                   enabled_value:
                       default: yes
 
-                - name: PKG_RIGID
+                - name: pkg-rigid
+                  enabled_format: PKG_RIGID
                   description: Enable the RIGID package
                   enabled_value:
                       default: yes
 
-                - name: PKG_MANYBODY
+                - name: pkg-manybody
+                  enabled_format: PKG_MANYBODY
                   description: Enable the MANYBODY package
                   enabled_value:
                       default: yes
 
                 # ── Performance portability (KOKKOS) ────────────────────────
-                - name: enable-kokkos
+                - name: kokkos
                   description: Enable the KOKKOS package for performance-portable kernels
                   user_configurable: true
                   enabled_format: ''
@@ -99,26 +108,28 @@ recipe:
                   enabled:
                       default: false
 
-                - name: PKG_KOKKOS
+                - name: kokkos-value
+                  enabled_format: PKG_KOKKOS
                   description: KOKKOS package state
                   enabled_value:
                       default: no
                       conditions:
-                          - condition: ${lammps.config.enable-kokkos} true
+                          - condition: ${lammps.config.kokkos} true
                             action: set
                             value: yes
 
-                - name: Kokkos_ENABLE_OPENMP
+                - name: kokkos-openmp
+                  enabled_format: Kokkos_ENABLE_OPENMP
                   description: Use OpenMP threading inside KOKKOS
                   enabled_value:
                       default: no
                       conditions:
-                          - condition: ${lammps.config.enable-kokkos} true
+                          - condition: ${lammps.config.kokkos} true
                             action: set
                             value: yes
 
                 # ── GPU acceleration (KOKKOS + CUDA) ────────────────────────
-                - name: enable-cuda
+                - name: cuda
                   description: Enable NVIDIA GPU acceleration through the KOKKOS CUDA backend
                   user_configurable: true
                   enabled_format: ''
@@ -127,17 +138,19 @@ recipe:
                       default: false
                   requires: [cuda]
 
-                - name: Kokkos_ENABLE_CUDA
+                - name: kokkos-cuda
+                  enabled_format: Kokkos_ENABLE_CUDA
                   description: Use the CUDA backend inside KOKKOS
                   enabled_value:
                       default: no
                       conditions:
-                          - condition: ${lammps.config.enable-cuda} true
+                          - condition: ${lammps.config.cuda} true
                             action: set
                             value: yes
                   requires: [cuda]
 
-                - name: CMAKE_CUDA_ARCHITECTURES
+                - name: cuda-architectures
+                  enabled_format: CMAKE_CUDA_ARCHITECTURES
                   description: CUDA architecture to target (e.g. 90 for Hopper, 80 for Ampere)
                   user_configurable: true
                   enabled_value:
@@ -148,21 +161,23 @@ recipe:
                 # nvcc itself must be on PATH (handled via the PATH environment
                 # below). This option overrides the auto-generated CMAKE_CXX_COMPILER
                 # only for the CUDA configuration.
-                - name: CMAKE_CXX_COMPILER
+                - name: cxx-compiler
+                  enabled_format: CMAKE_CXX_COMPILER
                   description: C++ compiler (Kokkos nvcc_wrapper when CUDA is enabled)
                   enabled_value:
                       default: ${mpi.cxx}
                       conditions:
-                          - condition: ${lammps.config.enable-cuda} true
+                          - condition: ${lammps.config.cuda} true
                             action: set
                             value: ${source}/lib/kokkos/bin/nvcc_wrapper
 
-                - name: FFT_KOKKOS
+                - name: fft-kokkos
+                  enabled_format: FFT_KOKKOS
                   description: Use cuFFT for KSPACE FFTs on GPU builds
                   enabled_value:
                       default: KISS
                       conditions:
-                          - condition: ${lammps.config.enable-cuda} true
+                          - condition: ${lammps.config.cuda} true
                             action: set
                             value: CUFFT
                   requires: [cuda]

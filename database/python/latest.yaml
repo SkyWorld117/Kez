@@ -22,10 +22,12 @@ recipe:
     build:
         configurations:
             options:
-                - name: enable-shared
+                - name: shared
+                  enabled_format: enable-shared
                   description: Build shared library
 
-                - name: enable-optimizations
+                - name: optimizations
+                  enabled_format: enable-optimizations
                   description: Enable optimizations
 
         stages:

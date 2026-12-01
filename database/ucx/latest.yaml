@@ -21,33 +21,47 @@ recipe:
     build:
         configurations:
             options:
-                - name: enable-compiler-opt
+                - name: compiler-opt
+                  enabled_format: enable-compiler-opt
                   description: Enable compiler optimizations
                   enabled_value:
                       default: 3
 
-                - name: enable-optimizations
+                - name: optimizations
+                  enabled_format: enable-optimizations
                   description: Enable optimizations
 
-                - name: disable-assertions
+                - name: assertions
+                  enabled_format: ''
+                  disabled_format: disable-assertions
+                  enabled:
+                      default: false
                   description: Disable assertions
 
-                - name: enable-builtin-memcpy
+                - name: builtin-memcpy
+                  enabled_format: enable-builtin-memcpy
                   description: Enable built-in memcpy routine
 
-                - name: enable-cma
+                - name: cma
+                  enabled_format: enable-cma
                   description: Enable Cross Memory Attach (CMA)
 
-                - name: disable-params-check
+                - name: params-check
+                  enabled_format: ''
+                  disabled_format: disable-params-check
+                  enabled:
+                      default: false
                   description: Disable checking user parameters passed to API
 
-                - name: with-mcpu
+                - name: mcpu
+                  enabled_format: with-mcpu
                   description: Use CPU Model compiler option
 
-                - name: with-march
+                - name: march
+                  enabled_format: with-march
                   description: Use architecture tuning compiler option
 
-                - name: use_cuda
+                - name: cuda
                   description: Enable CUDA support
                   user_configurable: true
                   enabled:
@@ -57,7 +71,7 @@ recipe:
                       default: ${cuda.prefix}
                   requires: [cuda]
 
-                - name: use_rocm
+                - name: rocm
                   description: Enable ROCm support
                   user_configurable: true
                   enabled:
@@ -67,7 +81,8 @@ recipe:
                       default: ${rocm.prefix}
                   requires: [rocm]
 
-                - name: with-gdrcopy
+                - name: gdrcopy
+                  enabled_format: with-gdrcopy
                   description: Specify gdrcopy installation path
                   user_configurable: true
                   enabled:
@@ -76,35 +91,47 @@ recipe:
                       default: ${gdrcopy.prefix}
                   requires: [gdrcopy]
 
-                - name: with-verbs
+                - name: verbs
+                  enabled_format: with-verbs
                   description: Specify RDMA verbs installation path
                   enabled_value:
                       default: ${rdma-core.prefix}
 
-                - name: with-rdmacm
+                - name: rdmacm
+                  enabled_format: with-rdmacm
                   description: Specify RDMA core installation path
                   enabled_value:
                       default: ${rdma-core.prefix}
 
-                - name: with-mlx5
+                - name: mlx5
+                  enabled_format: with-mlx5
                   description: Compile with mlx5 Direct Verbs support
 
-                - name: with-rc
+                - name: rc
+                  enabled_format: with-rc
                   description: Compile Reliable Connection support
 
-                - name: with-ud
+                - name: ud
+                  enabled_format: with-ud
                   description: Compile Unreliable Datagram support
 
-                - name: with-dc
+                - name: dc
+                  enabled_format: with-dc
                   description: Compile Dynamic Connection support
 
-                - name: with-ib-hw-tm
+                - name: ib-hw-tm
+                  enabled_format: with-ib-hw-tm
                   description: Compile Tag Matching support
 
-                - name: with-dm
+                - name: dm
+                  enabled_format: with-dm
                   description: Compile Device Memory support
 
-                - name: without-go
+                - name: go
+                  enabled_format: ''
+                  disabled_format: without-go
+                  enabled:
+                      default: false
                   description: Disable Go support
 
         stages:

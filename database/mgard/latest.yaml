@@ -21,18 +21,21 @@ recipe:
         # Only build the CPU version for now
         configurations:
             options:
-                - name: MGARD_ENABLE_SERIAL
+                - name: serial
+                  enabled_format: MGARD_ENABLE_SERIAL
                   description: Enable CPU support
                   enabled_value:
                       default: ON
 
-                - name: MGARD_ENABLE_OPENMP
+                - name: openmp
+                  enabled_format: MGARD_ENABLE_OPENMP
                   description: Enable OpenMP support
                   user_configurable: true
                   enabled_value:
                       default: ON
 
-                - name: MGARD_ENABLE_DOCS
+                - name: docs
+                  enabled_format: MGARD_ENABLE_DOCS
                   description: Build documentation
                   enabled_value:
                       default: OFF

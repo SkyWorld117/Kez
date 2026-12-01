@@ -16,12 +16,14 @@ recipe:
             - target: -f Makefile-libbz2_so
               configurations:
                   options:
-                      - name: CC
+                      - name: c-compiler
+                        enabled_format: CC
                         description: C compiler
                         enabled_value:
                             default: ${compiler.c}
 
-                      - name: CFLAGS
+                      - name: c-flags
+                        enabled_format: CFLAGS
                         description: C compiler flags
                         user_configurable: true
                         enabled_value:
@@ -29,17 +31,20 @@ recipe:
             - target:
               configurations:
                   options:
-                      - name: PREFIX
+                      - name: install-prefix
+                        enabled_format: PREFIX
                         description: Installation prefix
                         enabled_value:
                             default: ${bzip2.prefix}
 
-                      - name: CC
+                      - name: c-compiler
+                        enabled_format: CC
                         description: C compiler
                         enabled_value:
                             default: ${compiler.c}
 
-                      - name: CFLAGS
+                      - name: c-flags
+                        enabled_format: CFLAGS
                         description: C compiler flags
                         user_configurable: true
                         enabled_value:

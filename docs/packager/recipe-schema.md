@@ -380,7 +380,7 @@ environment:
 
 ```yaml
 options:
-  - name: <option_name>
+  - name: <option_name>                # stable lowercase-hyphenated key, e.g. shared
     description: <option_description>
     user_configurable: true | false    # default: false
     enabled:
@@ -397,14 +397,23 @@ options:
       conditions: <conditions_block>
 ```
 
-**Naming rules:**
+**Option names and native flags:**
+
+Use stable, toolchain-independent names in `name`: `shared`, `cxx`, `fortran`,
+`mpi`, `openmp`, `tests`, `c-flags`, etc. Equivalent features must use the same
+name across recipe versions and packages. Put native flag names in
+`enabled_format` and `disabled_format`; conditions and user overrides refer to
+the stable name. See [Option Naming](option-names.md) for the convention and migration notes.
+
+Toolchain prefixes are applied to the selected **format**, falling back to `name`
+only when `enabled_format` is absent:
 
 | Toolchain | Prefix added | Example |
 |---|---|---|
-| Autotools | `--` | `enable-mpi` → `--enable-mpi` |
-| CMake | `-D` | `BUILD_SHARED_LIBS` → `-DBUILD_SHARED_LIBS` |
-| Meson | `-D` | `c_args` → `-Dc_args=...` |
-| Make / _(none)_ | (none) | `CFLAGS` stays `CFLAGS=...` |
+| Autotools | `--` | `name: mpi`, `enabled_format: enable-mpi` → `--enable-mpi` |
+| CMake | `-D` | `name: shared`, `enabled_format: BUILD_SHARED_LIBS` → `-DBUILD_SHARED_LIBS` |
+| Meson | `-D` | `name: c-flags`, `enabled_format: c_args` → `-Dc_args=...` |
+| Make / _(none)_ | (none) | `name: c-flags`, `enabled_format: CFLAGS` → `CFLAGS=...` |
 
 Existing leading prefixes in option names are accepted for custom commands and
 backward compatibility. The user-config generator supplies standard toolchain options

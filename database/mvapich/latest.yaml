@@ -23,43 +23,52 @@ recipe:
     build:
         configurations:
             options:
-                - name: enable-threads
+                - name: threads
+                  enabled_format: enable-threads
                   description: Enable thread support
                   enabled_value:
                       default: multiple
 
-                - name: enable-multi-aliases
+                - name: multi-aliases
+                  enabled_format: enable-multi-aliases
                   description: Enable multiple MPI aliases
 
-                - name: enable-fast
+                - name: fast
+                  enabled_format: enable-fast
                   description: Enable fast build options
                   enabled_value:
                       default: O3,ndebug,no-strict-alignment,alwaysinline
 
-                - name: enable-romio
+                - name: romio
+                  enabled_format: enable-romio
                   description: Enable ROMIO support
 
-                - name: with-hwloc
+                - name: hwloc
+                  enabled_format: with-hwloc
                   description: Use hwloc for topology discovery
                   enabled_value:
                       default: ${hwloc.prefix}
 
-                - name: with-slurm
+                - name: slurm
+                  enabled_format: with-slurm
                   description: Use SLURM for job launching
                   enabled_value:
                       default: ${slurm.prefix}
 
-                - name: with-pmix
+                - name: pmix
+                  enabled_format: with-pmix
                   description: Use PMIx for process management
                   enabled_value:
                       default: ${pmix.prefix}
 
-                - name: with-ucx
+                - name: ucx
+                  enabled_format: with-ucx
                   description: Use UCX for communication
                   enabled_value:
                       default: ${ucx.prefix}
 
-                - name: with-hcoll
+                - name: hcoll
+                  enabled_format: with-hcoll
                   description: Use HCOLL for collective operations
                   user_configurable: true
                   enabled:

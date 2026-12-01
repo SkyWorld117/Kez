@@ -17,30 +17,36 @@ recipe:
     build:
         configurations:
             options:
-                - name: enable-cxx
+                - name: cxx
+                  enabled_format: enable-cxx
                   description: Enable C++ interface
                   user_configurable: true
 
-                - name: enable-fortran
+                - name: fortran
+                  enabled_format: enable-fortran
                   description: Enable Fortran interface
                   user_configurable: true
 
-                - name: with-mpi
+                - name: mpi
+                  enabled_format: with-mpi
                   description: Use MPI for parallel I/O
                   enabled_value:
                       default: ${mpi.prefix}
 
-                - name: MPICC
+                - name: mpi-c-compiler
+                  enabled_format: MPICC
                   description: MPI C compiler
                   enabled_value:
                       default: ${mpi.c}
 
-                - name: MPICXX
+                - name: mpi-cxx-compiler
+                  enabled_format: MPICXX
                   description: MPI C++ compiler
                   enabled_value:
                       default: ${mpi.cxx}
 
-                - name: MPIFC
+                - name: mpi-fortran-compiler
+                  enabled_format: MPIFC
                   description: MPI Fortran compiler
                   enabled_value:
                       default: ${mpi.fort}

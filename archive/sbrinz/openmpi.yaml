@@ -7,60 +7,60 @@ kez:
         build:
             configurations:
                 options:
-                    - name: enable-memchecker
+                    - name: memchecker
                       description: Enable memory and buffer checks
                       enabled: false
                       enabled_value:
                       disabled_value:
-                    - name: with-mpi-param-check
+                    - name: mpi-param-check
                       description: Enable MPI parameter checking [always | runtime | never]
                       enabled: true
                       enabled_value: never
-                    - name: with-oshmem-param-check
+                    - name: oshmem-param-check
                       description: Enable OpenSHMEM parameter checking [always | never]
                       enabled: true
                       enabled_value: never
-                    - name: with-cuda
+                    - name: cuda
                       description: Build with CUDA support
                       enabled: true
                       enabled_value: ${cuda.prefix}
                       requires:
                           - cuda
-                    - name: with-hcoll
+                    - name: hcoll
                       description: Build with HCOLL support
                       enabled: true
                       enabled_value: ${hpcx-hcoll.prefix}
                       requires:
                           - hpcx-hcoll
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${openmpi.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CPPFLAGS
+                    - name: cpp-flags
                       enabled: true
                       enabled_value: ${hwloc.incflags} ${libevent.incflags} ${pmix.incflags} ${prrte.incflags} ${ucx.incflags} ${numactl.incflags} 
                           ${cuda.incflags} ${hpcx-hcoll.incflags}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${hwloc.incflags} ${libevent.incflags} ${pmix.incflags} ${prrte.incflags} 
                           ${ucx.incflags} ${numactl.incflags} ${cuda.incflags} ${hpcx-hcoll.incflags}
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${hwloc.incflags} ${libevent.incflags} ${pmix.incflags} ${prrte.incflags} 
                           ${ucx.incflags} ${numactl.incflags} ${cuda.incflags} ${hpcx-hcoll.incflags}
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${hwloc.incflags} ${libevent.incflags} ${pmix.incflags} ${prrte.incflags} 
                           ${ucx.incflags} ${numactl.incflags} ${cuda.incflags} ${hpcx-hcoll.incflags}
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${hwloc.ldflags} ${libevent.ldflags} ${pmix.ldflags} ${prrte.ldflags} ${ucx.ldflags} 
                           ${numactl.ldflags} ${cuda.ldflags} ${hpcx-hcoll.ldflags} ${openmpi.ldflags}
@@ -71,43 +71,43 @@ kez:
         build:
             configurations:
                 options:
-                    - name: use_cuda
+                    - name: cuda
                       description: Enable CUDA support
                       enabled: true
                       enabled_value: ${cuda.prefix}
                       requires:
                           - cuda
-                    - name: with-gdrcopy
+                    - name: gdrcopy
                       description: Specify gdrcopy installation path
                       enabled: true
                       enabled_value: ${gdrcopy.prefix}
                       requires:
                           - gdrcopy
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${ucx.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CPPFLAGS
+                    - name: cpp-flags
                       enabled: true
                       enabled_value: ${rdma-core.incflags} ${cuda.incflags} ${gdrcopy.incflags}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${rdma-core.incflags} ${cuda.incflags} ${gdrcopy.incflags}
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${rdma-core.incflags} ${cuda.incflags} ${gdrcopy.incflags}
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${rdma-core.incflags} ${cuda.incflags} ${gdrcopy.incflags}
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${rdma-core.ldflags} ${cuda.ldflags} ${gdrcopy.ldflags} ${ucx.ldflags}
     rdma-core:
@@ -119,28 +119,28 @@ kez:
         build:
             configurations:
                 options:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${prrte.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CPPFLAGS
+                    - name: cpp-flags
                       enabled: true
                       enabled_value: ${hwloc.incflags} ${libevent.incflags} ${pmix.incflags}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${hwloc.incflags} ${libevent.incflags} ${pmix.incflags}
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${hwloc.incflags} ${libevent.incflags} ${pmix.incflags}
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${hwloc.incflags} ${libevent.incflags} ${pmix.incflags}
     pmix:
@@ -150,31 +150,31 @@ kez:
         build:
             configurations:
                 options:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${pmix.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CPPFLAGS
+                    - name: cpp-flags
                       enabled: true
                       enabled_value: ${hwloc.incflags} ${libevent.incflags} ${cuda.incflags} ${libpciaccess.incflags}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${hwloc.incflags} ${libevent.incflags} ${cuda.incflags} ${libpciaccess.incflags}
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${hwloc.incflags} ${libevent.incflags} ${cuda.incflags} ${libpciaccess.incflags}
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${hwloc.incflags} ${libevent.incflags} ${cuda.incflags} ${libpciaccess.incflags}
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${hwloc.ldflags} ${libevent.ldflags} ${cuda.ldflags} ${libpciaccess.ldflags} ${pmix.ldflags}
     numactl:
@@ -184,28 +184,28 @@ kez:
         build:
             configurations:
                 options:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${numactl.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${numactl.ldflags}
     libevent:
@@ -215,31 +215,31 @@ kez:
         build:
             configurations:
                 options:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${libevent.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CPPFLAGS
+                    - name: cpp-flags
                       enabled: true
                       enabled_value: ${openssl.incflags}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${openssl.incflags}
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${openssl.incflags}
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${openssl.incflags}
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${openssl.ldflags} ${libevent.ldflags}
     openssl:
@@ -254,48 +254,48 @@ kez:
         build:
             configurations:
                 options:
-                    - name: use_cuda
+                    - name: cuda
                       description: Use CUDA support
                       enabled: true
                       enabled_value:
                       disabled_value:
                       requires:
                           - cuda
-                    - name: use_pciaccess
+                    - name: pciaccess
                       description: Use libpciaccess for PCI device discovery
                       enabled: true
                       enabled_value:
                       disabled_value:
                       requires:
                           - libpciaccess
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${hwloc.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CPPFLAGS
+                    - name: cpp-flags
                       enabled: true
                       enabled_value: ${zlib.incflags} ${lz4.incflags} ${libxml2.incflags} ${cuda.incflags} ${libpciaccess.incflags}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${zlib.incflags} ${lz4.incflags} ${libxml2.incflags} ${cuda.incflags} 
                           ${libpciaccess.incflags}
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${zlib.incflags} ${lz4.incflags} ${libxml2.incflags} ${cuda.incflags} 
                           ${libpciaccess.incflags}
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${zlib.incflags} ${lz4.incflags} ${libxml2.incflags} ${cuda.incflags} 
                           ${libpciaccess.incflags}
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${zlib.ldflags} ${lz4.ldflags} ${libxml2.ldflags} ${cuda.ldflags} ${libpciaccess.ldflags} 
                           ${hwloc.ldflags}
@@ -314,31 +314,31 @@ kez:
                       description: Enable falling back to /dev/mem for ROMs
                       enabled: false
                       enabled_value:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${libpciaccess.prefix}
-                    - name: buildtype
+                    - name: build-type
                       enabled: true
                       enabled_value: release
-                    - name: c_args
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${zlib.incflags}
-                    - name: cpp_args
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${zlib.incflags}
-                    - name: fortran_args
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${zlib.incflags}
-                    - name: c_link_args
+                    - name: c-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${zlib.ldflags} ${libpciaccess.ldflags} ${zlib.libs}
-                    - name: cpp_link_args
+                    - name: cxx-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${zlib.ldflags} ${libpciaccess.ldflags} ${zlib.libs}
-                    - name: fortran_link_args
+                    - name: fortran-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${zlib.ldflags} ${libpciaccess.ldflags} ${zlib.libs}
-                    - name: pkg_config_path
+                    - name: pkg-config-path
                       enabled: true
                       enabled_value: ${zlib.prefix}
     libxml2:
@@ -348,31 +348,31 @@ kez:
         build:
             configurations:
                 options:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${libxml2.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CPPFLAGS
+                    - name: cpp-flags
                       enabled: true
                       enabled_value: ${zlib.incflags} ${xz.incflags}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${zlib.incflags} ${xz.incflags}
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${zlib.incflags} ${xz.incflags}
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${zlib.incflags} ${xz.incflags}
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${zlib.ldflags} ${xz.ldflags} ${libxml2.ldflags}
     hpcx-hcoll:

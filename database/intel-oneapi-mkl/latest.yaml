@@ -10,22 +10,26 @@ recipe:
     build:
         configurations:
             options:
-                - name: fortran_format
+                - name: fortran-format
+                  enabled_format: fortran_format
                   description: Fortran Format [ gf | intel ]
                   user_configurable: true
                   enabled_value:
                       default: gf
-                - name: integer_size
+                - name: integer-size
+                  enabled_format: integer_size
                   description: Use ilp64 interface [ lp64 | ilp64 ]
                   user_configurable: true
                   enabled_value:
                       default: lp64
-                - name: multithreaded
+                - name: threads
+                  enabled_format: multithreaded
                   description: Use multithreading
                   user_configurable: true
                   enabled:
                       default: false
-                - name: multithreading_library
+                - name: threading-library
+                  enabled_format: multithreading_library
                   description: Multithreading library [ gnu | tbb ]
                   user_configurable: true
                   enabled_value:
@@ -51,17 +55,18 @@ recipe:
             conditions:
                 - condition: ${blas.use-intel-oneapi-mkl} true && ${lapack.use-intel-oneapi-mkl} true
                   action: prepend
-                  value: -lmkl_${intel-oneapi-mkl.config.fortran_format}_${intel-oneapi-mkl.config.integer_size}
-                - condition: ${blas.use-intel-oneapi-mkl} true && ${lapack.use-intel-oneapi-mkl} true && ${intel-oneapi-mkl.config.multithreaded} true
+                  value: -lmkl_${intel-oneapi-mkl.config.fortran-format}_${intel-oneapi-mkl.config.integer-size}
+                - condition: ${blas.use-intel-oneapi-mkl} true && ${lapack.use-intel-oneapi-mkl} true && ${intel-oneapi-mkl.config.threads} true
                   action: prepend
-                  value: -lmkl_${intel-oneapi-mkl.config.multithreading_library}_thread
-                - condition: ${intel-oneapi-mkl.config.multithreaded} true && ${intel-oneapi-mkl.config.multithreading_library} true gnu
+                  value: -lmkl_${intel-oneapi-mkl.config.threading-library}_thread
+                - condition: ${intel-oneapi-mkl.config.threads} true && ${intel-oneapi-mkl.config.threading-library} true gnu
                   action: append
                   value: -lgomp
                 - condition: ${scalapack.use-intel-oneapi-mkl} true
                   action: prepend
-                  value: -lmkl_scalapack_${intel-oneapi-mkl.config.integer_size} 
-                      -lmkl_blacs_${intel-oneapi-mkl.blacs_family}_${intel-oneapi-mkl.config.integer_size}
+                  value: >-
+                      -lmkl_scalapack_${intel-oneapi-mkl.config.integer-size}
+                      -lmkl_blacs_${intel-oneapi-mkl.blacs_family}_${intel-oneapi-mkl.config.integer-size}
                 - condition: ${fftw3-api.use-intel-oneapi-mkl} true
                   action: append
                   value: -lmkl_rt

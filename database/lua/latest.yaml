@@ -16,14 +16,16 @@ recipe:
             - target:
               configurations:
                   options:
-                      - name: INSTALL_TOP
+                      - name: install-prefix
+                        enabled_format: INSTALL_TOP
                         description: Installation prefix
                         enabled_value:
                             default: ${lua.prefix}
             - target: install
               configurations:
                   options:
-                      - name: INSTALL_TOP
+                      - name: install-prefix
+                        enabled_format: INSTALL_TOP
                         description: Installation prefix
                         enabled_value:
                             default: ${lua.prefix}

@@ -14,7 +14,8 @@ recipe:
     build:
         configurations:
             options:
-                - name: BUILD_SHARED_LIBS
+                - name: shared
+                  enabled_format: BUILD_SHARED_LIBS
                   description: Build shared libraries
                   user_configurable: true
                   enabled:
@@ -22,14 +23,16 @@ recipe:
                   enabled_value:
                       default: ON
 
-                - name: ONLY_SHARED_LIBS
+                - name: shared-only
+                  enabled_format: ONLY_SHARED_LIBS
                   description: Build only shared libraries
                   enabled:
                       default: false
                   enabled_value:
                       default: OFF
 
-                - name: HDF5_BUILD_CPP_LIB
+                - name: cxx
+                  enabled_format: HDF5_BUILD_CPP_LIB
                   description: Build C++ library
                   user_configurable: true
                   enabled:
@@ -40,7 +43,8 @@ recipe:
                 # Unlike 2.x (where the CMake default is ON), HDF5 1.14 defaults
                 # HDF5_BUILD_FORTRAN to OFF, so it must be requested explicitly:
                 # netCDF-Fortran and WRF link libhdf5_fortran / libhdf5_hl_fortran.
-                - name: HDF5_BUILD_FORTRAN
+                - name: fortran
+                  enabled_format: HDF5_BUILD_FORTRAN
                   description: Build Fortran library
                   user_configurable: true
                   enabled:
@@ -48,7 +52,8 @@ recipe:
                   enabled_value:
                       default: ON
 
-                - name: HDF5_BUILD_HL_LIB
+                - name: high-level
+                  enabled_format: HDF5_BUILD_HL_LIB
                   description: Build High Level library
                   user_configurable: true
                   enabled:
@@ -56,7 +61,8 @@ recipe:
                   enabled_value:
                       default: ON
 
-                - name: HDF5_BUILD_TOOLS
+                - name: tools
+                  enabled_format: HDF5_BUILD_TOOLS
                   description: Build tools
                   user_configurable: true
                   enabled:
@@ -64,7 +70,8 @@ recipe:
                   enabled_value:
                       default: ON
 
-                - name: HDF5_ENABLE_PARALLEL
+                - name: mpi
+                  enabled_format: HDF5_ENABLE_PARALLEL
                   description: Enable parallel support
                   user_configurable: true
                   enabled:
@@ -76,7 +83,8 @@ recipe:
 
                 # HDF5 1.14 spells this HDF5_ENABLE_Z_LIB_SUPPORT; 2.x renamed it
                 # to HDF5_ENABLE_ZLIB_SUPPORT.
-                - name: HDF5_ENABLE_Z_LIB_SUPPORT
+                - name: zlib
+                  enabled_format: HDF5_ENABLE_Z_LIB_SUPPORT
                   description: Enable Zlib (deflate) compression filters
                   user_configurable: true
                   enabled:
@@ -86,11 +94,12 @@ recipe:
                   requires:
                       - zlib
 
-                - name: ZLIB_ROOT
+                - name: zlib-prefix
+                  enabled_format: ZLIB_ROOT
                   description: Path to zlib installation
                   enabled:
                       conditions:
-                          - condition: ${hdf5.config.HDF5_ENABLE_Z_LIB_SUPPORT} true
+                          - condition: ${hdf5.config.zlib} true
                             value: true
                   enabled_value:
                       default: ${zlib.prefix}

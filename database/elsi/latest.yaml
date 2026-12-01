@@ -28,7 +28,8 @@ recipe:
                   enabled_format: USE_EXTERNAL_ELPA=ON
                   disabled_format: USE_EXTERNAL_ELPA=OFF
 
-                - name: INC_PATHS
+                - name: include-paths
+                  enabled_format: INC_PATHS
                   enabled:
                       conditions:
                           - condition: ${elsi.config.elpa} true
@@ -38,7 +39,8 @@ recipe:
                   enabled_value:
                       default: ${elpa.modules_dir}
 
-                - name: LIB_PATHS
+                - name: library-paths
+                  enabled_format: LIB_PATHS
                   enabled:
                       conditions:
                           - condition: ${elsi.config.elpa} true
@@ -48,7 +50,8 @@ recipe:
                   enabled_value:
                       default: ${elpa.prefix}/lib
 
-                - name: LIBS
+                - name: libraries
+                  enabled_format: LIBS
                   enabled:
                       conditions:
                           - condition: ${elsi.config.elpa} true

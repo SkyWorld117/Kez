@@ -14,7 +14,8 @@ recipe:
     build:
         configurations:
             options:
-                - name: CFLAGS
+                - name: c-flags
+                  enabled_format: CFLAGS
                   description: C compiler flags
                   user_configurable: true
                   enabled_value:

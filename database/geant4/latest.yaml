@@ -19,27 +19,32 @@ recipe:
     build:
         configurations:
             options:
-                - name: CMAKE_CXX_STANDARD
+                - name: cxx-standard
+                  enabled_format: CMAKE_CXX_STANDARD
                   description: C++ standard version
                   enabled_value:
                       default: 20
 
-                - name: GEANT4_BUILD_MULTITHREADED
+                - name: threads
+                  enabled_format: GEANT4_BUILD_MULTITHREADED
                   description: Enable multithreading support
                   enabled_value:
                       default: OFF
 
-                - name: GEANT4_USE_GDML
+                - name: gdml
+                  enabled_format: GEANT4_USE_GDML
                   description: Enable GDML support
                   enabled_value:
                       default: ON
 
-                - name: GEANT4_BUILD_TLS_MODEL
+                - name: tls-model
+                  enabled_format: GEANT4_BUILD_TLS_MODEL
                   description: Enable Thread Local Storage model
                   enabled_value:
                       default: global-dynamic
 
-                - name: XERCESC_ROOT_DIR
+                - name: xercesc-prefix
+                  enabled_format: XERCESC_ROOT_DIR
                   description: Path to Xerces-C installation
                   enabled_value:
                       default: ${xerces-c.prefix}

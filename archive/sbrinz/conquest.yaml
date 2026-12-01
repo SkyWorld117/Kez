@@ -9,19 +9,19 @@ kez:
                 - target:
                   configurations:
                       options:
-                          - name: use_elpa
+                          - name: elpa
                             description: Enable ELPA library for diagonalisation (alternative to ScaLAPACK)
                             enabled: true
                             enabled_value:
                             disabled_value:
                             requires:
                                 - elpa
-                          - name: COMPFLAGS
+                          - name: fortran-flags
                             description: Fortran compiler flags
                             enabled: true
                             enabled_value: -O3 -fallow-argument-mismatch ${compiler.omp_flags} ${blas.incflags} ${lapack.incflags} 
                                 ${scalapack.incflags} ${fftw3-api.incflags} ${libxc.incflags}
-                          - name: MULT_KERN
+                          - name: matrix-kernel
                             description: Matrix multiplication kernel
                             enabled: true
                             enabled_value: default
@@ -32,17 +32,17 @@ kez:
         build:
             configurations:
                 options:
-                    - name: with-mpi
+                    - name: mpi
                       description: Enable MPI parallelization
                       enabled: true
                       enabled_value:
                       disabled_value:
-                    - name: enable-openmp
+                    - name: openmp
                       description: Enable OpenMP for shared-memory parallelism
                       enabled: false
                       enabled_value:
                       disabled_value:
-                    - name: enable-generic-kernels
+                    - name: generic-kernels
                       description: Build generic kernels
                       enabled: false
                       enabled_value:
@@ -67,31 +67,31 @@ kez:
                       enabled: false
                       enabled_value:
                       disabled_value:
-                    - name: enable-nvidia-gpu-kernels
+                    - name: cuda-kernels
                       description: Build Nvidia GPU kernels (requires CUDA). Set compute capability with --with-NVIDIA-GPU-compute-capability
                       enabled: true
                       enabled_value:
                       disabled_value:
                       requires:
                           - cuda
-                    - name: with-NVIDIA-GPU-compute-capability
+                    - name: cuda-architectures
                       description: NVIDIA GPU compute capabilities to build for (comma-separated, e.g. sm_60,sm_80)
                       enabled_value: sm_90
-                    - name: enable-nvidia-sm80-gpu-kernels
+                    - name: cuda-sm80-kernels
                       description: Build Nvidia GPU kernels for compute capability 8.0+ (A100, H100, etc.)
                       enabled: true
                       enabled_value:
                       disabled_value:
                       requires:
                           - cuda
-                    - name: enable-cuda-aware-mpi
+                    - name: cuda-aware-mpi
                       description: Enable CUDA-aware MPI (experimental)
                       enabled: false
                       enabled_value:
                       disabled_value:
                       requires:
                           - cuda
-                    - name: enable-gpu-ccl
+                    - name: nccl
                       description: Enable collective communication library (NCCL from NVHPC)
                       enabled: true
                       enabled_value: nccl
@@ -99,44 +99,44 @@ kez:
                       requires:
                           - cuda
                           - nvhpc-nccl
-                    - name: enable-single-precision
+                    - name: single-precision
                       description: Build also for single precision
                       enabled: false
                       enabled_value:
                       disabled_value:
-                    - name: enable-autotuning
+                    - name: autotuning
                       description: Enable runtime autotuning
                       enabled: false
                       enabled_value:
-                    - name: enable-timings
+                    - name: timings
                       description: Enable internal timing measurements
                       enabled: false
                       enabled_value:
                       disabled_value:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${elpa.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${mpi.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${mpi.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${mpi.fort}
-                    - name: CPPFLAGS
+                    - name: cpp-flags
                       enabled: true
                       enabled_value: ${mpi.incflags} ${blas.incflags} ${lapack.incflags} ${scalapack.incflags} ${cuda.incflags} ${nvhpc-nccl.incflags}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${blas.incflags} ${lapack.incflags} ${scalapack.incflags} 
                           ${cuda.incflags} ${nvhpc-nccl.incflags}
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${blas.incflags} ${lapack.incflags} ${scalapack.incflags} 
                           ${cuda.incflags} ${nvhpc-nccl.incflags}
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${blas.incflags} ${lapack.incflags} ${scalapack.incflags} 
                           ${cuda.incflags} ${nvhpc-nccl.incflags}
@@ -150,31 +150,31 @@ kez:
         build:
             configurations:
                 options:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${libxc.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CPPFLAGS
+                    - name: cpp-flags
                       enabled: true
                       enabled_value: ${cuda.incflags}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${cuda.incflags}
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${cuda.incflags}
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${cuda.incflags}
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${cuda.ldflags} ${libxc.ldflags}
     cuda:
@@ -189,19 +189,19 @@ kez:
         build:
             configurations:
                 options:
-                    - name: fortran_format
+                    - name: fortran-format
                       description: Fortran Format [ gf | intel ]
                       enabled: true
                       enabled_value: gf
-                    - name: integer_size
+                    - name: integer-size
                       description: Use ilp64 interface [ lp64 | ilp64 ]
                       enabled: true
                       enabled_value: lp64
-                    - name: multithreaded
+                    - name: threads
                       description: Use multithreading
                       enabled: false
                       enabled_value:
-                    - name: multithreading_library
+                    - name: threading-library
                       description: Multithreading library [ gnu | tbb ]
                       enabled: true
                       enabled_value: gnu

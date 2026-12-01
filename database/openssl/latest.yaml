@@ -20,25 +20,30 @@ recipe:
         configurations:
             command: ./Configure
             options:
-                - name: --prefix
+                - name: install-prefix
+                  enabled_format: --prefix
                   description: Installation prefix
                   enabled_value:
                       default: ${openssl.prefix}
 
-                - name: --openssldir
+                - name: openssldir
+                  enabled_format: --openssldir
                   description: OpenSSL configuration directory
                   enabled_value:
                       default: ${openssl.prefix}/ssl
 
-                - name: --release
+                - name: release
+                  enabled_format: --release
                   description: Release build
 
-                - name: --with-zlib-include
+                - name: zlib-include
+                  enabled_format: --with-zlib-include
                   description: Zlib include directory
                   enabled_value:
                       default: ${zlib.prefix}/include
 
-                - name: --with-zlib-lib
+                - name: zlib-lib
+                  enabled_format: --with-zlib-lib
                   description: Zlib library directory
                   enabled_value:
                       default: ${zlib.prefix}/lib

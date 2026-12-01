@@ -8,32 +8,32 @@ kez:
         build:
             configurations:
                 options:
-                    - name: enable-shared
+                    - name: shared
                       description: Build shared libraries
                       enabled: true
                       enabled_value:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${libaec.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${compiler.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${compiler.fort}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${libaec.ldflags}
     regcm:
@@ -44,40 +44,40 @@ kez:
         build:
             configurations:
                 options:
-                    - name: with-szip
+                    - name: szip
                       description: Path to the libaec/Szip installation (HDF5/NetCDF4 compression; add libaec to the environment when enabled)
                       enabled: true
                       enabled_value: ${libaec.prefix}
-                    - name: enable-pnetcdf
+                    - name: pnetcdf
                       description: Enable parallel netCDF (PnetCDF) I/O (add pnetcdf to the environment when enabled)
                       enabled: false
                       enabled_value:
-                    - name: enable-nc4-filters
+                    - name: nc4-filters
                       description: Enable HDF5-4 compression filters for netCDF4 output (add c-blosc2/bzip2 to the environment when enabled)
                       enabled: false
                       enabled_value:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${regcm.prefix}
-                    - name: CC
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${mpi.c}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${mpi.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${mpi.fort}
-                    - name: CPPFLAGS
+                    - name: cpp-flags
                       enabled: true
                       enabled_value: ${mpi.incflags} ${netcdf.incflags} ${hdf5.incflags}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${netcdf.incflags} ${hdf5.incflags}
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${netcdf.incflags} ${hdf5.incflags}
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${netcdf.ldflags} ${hdf5.ldflags} ${regcm.ldflags}
     netcdf:
@@ -90,30 +90,30 @@ kez:
         build:
             configurations:
                 options:
-                    - name: enable-shared
+                    - name: shared
                       description: Build shared libraries
                       enabled: true
                       enabled_value:
                       disabled_value:
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${netcdf-fortran.prefix}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${compiler.cxx}
-                    - name: CPPFLAGS
+                    - name: cpp-flags
                       enabled: true
                       enabled_value: ${netcdf-c.incflags}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${netcdf-c.incflags}
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${netcdf-c.incflags}
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${netcdf-c.incflags}
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${netcdf-c.ldflags} ${netcdf-fortran.ldflags}
     netcdf-c:
@@ -124,48 +124,48 @@ kez:
         build:
             configurations:
                 options:
-                    - name: enable-shared
+                    - name: shared
                       description: Build shared libraries, required for --enable-plugins dynamic filter loading
                       enabled: true
                       enabled_value:
                       disabled_value:
-                    - name: enable-pnetcdf
+                    - name: pnetcdf
                       description: Enable parallel netCDF (pnetCDF) support
                       enabled: false
                       enabled_value:
-                    - name: with-default-chunk-size
+                    - name: default-chunk-size
                       description: Default chunk size in bytes for netCDF-4 variables
                       enabled: true
                       enabled_value: 4194304
-                    - name: with-default-chunk-cache-size
+                    - name: default-chunk-cache-size
                       description: Default per-variable chunk cache size in bytes, raised above the upstream default for large HPC datasets
                       enabled: true
                       enabled_value: 134217728
-                    - name: prefix
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${netcdf-c.prefix}
-                    - name: CXX
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${mpi.cxx}
-                    - name: FC
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${mpi.fort}
-                    - name: CPPFLAGS
+                    - name: cpp-flags
                       enabled: true
                       enabled_value: ${hdf5.incflags} ${zlib.incflags} ${zstd.incflags} ${bzip2.incflags} ${mpi.incflags}
-                    - name: CFLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${hdf5.incflags} ${zlib.incflags} ${zstd.incflags} ${bzip2.incflags} 
                           ${mpi.incflags}
-                    - name: CXXFLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${hdf5.incflags} ${zlib.incflags} ${zstd.incflags} ${bzip2.incflags} 
                           ${mpi.incflags}
-                    - name: FCFLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${hdf5.incflags} ${zlib.incflags} ${zstd.incflags} ${bzip2.incflags} 
                           ${mpi.incflags}
-                    - name: LDFLAGS
+                    - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${hdf5.ldflags} ${zlib.ldflags} ${zstd.ldflags} ${bzip2.ldflags} ${mpi.ldflags} 
                           ${netcdf-c.ldflags}
@@ -176,81 +176,81 @@ kez:
         build:
             configurations:
                 options:
-                    - name: BUILD_SHARED_LIBS
+                    - name: shared
                       description: Build shared libraries
                       enabled: true
                       enabled_value: ON
-                    - name: HDF5_BUILD_CPP_LIB
+                    - name: cxx
                       description: Build C++ library
                       enabled: false
                       enabled_value: ON
-                    - name: HDF5_BUILD_FORTRAN
+                    - name: fortran
                       description: Build Fortran library
                       enabled: false
                       enabled_value: ON
-                    - name: HDF5_BUILD_HL_LIB
+                    - name: high-level
                       description: Build High Level library
                       enabled: true
                       enabled_value: ON
-                    - name: HDF5_BUILD_TOOLS
+                    - name: tools
                       description: Build tools
                       enabled: true
                       enabled_value: ON
-                    - name: HDF5_ENABLE_PARALLEL
+                    - name: mpi
                       description: Enable parallel support
                       enabled: true
                       enabled_value: ON
                       requires:
                           - mpi
-                    - name: HDF5_ENABLE_ZLIB_SUPPORT
+                    - name: zlib
                       description: Enable Zlib (deflate) compression filters
                       enabled: true
                       enabled_value: ON
                       requires:
                           - zlib
-                    - name: CMAKE_INSTALL_PREFIX
+                    - name: install-prefix
                       enabled: true
                       enabled_value: ${hdf5.prefix}
-                    - name: CMAKE_BUILD_TYPE
+                    - name: build-type
                       enabled: true
                       enabled_value: Release
-                    - name: CMAKE_C_COMPILER
+                    - name: c-compiler
                       enabled: true
                       enabled_value: ${mpi.c}
-                    - name: CMAKE_CXX_COMPILER
+                    - name: cxx-compiler
                       enabled: true
                       enabled_value: ${mpi.cxx}
-                    - name: CMAKE_Fortran_COMPILER
+                    - name: fortran-compiler
                       enabled: true
                       enabled_value: ${mpi.fort}
-                    - name: CMAKE_C_FLAGS
+                    - name: c-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${zlib.incflags}
-                    - name: CMAKE_CXX_FLAGS
+                    - name: cxx-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${zlib.incflags}
-                    - name: CMAKE_Fortran_FLAGS
+                    - name: fortran-flags
                       enabled: true
                       enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${zlib.incflags}
-                    - name: CMAKE_CUDA_FLAGS
+                    - name: cuda-flags
                       enabled: true
                       enabled_value: -O3 -Xptxas -O3 ${mpi.incflags} ${zlib.incflags}
-                    - name: CMAKE_EXE_LINKER_FLAGS
+                    - name: executable-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${zlib.ldflags} ${hdf5.ldflags} ${mpi.libs} ${zlib.libs}
-                    - name: CMAKE_SHARED_LINKER_FLAGS
+                    - name: shared-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${zlib.ldflags} ${hdf5.ldflags} ${mpi.libs} ${zlib.libs}
-                    - name: CMAKE_MODULE_LINKER_FLAGS
+                    - name: module-linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${zlib.ldflags} ${hdf5.ldflags} ${mpi.libs} ${zlib.libs}
-                    - name: CMAKE_BUILD_RPATH
+                    - name: build-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${mpi.lib};${zlib.lib};${hdf5.lib}
-                    - name: CMAKE_INSTALL_RPATH
+                    - name: install-rpath
                       enabled: true
                       enabled_value: ${compiler.lib};${mpi.lib};${zlib.lib};${hdf5.lib}
-                    - name: CMAKE_PREFIX_PATH
+                    - name: prefix-path
                       enabled: true
                       enabled_value: ${mpi.prefix};${zlib.prefix}
     openmpi:
@@ -266,14 +266,14 @@ kez:
                 - target: -f Makefile-libbz2_so
                   configurations:
                       options:
-                          - name: CFLAGS
+                          - name: c-flags
                             description: C compiler flags
                             enabled: true
                             enabled_value: -O3 -fPIC -D_FILE_OFFSET_BITS=64
                 - target:
                   configurations:
                       options:
-                          - name: CFLAGS
+                          - name: c-flags
                             description: C compiler flags
                             enabled: true
                             enabled_value: -O3 -fPIC -D_FILE_OFFSET_BITS=64

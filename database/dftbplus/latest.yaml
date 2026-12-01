@@ -20,18 +20,18 @@ recipe:
     build:
         configurations:
             options:
-                - name: WITH_MPI
+                - name: mpi
                   user_configurable: true
                   enabled_format: WITH_MPI=ON
                   disabled_format: WITH_MPI=OFF
                   requires: [mpi]
 
-                - name: WITH_OMP
+                - name: openmp
                   user_configurable: true
                   enabled_format: WITH_OMP=ON
                   disabled_format: WITH_OMP=OFF
 
-                - name: WITH_ELSI
+                - name: elsi
                   user_configurable: true
                   enabled:
                       default: false
@@ -39,7 +39,7 @@ recipe:
                   disabled_format: WITH_ELSI=OFF
                   requires: [elsi]
 
-                - name: WITH_GPU
+                - name: gpu
                   user_configurable: true
                   enabled:
                       default: false
@@ -47,71 +47,79 @@ recipe:
                   disabled_format: WITH_GPU=OFF
                   requires: [cuda]
 
-                - name: CUDAToolkit_ROOT
+                - name: cuda-prefix
+                  enabled_format: CUDAToolkit_ROOT
                   enabled:
                       default: false
                       conditions:
-                          - condition: ${dftbplus.config.WITH_GPU} true
+                          - condition: ${dftbplus.config.gpu} true
                             value: true
                   enabled_value:
                       default: ${cuda.prefix}
                   requires: [cuda]
 
-                - name: MAGMA_INCLUDE_DIRECTORY
+                - name: magma-include-directory
+                  enabled_format: MAGMA_INCLUDE_DIRECTORY
                   enabled:
                       default: false
                       conditions:
-                          - condition: ${dftbplus.config.WITH_GPU} true && ${dftbplus.config.WITH_MPI} false
+                          - condition: ${dftbplus.config.gpu} true && ${dftbplus.config.mpi} false
                             value: true
                   enabled_value:
                       default: ${magma.prefix}/include
                   requires: [magma]
 
-                - name: BLAS_LIBRARY
+                - name: blas-library
+                  enabled_format: BLAS_LIBRARY
                   enabled_value:
                       default: ${blas.ldflags};${blas.libs}
 
-                - name: LAPACK_LIBRARY
+                - name: lapack-library
+                  enabled_format: LAPACK_LIBRARY
                   enabled_value:
                       default: ${lapack.ldflags};${lapack.libs}
 
-                - name: SCALAPACK_LIBRARY
+                - name: scalapack-library
+                  enabled_format: SCALAPACK_LIBRARY
                   enabled:
                       default: false
                       conditions:
-                          - condition: ${dftbplus.config.WITH_MPI} true
+                          - condition: ${dftbplus.config.mpi} true
                             value: true
                   enabled_value:
                       default: ${scalapack.ldflags};${scalapack.libs}
                   requires: [scalapack]
 
-                - name: CMAKE_C_FLAGS
+                - name: c-flags
+                  enabled_format: CMAKE_C_FLAGS
                   user_configurable: true
                   enabled_value:
                       default: -O3
                       conditions:
-                          - condition: ${dftbplus.config.WITH_GPU} true
+                          - condition: ${dftbplus.config.gpu} true
                             action: append
                             value: -I${cuda.prefix}/include
 
-                - name: CMAKE_EXE_LINKER_FLAGS
+                - name: executable-linker-flags
+                  enabled_format: CMAKE_EXE_LINKER_FLAGS
                   enabled_value:
                       conditions:
-                          - condition: ${dftbplus.config.WITH_MPI} true && ${dftbplus.config.WITH_ELSI} false
+                          - condition: ${dftbplus.config.mpi} true && ${dftbplus.config.elsi} false
                             value: ${scalapack.ldflags} ${scalapack.libs}
-                          - condition: ${dftbplus.config.WITH_MPI} true && ${dftbplus.config.WITH_ELSI} true
+                          - condition: ${dftbplus.config.mpi} true && ${dftbplus.config.elsi} true
                             value: ${scalapack.ldflags} ${scalapack.libs} ${elsi.ldflags} ${elsi.libs} ${elpa.ldflags}
-                          - condition: ${dftbplus.config.WITH_MPI} false && ${dftbplus.config.WITH_GPU} true
+                          - condition: ${dftbplus.config.mpi} false && ${dftbplus.config.gpu} true
                             value: ${magma.ldflags} ${magma.libs}
 
-                - name: CMAKE_SHARED_LINKER_FLAGS
+                - name: shared-linker-flags
+                  enabled_format: CMAKE_SHARED_LINKER_FLAGS
                   enabled_value:
                       conditions:
-                          - condition: ${dftbplus.config.WITH_MPI} true && ${dftbplus.config.WITH_ELSI} false
+                          - condition: ${dftbplus.config.mpi} true && ${dftbplus.config.elsi} false
                             value: ${scalapack.ldflags} ${scalapack.libs}
-                          - condition: ${dftbplus.config.WITH_MPI} true && ${dftbplus.config.WITH_ELSI} true
+                          - condition: ${dftbplus.config.mpi} true && ${dftbplus.config.elsi} true
                             value: ${scalapack.ldflags} ${scalapack.libs} ${elsi.ldflags} ${elsi.libs} ${elpa.ldflags}
-                          - condition: ${dftbplus.config.WITH_MPI} false && ${dftbplus.config.WITH_GPU} true
+                          - condition: ${dftbplus.config.mpi} false && ${dftbplus.config.gpu} true
                             value: ${magma.ldflags} ${magma.libs}
 
         stages:

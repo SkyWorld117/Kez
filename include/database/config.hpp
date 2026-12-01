@@ -200,7 +200,14 @@ struct EnvironmentVariable {
  * The resolved value is appended with ``=`` when non-empty.
  */
 struct BuildOption {
-    /** @brief Short name of the option (e.g. ``shared_libs``). */
+    /**
+     * @brief Stable, toolchain-independent option key, e.g. ``shared`` or ``c-flags``.
+     *
+     * Repository recipes use lowercase words separated by hyphens and reuse keys
+     * for equivalent features across versions and packages. Native build-system
+     * spellings belong in enabled_format / disabled_format. This key is used in
+     * user configurations, command-line overrides and ``package.config.<name>``.
+     */
     std::string name;
     /** @brief Human-readable description of what the option controls. */
     std::optional<std::string> description;

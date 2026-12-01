@@ -14,7 +14,8 @@ recipe:
     build:
         configurations:
             options:
-                - name: ZFP_WITH_OPENMP
+                - name: openmp
+                  enabled_format: ZFP_WITH_OPENMP
                   description: Enable OpenMP support
                   enabled_value:
                       default: ON

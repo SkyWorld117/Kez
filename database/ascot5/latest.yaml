@@ -26,7 +26,8 @@ recipe:
             - target: ascot5_main
               configurations: &ascot_configurations
                   options:
-                      - name: MPI
+                      - name: mpi
+                        enabled_format: MPI
                         description: Toggle MPI
                         user_configurable: true
                         enabled:
@@ -35,7 +36,8 @@ recipe:
                             default: 1
                         requires: [mpi]
 
-                      - name: OMP
+                      - name: openmp
+                        enabled_format: OMP
                         description: Toggle OpenMP
                         user_configurable: true
                         enabled:
@@ -43,7 +45,8 @@ recipe:
                         enabled_value:
                             default: 1
 
-                      - name: ACC
+                      - name: openacc
+                        enabled_format: ACC
                         description: Toggle OpenACC
                         user_configurable: true
                         enabled:
@@ -51,7 +54,8 @@ recipe:
                         enabled_value:
                             default: 1
 
-                      - name: GPU
+                      - name: nvhpc
+                        enabled_format: GPU
                         description: Toggle NVHPC
                         user_configurable: true
                         enabled:
@@ -60,7 +64,8 @@ recipe:
                             default: 1
                         requires: [nvhpc-compilers]
 
-                      - name: NSIMD
+                      - name: simd-length
+                        enabled_format: NSIMD
                         description: SIMD vector length used for CPU vectorization
                         user_configurable: true
                         enabled:
@@ -68,30 +73,32 @@ recipe:
                         enabled_value:
                             default: 8
 
-                      - name: FLAGS
+                      - name: c-flags
+                        enabled_format: FLAGS
                         description: C flags
                         user_configurable: true
                         enabled_value:
                             default: -O3 -march=native -mtune=native
 
-                      - name: CC
+                      - name: c-compiler
+                        enabled_format: CC
                         description: C compiler
                         enabled:
                             default: false
                             conditions:
-                                - condition: ${ascot5.config.MPI} true
+                                - condition: ${ascot5.config.mpi} true
                                   action: set
                                   value: true
-                                - condition: ${ascot5.config.GPU} true
+                                - condition: ${ascot5.config.nvhpc} true
                                   action: set
                                   value: true
                         enabled_value:
                             default:
                             conditions:
-                                - condition: ${ascot5.config.GPU} true
+                                - condition: ${ascot5.config.nvhpc} true
                                   action: set
                                   value: ${nvhpc-compilers.c} ${hdf5.incflags} ${hdf5.ldflags} ${mpi.incflags} ${mpi.ldflags} ${mpi.libs}
-                                - condition: ${ascot5.config.MPI} true
+                                - condition: ${ascot5.config.mpi} true
                                   action: set
                                   value: ${mpi.c} ${hdf5.incflags} ${hdf5.ldflags}
 

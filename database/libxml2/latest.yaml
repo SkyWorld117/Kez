@@ -20,7 +20,8 @@ recipe:
     build:
         configurations:
             options:
-                - name: with-python
+                - name: python
+                  enabled_format: with-python
                   description: Enable Python bindings
                   enabled:
                       default: false
@@ -29,12 +30,14 @@ recipe:
                   disabled_format: without-python
                   requires: [python]
 
-                - name: with-zlib
+                - name: zlib
+                  enabled_format: with-zlib
                   description: Enable zlib compression
                   enabled_value:
                       default: ${zlib.prefix}
 
-                - name: with-lzma
+                - name: lzma
+                  enabled_format: with-lzma
                   description: Enable LZMA compression
                   enabled_value:
                       default: ${xz.prefix}

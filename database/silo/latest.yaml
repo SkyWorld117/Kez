@@ -23,29 +23,35 @@ recipe:
     build:
         configurations:
             options:
-                - name: enable-shared
+                - name: shared
+                  enabled_format: enable-shared
                   description: Build shared libraries
 
-                - name: enable-fortran
+                - name: fortran
+                  enabled_format: enable-fortran
                   description: Build Fortran bindings
 
-                - name: with-zlib
+                - name: zlib
+                  enabled_format: with-zlib
                   description: Use zlib for compression (INC,DIR)
                   enabled_value:
                       default: ${zlib.include},${zlib.lib}
 
-                - name: with-hdf5
+                - name: hdf5
+                  enabled_format: with-hdf5
                   description: Use HDF5 for I/O (INC,DIR)
                   enabled_value:
                       default: ${hdf5.include},${hdf5.prefix}/lib
 
-                - name: enable-pythonmodule
+                - name: python
+                  enabled_format: enable-pythonmodule
                   description: Build the Python module
                   user_configurable: true
                   enabled:
                       default: false
 
-                - name: with-python_exec_prefix
+                - name: python-exec-prefix
+                  enabled_format: with-python_exec_prefix
                   description: Path to the Python executable
                   enabled_value:
                       default: ${python.executable}
@@ -59,7 +65,8 @@ recipe:
                 # the dependency closure spliced -lstdc++ in by accident.
                 # Upstream passes -lstdc++ the same way for non-GNU compilers
                 # (svn_bin/build-3rdparty-open, silo-release-open).
-                - name: LIBS
+                - name: libraries
+                  enabled_format: LIBS
                   description: Libraries to link against
                   enabled_value:
                       default: -lstdc++

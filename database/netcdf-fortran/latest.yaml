@@ -17,25 +17,28 @@ recipe:
     build:
         configurations:
             options:
-                - name: enable-shared
+                - name: shared
+                  enabled_format: enable-shared
                   description: Build shared libraries
                   user_configurable: true
                   disabled_format: disable-shared
 
-                - name: CC
+                - name: c-compiler
+                  enabled_format: CC
                   description: C compiler, must match the compiler used to build netcdf-c
                   enabled_value:
                       default: ${compiler.c}
                       conditions:
-                          - condition: ${netcdf-c.config.enable-parallel4} true
+                          - condition: ${netcdf-c.config.mpi} true
                             value: ${mpi.c}
 
-                - name: FC
+                - name: fortran-compiler
+                  enabled_format: FC
                   description: Fortran 90 compiler, must match the compiler used to build netcdf-c/hdf5
                   enabled_value:
                       default: ${mpi.fort}
                       conditions:
-                          - condition: ${netcdf-c.config.enable-parallel4} true
+                          - condition: ${netcdf-c.config.mpi} true
                             value: ${mpi.fort}
 
         stages:

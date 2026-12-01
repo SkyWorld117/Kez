@@ -27,117 +27,140 @@ recipe:
     build:
         configurations:
             options:
-                - name: ADIOS2_USE_MPI
+                - name: mpi
+                  enabled_format: ADIOS2_USE_MPI
                   description: Enable MPI support
                   enabled_value:
                       default: ON
 
-                - name: MPI_ROOT
+                - name: mpi-prefix
+                  enabled_format: MPI_ROOT
                   description: Path to MPI installation
                   enabled_value:
                       default: ${mpi.prefix}
 
-                - name: ADIOS2_USE_ZeroMQ
+                - name: zeromq
+                  enabled_format: ADIOS2_USE_ZeroMQ
                   description: Enable ZeroMQ support
                   enabled_value:
                       default: OFF
 
-                - name: ADIOS2_USE_HDF5
+                - name: hdf5
+                  enabled_format: ADIOS2_USE_HDF5
                   description: Enable HDF5 support
                   enabled_value:
                       default: ON
 
-                - name: HDF5_ROOT
+                - name: hdf5-prefix
+                  enabled_format: HDF5_ROOT
                   description: Path to HDF5 installation
                   enabled_value:
                       default: ${hdf5.prefix}
 
-                - name: ADIOS2_USE_Python
+                - name: python
+                  enabled_format: ADIOS2_USE_Python
                   description: Enable Python bindings
                   enabled_value:
                       default: OFF
 
-                - name: ADIOS2_USE_Fortran
+                - name: fortran
+                  enabled_format: ADIOS2_USE_Fortran
                   description: Enable Fortran bindings
                   enabled_value:
                       default: ON
 
-                - name: ADIOS2_USE_SST
+                - name: sst
+                  enabled_format: ADIOS2_USE_SST
                   description: Enable SST support
                   enabled_value:
                       default: ON
 
-                - name: UCX_ROOT
+                - name: ucx-prefix
+                  enabled_format: UCX_ROOT
                   description: Path to UCX installation
                   enabled_value:
                       default: ${ucx.prefix}
 
-                - name: ADIOS2_USE_BZip2
+                - name: bzip2
+                  enabled_format: ADIOS2_USE_BZip2
                   description: Enable BZip2 support
                   enabled_value:
                       default: ON
 
-                - name: BZip2_ROOT
+                - name: bzip2-prefix
+                  enabled_format: BZip2_ROOT
                   description: Path to BZip2 installation
                   enabled_value:
                       default: ${bzip2.prefix}
 
-                - name: ADIOS2_USE_ZFP
+                - name: zfp
+                  enabled_format: ADIOS2_USE_ZFP
                   description: Enable ZFP support
                   enabled_value:
                       default: ON
 
-                - name: ZFP_ROOT
+                - name: zfp-prefix
+                  enabled_format: ZFP_ROOT
                   description: Path to ZFP installation
                   enabled_value:
                       default: ${zfp.prefix}
 
-                - name: ADIOS2_USE_SZ
+                - name: sz
+                  enabled_format: ADIOS2_USE_SZ
                   description: Enable SZ2 support
                   enabled_value:
                       default: OFF
 
-                - name: ADIOS2_USE_SZ3
+                - name: sz3
+                  enabled_format: ADIOS2_USE_SZ3
                   description: Enable SZ3 support
                   enabled_value:
                       default: ON
 
-                - name: SZ3_ROOT
+                - name: sz3-prefix
+                  enabled_format: SZ3_ROOT
                   description: Path to SZ3 installation
                   enabled_value:
                       default: ${sz3.prefix}
 
-                - name: ADIOS2_USE_MGARD
+                - name: mgard
+                  enabled_format: ADIOS2_USE_MGARD
                   description: Enable MGARD support
                   enabled_value:
                       default: ON
 
-                - name: MGARD_ROOT
+                - name: mgard-prefix
+                  enabled_format: MGARD_ROOT
                   description: Path to MGARD installation
                   enabled_value:
                       default: ${mgard.prefix}
 
-                - name: ADIOS2_USE_PNG
+                - name: png
+                  enabled_format: ADIOS2_USE_PNG
                   description: Enable PNG support
                   enabled_value:
                       default: ON
 
-                - name: PNG_ROOT
+                - name: png-prefix
+                  enabled_format: PNG_ROOT
                   description: Path to PNG installation
                   enabled_value:
                       default: ${libpng.prefix}
 
-                - name: ADIOS2_USE_Blosc2
+                - name: blosc2
+                  enabled_format: ADIOS2_USE_Blosc2
                   description: Enable Blosc2 support
                   enabled_value:
                       default: ON
 
-                - name: Blosc2_ROOT
+                - name: blosc2-prefix
+                  enabled_format: Blosc2_ROOT
                   description: Path to Blosc2 installation
                   enabled_value:
                       default: ${c-blosc2.prefix}
 
-                - name: PROTOBUF_ROOT
+                - name: protobuf-prefix
+                  enabled_format: PROTOBUF_ROOT
                   description: Path to Protobuf installation
                   enabled_value:
                       default: ${protobuf.prefix}

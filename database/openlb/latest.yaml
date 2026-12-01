@@ -27,7 +27,7 @@ recipe:
             options:
                 # ── Virtual GPU switch; changing it selects the config.mk
                 #    template that OpenLB will build against. ────────────────
-                - name: enable-cuda
+                - name: cuda
                   description: Enable NVIDIA GPU acceleration (switch the config template to a CUDA build)
                   user_configurable: true
                   enabled_format: ''
@@ -40,7 +40,8 @@ recipe:
                 # Passed to make (overriding the template's value) and written
                 # into the installed config.mk so downstream apps target the
                 # same architecture.
-                - name: CUDA_ARCH
+                - name: cuda-architecture
+                  enabled_format: CUDA_ARCH
                   description: CUDA compute capability for the GPU build (e.g. 90 for Hopper, 86 for Ampere)
                   user_configurable: true
                   enabled_value:
@@ -62,7 +63,7 @@ recipe:
                   user_configurable: true
                   default: config/cpu_gcc_openmpi.mk
                   conditions:
-                      - condition: ${openlb.config.enable-cuda} true
+                      - condition: ${openlb.config.cuda} true
                         action: set
                         value: config/gpu_openmpi_mixed.mk
 
@@ -73,7 +74,7 @@ recipe:
             # template must always overwrite it.
             command: |-
                 cp -f ${openlb.env.OLB_PLATFORM_CONFIG} config.mk
-                sed -i "s/^CUDA_ARCH.*/CUDA_ARCH := ${openlb.config.CUDA_ARCH}/" config.mk
+                sed -i "s/^CUDA_ARCH.*/CUDA_ARCH := ${openlb.config.cuda-architecture}/" config.mk
                 make -j ${KEZ_NPROC}
 
         # Install a ready-to-use OpenLB tree (source + built core library).

@@ -19,18 +19,21 @@ recipe:
 
         configurations:
             options:
-                - name: protobuf_BUILD_TESTS
+                - name: tests
+                  enabled_format: protobuf_BUILD_TESTS
                   description: Build protobuf tests
                   enabled_value:
                       default: OFF
 
-                - name: CMAKE_C_FLAGS
+                - name: c-flags
+                  enabled_format: CMAKE_C_FLAGS
                   description: C compiler flags
                   user_configurable: true
                   enabled_value:
                       default: -O3 -fPIC
 
-                - name: CMAKE_CXX_FLAGS
+                - name: cxx-flags
+                  enabled_format: CMAKE_CXX_FLAGS
                   description: C++ compiler flags
                   user_configurable: true
                   enabled_value:

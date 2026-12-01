@@ -26,39 +26,45 @@ recipe:
         preprocessing: git submodule init && git submodule update
         configurations:
             options:
-                - name: CMAKE_CXX_FLAGS
+                - name: cxx-flags
+                  enabled_format: CMAKE_CXX_FLAGS
                   enabled_value:
                       default: -O3 -include cstdint
 
-                - name: BUILD_SHARED_LIBS
+                - name: shared
+                  enabled_format: BUILD_SHARED_LIBS
                   enabled_value:
                       default: ON
 
-                - name: COSMA_BLAS
+                - name: blas-vendor
+                  enabled_format: COSMA_BLAS
                   description: BLAS backend [ MKL | OPENBLAS | CRAY_LIBSCI | CUSTOM | CUDA | ROCM ]
                   user_configurable: true
                   enabled_value:
                       default: MKL
 
-                - name: COSMA_SCALAPACK
+                - name: scalapack-vendor
+                  enabled_format: COSMA_SCALAPACK
                   description: ScaLAPACK backend for PXGEMM wrappers [ MKL | CRAY_LIBSCI | CUSTOM ]
                   user_configurable: true
                   enabled_value:
                       default: MKL
 
-                - name: MKL_ROOT
+                - name: mkl-prefix
+                  enabled_format: MKL_ROOT
                   enabled:
                       default: false
                       conditions:
-                          - condition: ${cosma.config.COSMA_BLAS} true MKL
+                          - condition: ${cosma.config.blas-vendor} true MKL
                             value: true
-                          - condition: ${cosma.config.COSMA_SCALAPACK} true MKL
+                          - condition: ${cosma.config.scalapack-vendor} true MKL
                             value: true
                   enabled_value:
                       default: ${intel-oneapi-mkl.prefix}
                   requires: [intel-oneapi-mkl]
 
-                - name: COSMA_WITH_NCCL
+                - name: nccl
+                  enabled_format: COSMA_WITH_NCCL
                   description: Enable NCCL for GPU-aware collective communication
                   user_configurable: true
                   enabled:
@@ -67,29 +73,32 @@ recipe:
                       default: ON
                   requires: [cuda, nvhpc-nccl]
 
-                - name: COSMA_NCCL_INCLUDE_DIRS
+                - name: nccl-include-dirs
+                  enabled_format: COSMA_NCCL_INCLUDE_DIRS
                   description: Path to NCCL include directory
                   enabled:
                       default: false
                       conditions:
-                          - condition: ${cosma.config.COSMA_WITH_NCCL} true
+                          - condition: ${cosma.config.nccl} true
                             value: true
                   enabled_value:
                       default: ${nvhpc-nccl.include}
                   requires: [nvhpc-nccl]
 
-                - name: COSMA_NCCL_LIBRARIES
+                - name: nccl-libraries
+                  enabled_format: COSMA_NCCL_LIBRARIES
                   description: Path to NCCL library
                   enabled:
                       default: false
                       conditions:
-                          - condition: ${cosma.config.COSMA_WITH_NCCL} true
+                          - condition: ${cosma.config.nccl} true
                             value: true
                   enabled_value:
                       default: ${nvhpc-nccl.lib}
                   requires: [nvhpc-nccl]
 
-                - name: COSMA_WITH_GPU_AWARE_MPI
+                - name: gpu-aware-mpi
+                  enabled_format: COSMA_WITH_GPU_AWARE_MPI
                   description: Enable GPU-aware MPI
                   user_configurable: true
                   enabled:
@@ -98,15 +107,18 @@ recipe:
                       default: ON
                   requires: [cuda]
 
-                - name: COSMA_WITH_TESTS
+                - name: tests
+                  enabled_format: COSMA_WITH_TESTS
                   enabled_value:
                       default: OFF
 
-                - name: COSMA_WITH_APPS
+                - name: applications
+                  enabled_format: COSMA_WITH_APPS
                   enabled_value:
                       default: OFF
 
-                - name: COSMA_WITH_BENCHMARKS
+                - name: benchmarks
+                  enabled_format: COSMA_WITH_BENCHMARKS
                   enabled_value:
                       default: OFF
 

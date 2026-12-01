@@ -543,28 +543,27 @@ recipe:
         const YAML::Node cmake = gen_user_config({"cmake-application"}, false, "system");
         const YAML::Node cmake_options =
             cmake["kez"]["cmake-application"]["build"]["configurations"]["options"];
-        EXPECT_EQ(
-            find_option(cmake_options, "CMAKE_INSTALL_PREFIX")["enabled_value"].as<std::string>(),
-            "${cmake-application.prefix}");
-        EXPECT_EQ(find_option(cmake_options, "CMAKE_C_FLAGS")["enabled_value"].as<std::string>(),
+        EXPECT_EQ(find_option(cmake_options, "install-prefix")["enabled_value"].as<std::string>(),
+                  "${cmake-application.prefix}");
+        EXPECT_EQ(find_option(cmake_options, "c-flags")["enabled_value"].as<std::string>(),
                   "-O3 -march=native -mtune=native ${library.incflags}");
-        EXPECT_EQ(
-            find_option(cmake_options, "CMAKE_EXE_LINKER_FLAGS")["enabled_value"].as<std::string>(),
-            "${library.ldflags} ${library.libs}");
-        EXPECT_EQ(
-            find_option(cmake_options, "CMAKE_PREFIX_PATH")["enabled_value"].as<std::string>(),
-            "${library.prefix}");
+        EXPECT_EQ(find_option(cmake_options, "executable-linker-flags")["enabled_value"]
+                      .as<std::string>(),
+                  "${library.ldflags} ${library.libs}");
+        EXPECT_EQ(find_option(cmake_options, "prefix-path")["enabled_value"].as<std::string>(),
+                  "${library.prefix}");
 
         const YAML::Node autotools = gen_user_config({"autotools-application"}, false, "system");
         const YAML::Node autotools_options =
             autotools["kez"]["autotools-application"]["build"]["configurations"]["options"];
-        EXPECT_EQ(find_option(autotools_options, "prefix")["enabled_value"].as<std::string>(),
-                  "${autotools-application.prefix}");
-        EXPECT_EQ(find_option(autotools_options, "CFLAGS")["enabled_value"].as<std::string>(),
+        EXPECT_EQ(
+            find_option(autotools_options, "install-prefix")["enabled_value"].as<std::string>(),
+            "${autotools-application.prefix}");
+        EXPECT_EQ(find_option(autotools_options, "c-flags")["enabled_value"].as<std::string>(),
                   "-O3 -march=native -mtune=native ${library.incflags}");
-        EXPECT_EQ(find_option(autotools_options, "LDFLAGS")["enabled_value"].as<std::string>(),
+        EXPECT_EQ(find_option(autotools_options, "linker-flags")["enabled_value"].as<std::string>(),
                   "${library.ldflags}");
-        EXPECT_FALSE(has_option(autotools_options, "LIBS"));
+        EXPECT_FALSE(has_option(autotools_options, "libraries"));
 
         write_package("meson-application", R"(
 recipe:
@@ -579,15 +578,15 @@ recipe:
         const YAML::Node meson = gen_user_config({"meson-application"}, false, "system");
         const YAML::Node meson_options =
             meson["kez"]["meson-application"]["build"]["configurations"]["options"];
-        EXPECT_EQ(find_option(meson_options, "prefix")["enabled_value"].as<std::string>(),
+        EXPECT_EQ(find_option(meson_options, "install-prefix")["enabled_value"].as<std::string>(),
                   "${meson-application.prefix}");
-        EXPECT_EQ(find_option(meson_options, "c_args")["enabled_value"].as<std::string>(),
+        EXPECT_EQ(find_option(meson_options, "c-flags")["enabled_value"].as<std::string>(),
                   "-O3 -march=native -mtune=native ${library.incflags}");
-        EXPECT_EQ(find_option(meson_options, "c_link_args")["enabled_value"].as<std::string>(),
+        EXPECT_EQ(find_option(meson_options, "c-linker-flags")["enabled_value"].as<std::string>(),
                   "${library.ldflags} ${library.libs}");
-        EXPECT_EQ(find_option(meson_options, "pkg_config_path")["enabled_value"].as<std::string>(),
+        EXPECT_EQ(find_option(meson_options, "pkg-config-path")["enabled_value"].as<std::string>(),
                   "${library.prefix}");
-        EXPECT_FALSE(has_option(meson_options, "LIBS"));
+        EXPECT_FALSE(has_option(meson_options, "libraries"));
     }
 
     TEST_F(TemporaryGeneratorDatabase, RecordsAbstractSelectionAndConfiguresItsConcreteTarget) {

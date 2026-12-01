@@ -9,17 +9,17 @@ kez:
                 - target:
                   configurations:
                       options:
-                          - name: BACKEND
+                          - name: backend
                             description: Build backend [ cpu | gpu ]
                             enabled: true
                             enabled_value: gpu
                             requires:
                                 - cuda
-                          - name: NVCC_ARCH
+                          - name: cuda-architecture
                             description: CUDA compute capability (e.g. sm_90 for H100/H200)
                             enabled: true
                             enabled_value: sm_90a
-                          - name: USE_NCCL
+                          - name: nccl
                             description: "Use device-side NCCL collectives for the GPU halo exchange and the per-step timestep reduction (ncclAllGather-based
                                 exchange + ncclAllReduce), all on the GPU.  Off by default: the host-staged MPI exchange is used, which is reliable on any
                                 transport and the bit-exact golden default.  Enabling pulls in the optional nccl package; only meaningful for the gpu backend.\n"
@@ -27,7 +27,7 @@ kez:
                             enabled_value: 1
                             requires:
                                 - nccl
-                          - name: NVCCFLAGS
+                          - name: cuda-flags
                             description: "Device (CUDA) compiler flags.  The default keeps the golden bit-exact match (-fmad=false disables FMA contraction
                                 on the GPU); drop or change -fmad=false for more speed at the cost of reproducible rounding. Structural flags (-rdc=true,
                                 --cudart=static, -x cu, -arch) are always appended by the Makefile.\n"
@@ -35,13 +35,13 @@ kez:
                             enabled_value: -O3 -Xptxas -O3 -use_fast_math -std=c++17
                             requires:
                                 - cuda
-                          - name: CXXFLAGS
+                          - name: cxx-flags
                             description: "C++ compiler flags.  The default (fast) flags keep the golden bit-exact match (-ffp-contract=off, the host counterpart
                                 of the GPU -fmad=false); override -ffp-contract=off for more speed at the cost of reproducible rounding - the code only
                                 guarantees bit-exact results with contraction disabled.\n"
                             enabled: true
                             enabled_value: -Ofast -march=native -mtune=native -std=c++17
-                          - name: DUMPMODE
+                          - name: dump-mode
                             description: "Compile-time gstate dump policy [ periodic | final | none ].  periodic writes a dump every NSTEP0 steps plus the
                                 final one (and gstate.start); final writes only the last step's dump; none writes no gstate files at all (progress is still
                                 logged).  Each dump is ~NX*NY*NZ*27*8 B per rank (~118 GB per checkpoint at the default grid), so 'final'/'none' keep long
@@ -63,7 +63,7 @@ kez:
                 - target:
                   configurations:
                       options:
-                          - name: NVCC_GENCODE
+                          - name: cuda-codegen-flags
                             description: "CUDA compute-capability list for the device-side code (e.g. -gencode=arch=compute_90,code=sm_90 for H100/H200).\
                                 \  Empty by default: NCCL then targets the full set of architectures supported by the installed toolkit, which is portable
                                 but slower to build.  Set this to narrow the build to the cluster's GPUs.\n"

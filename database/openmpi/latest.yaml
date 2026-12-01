@@ -28,105 +28,165 @@ recipe:
     build:
         configurations:
             options:
-                - name: enable-builtin-atomics
+                - name: builtin-atomics
+                  enabled_format: enable-builtin-atomics
                   description: Enable built-in atomics
 
-                - name: disable-silent-rules
+                - name: silent-rules
+                  enabled_format: ''
+                  disabled_format: disable-silent-rules
+                  enabled:
+                      default: false
                   description: Disable silent rules
 
-                - name: disable-wrapper-runpath
+                - name: wrapper-runpath
+                  enabled_format: ''
+                  disabled_format: disable-wrapper-runpath
+                  enabled:
+                      default: false
                   description: Disable wrapper RPATH
 
-                - name: disable-sphinx
+                - name: sphinx-docs
+                  enabled_format: ''
+                  disabled_format: disable-sphinx
+                  enabled:
+                      default: false
                   description: Disable building Sphinx documentation
 
-                - name: enable-branch-probabilities
+                - name: branch-probabilities
+                  enabled_format: enable-branch-probabilities
                   description: Enable profile arcs and branch probability optimization
 
-                - name: enable-mpi-fortran
+                - name: fortran
+                  enabled_format: enable-mpi-fortran
                   description: Enable Fortran bindings
 
-                - name: enable-oshmem
+                - name: oshmem
+                  enabled_format: enable-oshmem
                   description: Enable OpenSHMEM support
 
-                - name: enable-oshmem-compat
+                - name: oshmem-compat
+                  enabled_format: enable-oshmem-compat
                   description: Enable OpenSHMEM compatibility
 
-                - name: enable-wrapper-rpath
+                - name: wrapper-rpath
+                  enabled_format: enable-wrapper-rpath
                   description: Enable wrapper RPATH
 
-                - name: enable-memchecker
+                - name: memchecker
+                  enabled_format: enable-memchecker
                   description: Enable memory and buffer checks
                   user_configurable: true
                   enabled:
                       default: false
                   disabled_format: disable-memchecker
 
-                - name: with-mpi-param-check
+                - name: mpi-param-check
+                  enabled_format: with-mpi-param-check
                   description: Enable MPI parameter checking [always | runtime | never]
                   user_configurable: true
                   enabled_value:
                       default: never
 
-                - name: with-oshmem-param-check
+                - name: oshmem-param-check
+                  enabled_format: with-oshmem-param-check
                   description: Enable OpenSHMEM parameter checking [always | never]
                   user_configurable: true
                   enabled_value:
                       default: never
 
-                - name: with-libevent
+                - name: libevent
+                  enabled_format: with-libevent
                   description: Build with libevent support
                   enabled_value:
                       default: ${libevent.prefix}
 
-                - name: with-hwloc
+                - name: hwloc
+                  enabled_format: with-hwloc
                   description: Build with hwloc support
                   enabled_value:
                       default: ${hwloc.prefix}
 
-                - name: with-pmix
+                - name: pmix
+                  enabled_format: with-pmix
                   description: Build with PMIx support
                   enabled_value:
                       default: ${pmix.prefix}
 
-                - name: with-prrte
+                - name: prrte
+                  enabled_format: with-prrte
                   description: Build with PRRTE support
                   enabled_value:
                       default: ${prrte.prefix}
 
-                - name: with-slurm
+                - name: slurm
+                  enabled_format: with-slurm
                   description: Build with SLURM support
 
-                - name: with-ucx
+                - name: ucx
+                  enabled_format: with-ucx
                   description: Build with UCX support
                   enabled_value:
                       default: ${ucx.prefix}
 
-                - name: without-ucc
+                - name: ucc
+                  enabled_format: ''
+                  disabled_format: without-ucc
+                  enabled:
+                      default: false
                   description: Build without UCC support
 
-                - name: without-psm
+                - name: psm
+                  enabled_format: ''
+                  disabled_format: without-psm
+                  enabled:
+                      default: false
                   description: Build without PSM/PSM2 support
 
-                - name: without-mxm
+                - name: mxm
+                  enabled_format: ''
+                  disabled_format: without-mxm
+                  enabled:
+                      default: false
                   description: Build without MXM support
 
-                - name: without-ofi
+                - name: ofi
+                  enabled_format: ''
+                  disabled_format: without-ofi
+                  enabled:
+                      default: false
                   description: Build without OFI support
 
-                - name: without-verbs
+                - name: verbs
+                  enabled_format: ''
+                  disabled_format: without-verbs
+                  enabled:
+                      default: false
                   description: Build without libibverbs support
 
-                - name: without-knem
+                - name: knem
+                  enabled_format: ''
+                  disabled_format: without-knem
+                  enabled:
+                      default: false
                   description: Build without KNEM support
 
-                - name: without-fca
+                - name: fca
+                  enabled_format: ''
+                  disabled_format: without-fca
+                  enabled:
+                      default: false
                   description: Build without FCA support
 
-                - name: without-xpmem
+                - name: xpmem
+                  enabled_format: ''
+                  disabled_format: without-xpmem
+                  enabled:
+                      default: false
                   description: Build without XPMEM support
 
-                - name: with-cuda
+                - name: cuda
+                  enabled_format: with-cuda
                   description: Build with CUDA support
                   user_configurable: true
                   enabled:
@@ -135,7 +195,8 @@ recipe:
                       default: ${cuda.prefix}
                   requires: [cuda]
 
-                - name: with-rocm
+                - name: rocm
+                  enabled_format: with-rocm
                   description: Build with ROCm support
                   user_configurable: true
                   enabled:
@@ -144,10 +205,12 @@ recipe:
                       default: ${rocm.prefix}
                   requires: [rocm]
 
-                - name: with-cma
+                - name: cma
+                  enabled_format: with-cma
                   description: Enable Cross Memory Attach (CMA)
 
-                - name: with-hcoll
+                - name: hcoll
+                  enabled_format: with-hcoll
                   description: Build with HCOLL support
                   user_configurable: true
                   disabled_format: without-hcoll
@@ -157,7 +220,8 @@ recipe:
                       default: ${hpcx-hcoll.prefix}
                   requires: [hpcx-hcoll]
 
-                - name: with-libnuma
+                - name: libnuma
+                  enabled_format: with-libnuma
                   description: Build with libnuma support
                   enabled_value:
                       default: ${numactl.prefix}

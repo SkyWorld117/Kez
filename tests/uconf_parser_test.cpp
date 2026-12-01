@@ -22,6 +22,7 @@
 #include <string>
 #include <uconf_generator/uconf_generator.hpp>
 #include <uconf_parser/user_config_parser.hpp>
+#include <unordered_set>
 #include <utility>
 #include <utils/bash_utils.hpp>
 #include <utils/file_utils.hpp>
@@ -1184,7 +1185,7 @@ recipe:
             const std::string blacs_family = implementation == "openmpi" ? "openmpi" : "intelmpi";
             for (const std::string integer_size : {"lp64", "ilp64"}) {
                 SCOPED_TRACE(integer_size);
-                find_option(options, "integer_size")["enabled_value"] = integer_size;
+                find_option(options, "integer-size")["enabled_value"] = integer_size;
                 const BashCommandPlan plan = parse_user_config(user_config, settings());
                 const auto application =
                     std::find_if(plan.begin(), plan.end(),
@@ -1555,7 +1556,7 @@ recipe:
 
         YAML::Node user_config = gen_user_config({"application"}, false, "system");
         find_option(user_config["kez"]["application"]["build"]["configurations"]["options"],
-                    "CMAKE_CXX_FLAGS")["enabled_value"] = "-Og ${library.incflags}";
+                    "cxx-flags")["enabled_value"] = "-Og ${library.incflags}";
 
         const BashCommandPlan plan = parse_user_config(user_config, settings());
 
@@ -2367,6 +2368,122 @@ recipe:
         EXPECT_EXIT(static_cast<void>(parse_user_config(user_config, parser_settings)),
                     ::testing::ExitedWithCode(EXIT_FAILURE),
                     "condition references unresolved option 'helper.config.use-feature'");
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, Hdf5UsesTheSameFeatureNamesAcrossToolchains) {
+        write_repository_package("hdf5");
+        for (const std::string range : {"1.10.0-1.13.0.yaml", "1.14.0-1.14.6.yaml"}) {
+            write_package(
+                "hdf5", range,
+                read_file(
+                    (std::filesystem::path(KEZ_SOURCE_DIR) / "database/hdf5" / range).string()));
+        }
+        write_package("zlib", R"(
+recipe:
+  name: zlib
+  type: package
+)");
+        write_package("mpi", R"(
+recipe:
+  name: mpi
+  type: package
+  properties:
+    c: /usr/bin/mpicc
+    cxx: /usr/bin/mpicxx
+    fort: /usr/bin/mpifort
+)");
+        for (const std::string version : {"1.13.0", "1.14.6", "2.1.1"}) {
+            SCOPED_TRACE(version);
+            YAML::Node config  = gen_user_config({"hdf5"}, false, "system", {{"hdf5", version}});
+            YAML::Node options = config["kez"]["hdf5"]["build"]["configurations"]["options"];
+            for (const std::string name : {"cxx", "fortran", "high-level", "mpi", "zlib"}) {
+                find_option(options, name)["enabled"] = true;
+            }
+            auto hdf5_commands = [&]() {
+                std::string result;
+                for (const auto& package : parse_user_config(config, settings())) {
+                    if (package.package != "hdf5") continue;
+                    for (const auto& command : package.commands) result += command + "\n";
+                }
+                return result;
+            };
+            const std::string enabled = hdf5_commands();
+            const bool autotools      = version == "1.13.0";
+            const std::string cxx     = autotools ? "--enable-cxx" : "-DHDF5_BUILD_CPP_LIB=\"ON\"";
+            const std::string fortran =
+                autotools ? "--enable-fortran" : "-DHDF5_BUILD_FORTRAN=\"ON\"";
+            const std::string mpi =
+                autotools ? "--enable-parallel" : "-DHDF5_ENABLE_PARALLEL=\"ON\"";
+            const std::string zlib = autotools             ? "--with-zlib=\"/opt/env/zlib\""
+                                     : version == "1.14.6" ? "-DHDF5_ENABLE_Z_LIB_SUPPORT=\"ON\""
+                                                           : "-DHDF5_ENABLE_ZLIB_SUPPORT=\"ON\"";
+            for (const auto& flag : {cxx, fortran, mpi, zlib}) {
+                EXPECT_NE(enabled.find(flag), std::string::npos) << flag;
+            }
+            for (const std::string name : {"cxx", "fortran", "mpi", "zlib"}) {
+                find_option(options, name)["enabled"] = false;
+            }
+            const std::string disabled = hdf5_commands();
+            for (const auto& flag : {cxx, fortran, mpi, zlib}) {
+                EXPECT_EQ(disabled.find(flag), std::string::npos) << flag;
+            }
+            if (autotools) {
+                EXPECT_NE(disabled.find("--disable-parallel"), std::string::npos);
+            }
+        }
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, PositiveOptionNamesPreserveNegativeConfigureFlags) {
+        write_package("application", R"(
+recipe:
+  name: application
+  type: package
+  toolchain: autotools
+  build:
+    configurations:
+      options:
+        - name: gui
+          enabled_format: ""
+          disabled_format: disable-gui
+          user_configurable: true
+          enabled: {default: false}
+)");
+        YAML::Node config = gen_user_config({"application"}, false, "system");
+        YAML::Node gui =
+            find_option(config["kez"]["application"]["build"]["configurations"]["options"], "gui");
+        EXPECT_FALSE(gui["enabled"].as<bool>());
+        auto command = [&]() {
+            return parse_user_config(config, settings()).back().commands.front();
+        };
+        EXPECT_NE(command().find("--disable-gui"), std::string::npos);
+        gui["enabled"] = true;
+        EXPECT_EQ(command().find("--disable-gui"), std::string::npos);
+        EXPECT_EQ(command().find("--gui"), std::string::npos);
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, CanonicalPythiaSettingsSuppressGeneratedDuplicates) {
+        write_repository_package("pythia");
+        write_package("hepmc3", "recipe: {name: hepmc3, type: package}\n");
+        YAML::Node config  = gen_user_config({"pythia"}, false, "system");
+        YAML::Node options = config["kez"]["pythia"]["build"]["configurations"]["options"];
+        std::unordered_set<std::string> names;
+        for (const auto& option : options) {
+            EXPECT_TRUE(names.insert(option["name"].as<std::string>()).second);
+        }
+        find_option(options, "cxx-flags")["enabled_value"] = "-O2 -fPIC";
+        const BashCommandPlan plan                         = parse_user_config(config, settings());
+        const auto pythia = std::find_if(plan.begin(), plan.end(), [](const auto& package) {
+            return package.package == "pythia";
+        });
+        ASSERT_NE(pythia, plan.end());
+        const auto configure = std::find_if(
+            pythia->commands.begin(), pythia->commands.end(),
+            [](const std::string& command) { return command.rfind("./configure", 0) == 0; });
+        ASSERT_NE(configure, pythia->commands.end());
+        EXPECT_NE(configure->find("--cxx=\"/usr/bin/g++\""), std::string::npos);
+        EXPECT_NE(configure->find("--cxx-common=\"-O2 -fPIC\""), std::string::npos);
+        EXPECT_EQ(configure->find(" CXX="), std::string::npos);
+        EXPECT_EQ(configure->find(" CXXFLAGS="), std::string::npos);
     }
 
     TEST_F(TemporaryUserConfigParserDatabase, ParsesARepositoryRecipeEndToEnd) {

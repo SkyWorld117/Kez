@@ -21,28 +21,34 @@ recipe:
 
         configurations:
             options:
-                - name: CMAKE_POLICY_VERSION_MINIMUM=3.5
+                - name: cmake-policy-version-minimum
+                  enabled_format: CMAKE_POLICY_VERSION_MINIMUM=3.5
 
-                - name: HDF5_ROOT
+                - name: hdf5-prefix
+                  enabled_format: HDF5_ROOT
                   enabled_value:
                       default: ${hdf5.prefix}
 
-                - name: USE_GPU
+                - name: gpu
+                  enabled_format: USE_GPU
                   user_configurable: true
                   enabled_value:
                       default: ON
 
-                - name: GPU_CUDA
+                - name: cuda-version
+                  enabled_format: GPU_CUDA
                   user_configurable: true
                   enabled_value:
                       default: 13.2
 
-                - name: TOOL_MESHPART
+                - name: mesh-partitioner
+                  enabled_format: TOOL_MESHPART
                   user_configurable: true
                   enabled_value:
                       default: ON
 
-                - name: USE_PORDER
+                - name: polynomial-order
+                  enabled_format: USE_PORDER
                   user_configurable: true
                   enabled_value:
                       default: 8
