@@ -99,6 +99,7 @@ TEST_SOURCES := \
 	tests/ui_utils_test.cpp \
 	tests/unpack_test.cpp \
 	tests/utils_test.cpp \
+	tests/setup_env_test.cpp \
 	tests/uconf_parser_test.cpp \
 	tests/uconf_generator_test.cpp
 TEST_OBJECTS := $(TEST_SOURCES:%.cpp=$(OBJ_DIR)/%.o)
