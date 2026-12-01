@@ -46,7 +46,7 @@ void write_file(const std::filesystem::path& path, std::string_view content = ""
  * is absolute, intervening directories are created automatically; if it is
  * relative, directories are created relative to the current working directory.
  *
- * On failure to open the file for writing the program terminates immediately
+ * On failure to create directories, open the file, or finish writing, the program terminates
  * with a non-zero exit code after printing an error message via ERROR().
  * No success message is printed on the normal path.
  *
@@ -90,9 +90,12 @@ void write_yaml(const YAML::Node& node, const std::string& path,
  * @brief Serialise a YAML node to a file using a temporary file and atomic
  *        rename.
  *
- * Writes content to a temporary file in the same directory as @p path, then
- * atomically renames it over @p path via @c std::filesystem::rename.  This
- * prevents partial/corrupt output if the process is interrupted mid-write.
+ * Writes content to a unique temporary file in the same directory as @p path,
+ * checks writing, syncing, and closing, then atomically renames it over @p path.
+ * Relative filenames use the current directory. Concurrent calls use separate
+ * temporary files; each publishes a complete document and the last rename wins.
+ * A failed write leaves the existing target unchanged and removes its temporary file.
+ * Process interruption can leave an unpublished temporary file behind.
  *
  * On failure to create the temporary file, write to it, or rename it, the
  * program terminates with a non-zero exit code after printing an error

@@ -4,9 +4,12 @@
  */
 
 #include <gtest/gtest.h>
+#include <sys/resource.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <yaml-cpp/yaml.h>
 
+#include <csignal>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -225,6 +228,104 @@ BUILD_ID="$(touch should-not-exist)"
         write(yaml_file, "value: second\n");
         const YAML::Node cached = cached_yaml_load(std::filesystem::absolute(yaml_file));
         EXPECT_EQ(cached["value"].as<std::string>(), "first");
+    }
+
+    TEST_F(TemporaryUtilsFiles, AtomicYamlSupportsRelativeNamesAndCreatesParents) {
+        const auto previous = std::filesystem::current_path();
+        std::filesystem::current_path(path_);
+        write_yaml_atomic(YAML::Load("value: first"), "state.yaml");
+        write_yaml_atomic(YAML::Load("value: second"), "state.yaml");
+        write_yaml_atomic(YAML::Load("value: nested"), "sub/directory/state.yaml");
+        std::filesystem::current_path(previous);
+        EXPECT_EQ(read_file((path_ / "state.yaml").string()), "value: second\n");
+        EXPECT_EQ(read_file((path_ / "sub/directory/state.yaml").string()), "value: nested\n");
+    }
+
+    TEST_F(TemporaryUtilsFiles, FailedAtomicYamlWritePreservesTargetAndRemovesTemporaryFile) {
+        const auto target = path_ / "state.yaml";
+        write_file(target, "value: preserved\n");
+        EXPECT_EXIT(
+            {
+                signal(SIGXFSZ, SIG_IGN);
+                rlimit limit {};
+                limit.rlim_cur = 512;
+                limit.rlim_max = 512;
+                if (setrlimit(RLIMIT_FSIZE, &limit) != 0) _exit(2);
+                YAML::Node document;
+                document["value"] = std::string(8192, 'x');
+                write_yaml_atomic(document, target.string());
+                _exit(0);
+            },
+            testing::ExitedWithCode(EXIT_FAILURE), "Failed to write temporary file");
+        EXPECT_EQ(read_file(target.string()), "value: preserved\n");
+        EXPECT_EQ(std::distance(std::filesystem::directory_iterator(path_),
+                                std::filesystem::directory_iterator()),
+                  1);
+    }
+
+    TEST_F(TemporaryUtilsFiles, AtomicYamlReportsDirectoryAndRenameFailuresWithoutExceptions) {
+        const auto blocker = path_ / "file";
+        write_file(blocker, "preserved");
+        EXPECT_EXIT(write_yaml_atomic(YAML::Load("value: test"), (blocker / "state.yaml").string()),
+                    testing::ExitedWithCode(EXIT_FAILURE), "Failed to create directory");
+        EXPECT_EXIT(write_yaml_atomic(YAML::Load("value: test"), path_.string()),
+                    testing::ExitedWithCode(EXIT_FAILURE), "Failed to rename temporary file");
+        EXPECT_EQ(read_file(blocker.string()), "preserved");
+    }
+
+    TEST_F(TemporaryUtilsFiles, ConcurrentAtomicYamlWritersPublishCompleteDocuments) {
+        int barrier[2];
+        ASSERT_EQ(pipe(barrier), 0);
+        std::vector<pid_t> children;
+        for (int writer = 0; writer < 8; ++writer) {
+            const pid_t child = fork();
+            ASSERT_GE(child, 0);
+            if (child == 0) {
+                close(barrier[1]);
+                char ready;
+                if (read(barrier[0], &ready, 1) != 0) _exit(2);
+                close(barrier[0]);
+                YAML::Node document;
+                document["value"] = std::string(65536, 'a' + writer);
+                for (int repeat = 0; repeat < 8; ++repeat)
+                    write_yaml_atomic(document, (path_ / "state.yaml").string());
+                _exit(0);
+            }
+            children.push_back(child);
+        }
+        close(barrier[0]);
+        close(barrier[1]);
+        for (const auto child : children) {
+            int status;
+            ASSERT_EQ(waitpid(child, &status, 0), child);
+            ASSERT_TRUE(WIFEXITED(status));
+            EXPECT_EQ(WEXITSTATUS(status), 0);
+        }
+        const auto document = load_yaml_file(path_ / "state.yaml");
+        const auto value    = document["value"].as<std::string>();
+        ASSERT_EQ(value.size(), 65536U);
+        EXPECT_GE(value.front(), 'a');
+        EXPECT_LE(value.front(), 'h');
+        EXPECT_EQ(value, std::string(value.size(), value.front()));
+        EXPECT_EQ(std::distance(std::filesystem::directory_iterator(path_),
+                                std::filesystem::directory_iterator()),
+                  1);
+    }
+
+    TEST_F(TemporaryUtilsFiles, OrdinaryYamlWritesDetectIncompleteOutput) {
+        EXPECT_EXIT(
+            {
+                signal(SIGXFSZ, SIG_IGN);
+                rlimit limit {};
+                limit.rlim_cur = 512;
+                limit.rlim_max = 512;
+                if (setrlimit(RLIMIT_FSIZE, &limit) != 0) _exit(2);
+                YAML::Node document;
+                document["value"] = std::string(8192, 'x');
+                write_yaml(document, (path_ / "state.yaml").string());
+                _exit(0);
+            },
+            testing::ExitedWithCode(EXIT_FAILURE), "Failed to write file");
     }
 
 }  // namespace
