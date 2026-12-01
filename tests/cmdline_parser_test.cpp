@@ -933,6 +933,78 @@ esac
         std::filesystem::remove_all(directory);
     }
 
+    TEST(CommandLineParser, BashExecutorUnblocksDependentsBeforeUnrelatedEarlierJobsFinish) {
+        const auto directory = std::filesystem::temp_directory_path() /
+                               ("kez-install-ready-test-" + std::to_string(getpid()));
+        std::filesystem::remove_all(directory);
+        for (const std::string format : {"sequence", "map"}) {
+            SCOPED_TRACE(format);
+            const auto root          = directory / format;
+            const auto target        = root / "target";
+            const auto plan          = root / "plan.sh";
+            const auto consumer_done = root / "consumer.done";
+            // The earlier job cannot complete until the consumer runs. A bounded
+            // wait makes a scheduling regression fail instead of hanging the suite.
+            const std::string wait_for_consumer =
+                "for ((attempt=0; attempt<200; ++attempt)); do test -f " +
+                shell_single_quote(consumer_done.string()) +
+                " && break; sleep 0.01; done; test -f " +
+                shell_single_quote(consumer_done.string());
+            const std::string record_version =
+                format == "map" ? "printf '1.0\\n' > \"$KEZ_PACKAGE_VERSION_FILE\"" : "true";
+            const std::string check_recorded =
+                format == "map"
+                    ? "test \"$(yq -r '.state.short' " +
+                          shell_single_quote((target / "state.yaml").string()) + ")\" = 1.0"
+                    : "grep -Fqx '  - short' " +
+                          shell_single_quote((target / "state.yaml").string());
+            write_file(target / "state.yaml",
+                       format == "map" ? "state:\n  existing: 0.1\n" : "state:\n  - existing\n");
+            write_install_plan(
+                {{"long", {wait_for_consumer, record_version}, {}},
+                 {"short", {record_version}, {}},
+                 {"consumer",
+                  {check_recorded, "touch " + shell_single_quote(consumer_done.string()),
+                   record_version},
+                  {"short"}}},
+                plan);
+            const auto executor =
+                "KEZ_INSTALL_STATE_FORMAT=" + format + " " + test_executor(target, plan);
+            ASSERT_EQ(std::system(executor.c_str()), 0);
+            EXPECT_TRUE(std::filesystem::exists(consumer_done));
+            const auto state = YAML::LoadFile((target / "state.yaml").string())["state"];
+            std::vector<std::string> names;
+            if (format == "map") {
+                for (const auto& entry : state) names.push_back(entry.first.Scalar());
+            } else {
+                for (const auto& entry : state) names.push_back(entry.Scalar());
+            }
+            EXPECT_EQ(names, (std::vector<std::string> {"existing", "long", "short", "consumer"}));
+        }
+        std::filesystem::remove_all(directory);
+    }
+
+    TEST(CommandLineParser, BashExecutorDoesNotUnblockDependentsAfterFinalizationFails) {
+        const auto directory = std::filesystem::temp_directory_path() /
+                               ("kez-install-finalization-failure-" + std::to_string(getpid()));
+        std::filesystem::remove_all(directory);
+        const auto target        = directory / "target";
+        const auto plan          = directory / "plan.sh";
+        const auto consumer_done = directory / "consumer.done";
+        write_install_plan(
+            {{"long", {"sleep 0.1; printf '1.0\\n' > \"$KEZ_PACKAGE_VERSION_FILE\""}, {}},
+             {"short", {"true"}, {}},
+             {"consumer", {"touch " + shell_single_quote(consumer_done.string())}, {"short"}}},
+            plan);
+        const auto executor = "KEZ_INSTALL_STATE_FORMAT=map " + test_executor(target, plan);
+        EXPECT_NE(std::system(executor.c_str()), 0);
+        EXPECT_FALSE(std::filesystem::exists(consumer_done));
+        const auto state = YAML::LoadFile((target / "state.yaml").string())["state"];
+        ASSERT_EQ(state.size(), 1U);
+        EXPECT_EQ(state["long"].Scalar(), "1.0");
+        std::filesystem::remove_all(directory);
+    }
+
     TEST(CommandLineParser, BashExecutorAnimatesInteractivePackageProgress) {
         if (std::system("command -v script >/dev/null 2>&1") != 0) {
             GTEST_SKIP() << "util-linux script is unavailable";

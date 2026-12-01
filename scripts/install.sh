@@ -71,7 +71,6 @@ declare -a started_package_indices=()
 declare -a progress_ui_dirty=()
 declare -A package_indices=()
 current_package_index=-1
-next_finalize_position=0
 running_count=0
 python_environment_declared=false
 
@@ -143,6 +142,19 @@ mark_package_installed() {
         mv -f -- "$record.fingerprint.tmp.$$" "$record.fingerprint" || return 1
     fi
 
+    # Publish success immediately, inserting before an already-recorded sibling
+    # if it was dispatched later. Ledger order must not delay dependent builds.
+    local started_index anchor= found=false temporary
+    for started_index in "${started_package_indices[@]}"; do
+        if [[ $started_index == "$index" ]]; then found=true; continue; fi
+        if [[ $found == true && ${package_status[$started_index]} == done &&
+            ${package_state_prefixes[$started_index]} == "${package_state_prefixes[$index]}" &&
+            ${plan_packages[$started_index]} != "$PYTHON_ENVIRONMENT_PACKAGE" ]]; then
+            anchor=${plan_packages[$started_index]}
+            break
+        fi
+    done
+
     if [[ $state_format == map ]]; then
         local version_file="$plan_runtime_dir/$index/version"
         local version
@@ -151,10 +163,30 @@ mark_package_installed() {
             return 2
         fi
         version=$(<"$version_file")
-        PACKAGE_NAME=$package PACKAGE_VERSION=$version \
-            yq -i '.state[strenv(PACKAGE_NAME)] = strenv(PACKAGE_VERSION)' "$state_file"
+        if [[ -z $anchor ]]; then
+            PACKAGE_NAME=$package PACKAGE_VERSION=$version \
+                yq -i '.state[strenv(PACKAGE_NAME)] = strenv(PACKAGE_VERSION)' "$state_file"
+        else
+            PACKAGE_NAME=$package PACKAGE_VERSION=$version PACKAGE_ANCHOR=$anchor yq -i '
+                (.state | to_entries) as $entries |
+                ($entries | to_entries | .[] |
+                    select(.value.key == strenv(PACKAGE_ANCHOR)) | .key) as $position |
+                .state = (($entries | .[:$position]) +
+                    [{"key": strenv(PACKAGE_NAME), "value": strenv(PACKAGE_VERSION)}] +
+                    ($entries | .[$position:]) | from_entries)' "$state_file"
+        fi
     else
-        printf '  - %s\n' "$package" >> "$state_file"
+        if [[ -z $anchor ]]; then
+            printf '  - %s\n' "$package" >> "$state_file"
+        else
+            temporary=$(mktemp "${state_file}.tmp.XXXXXX") || return 1
+            local line
+            while IFS= read -r line || [[ -n $line ]]; do
+                if [[ $line == "  - $anchor" ]]; then printf '  - %s\n' "$package"; fi
+                printf '%s\n' "$line"
+            done < "$state_file" > "$temporary" || { rm -f -- "$temporary"; return 1; }
+            mv -f -- "$temporary" "$state_file"
+        fi
     fi
 }
 
@@ -736,28 +768,19 @@ finalize_completed_packages() {
     local package
     local completed_status
 
-    # State updates remain deterministic even when sibling builds finish in
-    # different orders. A completed process no longer consumes a job slot or
-    # shows a spinner while it waits for earlier-dispatched work to finish.
-    while (( next_finalize_position < ${#started_package_indices[@]} )); do
-        index=${started_package_indices[$next_finalize_position]}
-        if [[ ${package_status[$index]} == running ]]; then
-            break
-        fi
-
+    for index in "${started_package_indices[@]}"; do
+        [[ ${package_status[$index]} == complete ]] || continue
         package=${plan_packages[$index]}
         completed_status=${package_exit_status[$index]}
-        if [[ ${package_status[$index]} == complete ]]; then
-            if mark_package_installed "$package" "$index"; then
-                package_status[$index]=done
-                mark_dirty "$index"
-                cleanup_package_work_dir "$package"
-            else
-                completed_status=$?
-                package_exit_status[$index]=$completed_status
-                package_status[$index]=failed
-                mark_dirty "$index"
-            fi
+        if mark_package_installed "$package" "$index"; then
+            package_status[$index]=done
+            mark_dirty "$index"
+            cleanup_package_work_dir "$package"
+        else
+            completed_status=$?
+            package_exit_status[$index]=$completed_status
+            package_status[$index]=failed
+            mark_dirty "$index"
         fi
 
         if [[ ${package_status[$index]} == failed ]]; then
@@ -766,7 +789,6 @@ finalize_completed_packages() {
                 failure_status=$completed_status
             fi
         fi
-        next_finalize_position=$((next_finalize_position + 1))
     done
 }
 
@@ -808,6 +830,7 @@ collect_completed_packages() {
             package_command_progress[$index]=${package_command_counts[$index]}
         else
             package_status[$index]=failed
+            failed_package_indices+=("$index")
             if (( failure_status == 0 )); then
                 failure_status=$completed_status
             fi
