@@ -153,6 +153,12 @@ to keep its MPI families and architectures separate. Both cache reads and writes
 use the resolved key. It must be non-empty and contain no directory components.
 This setting does not apply to Python distributions or local source directories.
 
+For `git` sources, releases whose `version` is exactly `main` or `master` always
+fetch fresh sources. Kez ignores existing source-cache archives and writes no
+new archive for these versions, even when `cache_key` is set. These names refer
+to moving development branches, so caching them could reuse an outdated source
+snapshot. Other Git release versions keep the normal cache behavior.
+
 ### `dependencies`
 
 A YAML list of package dependencies. Each entry is a scalar string.

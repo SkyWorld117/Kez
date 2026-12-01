@@ -53,14 +53,17 @@ namespace {
      * Dispatches on the source type (``Git``, ``Script``, ``Zip``, ``GZip`` or
      * tarball) to produce the appropriate download/extract commands.  Uses a
      * cached tarball of the previously-unpacked source tree when available to
-     * avoid re-downloading.
+     * avoid re-downloading. Git versions named @c main or @c master bypass
+     * both cache reads and writes so moving branch names always fetch fresh sources.
      */
     void append_remote_source_commands(const ParsedUserPackage& package, const Release& release,
                                        UserConfigParserContext& context,
                                        std::vector<std::string>& commands) {
-        const Source& source   = *package.database_config->source;
-        std::string cache_name = package.requested_name + "-" + release.version;
-        if (source.cache_key.has_value()) {
+        const Source& source    = *package.database_config->source;
+        const bool cache_source = source.type != SourceType::Git ||
+                                  (release.version != "main" && release.version != "master");
+        std::string cache_name  = package.requested_name + "-" + release.version;
+        if (cache_source && source.cache_key.has_value()) {
             cache_name = resolve_parser_scalar(*source.cache_key, context);
             if (cache_name.empty() || cache_name == "." || cache_name == ".." ||
                 std::filesystem::path(cache_name).filename() != cache_name) {
@@ -74,7 +77,7 @@ namespace {
         // Attempt to use a cached tarball of the already-unpacked source tree.
         // Returns true and appends extract + cd commands when the cache exists.
         auto use_cache = [&](bool source_is_file) {
-            if (!std::filesystem::exists(cache_path)) {
+            if (!cache_source || !std::filesystem::exists(cache_path)) {
                 return false;
             }
             if (std::filesystem::is_directory(cache_path)) {
@@ -89,6 +92,7 @@ namespace {
 
         // Archive the current `source` directory into the cache as a tarball.
         auto pack_as_cache = [&]() {
+            if (!cache_source) return;
             commands.push_back("mkdir -p " +
                                shell_single_quote(context.settings.cache_prefix.string()));
             commands.push_back("tar -czf " + shell_single_quote(cache_path.string()) +

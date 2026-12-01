@@ -45,6 +45,7 @@ kez:
     # For MPI packages: latest installed version in <KEZ_WORKDIR>/mpis/.
     # For Vendor packages: latest installed version in <KEZ_WORKDIR>/vendors/.
     # Use "name@/path/to/source" to override with a local source directory.
+    # Git versions named main or master bypass source-cache reads and writes.
     version: <string>
 
     # Compiler spec in "<vendor>@<version>" or "system" format.

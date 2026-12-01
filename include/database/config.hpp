@@ -150,7 +150,9 @@ struct Source {
      * Defaults to the requested package name followed by its release version.
      * Recipes fetching different artifacts for the same version must include
      * the distinguishing properties (for example MPI family and architecture).
-     * The resolved key must be a non-empty filename without directory components. */
+     * The resolved key must be a non-empty filename without directory components.
+     * Git releases whose version is @c main or @c master always bypass the cache,
+     * including this override. */
     std::optional<std::string> cache_key;
     /** @brief Default download URL; may contain placeholders resolved
      *         per-release. */

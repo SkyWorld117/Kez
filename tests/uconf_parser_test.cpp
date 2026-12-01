@@ -474,6 +474,118 @@ recipe:
         EXPECT_EQ(local_plan[1].commands[0], "cp -a '" + local_source.string() + "' source");
     }
 
+    TEST_F(TemporaryUserConfigParserDatabase, GitMainAndMasterAlwaysFetchWithoutCaching) {
+        for (const bool custom_key : {false, true}) {
+            SCOPED_TRACE(custom_key);
+            YAML::Node recipe = YAML::Load(R"(
+recipe:
+  name: application
+  type: package
+  source:
+    type: git
+    url: https://example.invalid/application.git
+    releases:
+      - version: main
+        tag: main
+      - version: master
+        tag: master
+  build:
+    postprocessing: echo built
+)");
+            if (custom_key) {
+                recipe["recipe"]["source"]["cache_key"] = "custom-${application.version}";
+            }
+            write_package("application", YAML::Dump(recipe));
+            clear_db_cache();
+            YAML::Node user_config = gen_user_config({"application"}, false, "system");
+            for (const std::string branch : {"main", "master"}) {
+                SCOPED_TRACE(branch);
+                user_config["kez"]["application"]["version"] = branch;
+                UserConfigParserSettings parser_settings     = settings();
+                parser_settings.cache_prefix =
+                    path_ / (custom_key ? "custom-cache" : "cache") / branch;
+                const auto cache_file =
+                    parser_settings.cache_prefix /
+                    ((custom_key ? "custom-" : "application-") + branch + ".tar.gz");
+                const std::vector<std::string> expected = {
+                    "bash '" + (path_ / "tools/shallow_clone.sh").string() +
+                        "' 'https://example.invalid/application.git' '" + branch + "' source",
+                    "cd source", "echo built", drop_libtool_archives("application")};
+                for (const bool existing_cache : {false, true}) {
+                    SCOPED_TRACE(existing_cache);
+                    if (existing_cache) {
+                        write_file(cache_file, "stale branch snapshot");
+                    }
+                    const BashCommandPlan plan = parse_user_config(user_config, parser_settings);
+                    ASSERT_EQ(plan.size(), 1U);
+                    EXPECT_EQ(plan[0].commands, expected);
+                }
+            }
+        }
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, CachesPinnedGitAndNonGitMainAndMasterVersions) {
+        for (const std::string type : {"git", "tarball"}) {
+            SCOPED_TRACE(type);
+            for (const bool custom_key : {false, true}) {
+                SCOPED_TRACE(custom_key);
+                YAML::Node recipe                  = YAML::Load(R"(
+recipe:
+  name: application
+  type: package
+  source:
+    url: https://example.invalid/application.git
+    releases:
+      - version: '1.0'
+        tag: v1.0
+        url: https://example.invalid/application.tar.gz
+      - version: main
+        url: https://example.invalid/application-main.tar.gz
+      - version: master
+        url: https://example.invalid/application-master.tar.gz
+  build:
+    postprocessing: echo built
+)");
+                recipe["recipe"]["source"]["type"] = type;
+                if (type == "git") {
+                    recipe["recipe"]["source"]["releases"].remove(2);
+                    recipe["recipe"]["source"]["releases"].remove(1);
+                }
+                if (custom_key) {
+                    recipe["recipe"]["source"]["cache_key"] = "custom-${application.version}";
+                }
+                write_package("application", YAML::Dump(recipe));
+                clear_db_cache();
+                YAML::Node user_config = gen_user_config({"application"}, false, "system");
+                for (const YAML::Node& release : recipe["recipe"]["source"]["releases"]) {
+                    const std::string version = release["version"].as<std::string>();
+                    SCOPED_TRACE(version);
+                    user_config["kez"]["application"]["version"] = version;
+                    UserConfigParserSettings parser_settings     = settings();
+                    parser_settings.cache_prefix =
+                        path_ / type / (custom_key ? "custom-cache" : "cache") / version;
+                    const auto cache_file =
+                        parser_settings.cache_prefix /
+                        ((custom_key ? "custom-" : "application-") + version + ".tar.gz");
+                    const BashCommandPlan plan = parse_user_config(user_config, parser_settings);
+                    ASSERT_EQ(plan.size(), 1U);
+                    EXPECT_NE(std::find(plan[0].commands.begin(), plan[0].commands.end(),
+                                        "tar -czf '" + cache_file.string() +
+                                            "' --format=posix -z source"),
+                              plan[0].commands.end());
+                    write_file(cache_file, "cached source snapshot");
+                    const BashCommandPlan cached_plan =
+                        parse_user_config(user_config, parser_settings);
+                    ASSERT_EQ(cached_plan.size(), 1U);
+                    EXPECT_EQ(cached_plan[0].commands,
+                              std::vector<std::string>({"tar -xzf '" + cache_file.string() + "'",
+                                                        "cd source", "echo built",
+                                                        drop_libtool_archives("application")}));
+                }
+            }
+        }
+    }
+
     TEST_F(TemporaryUserConfigParserDatabase, AppliesPatchToNonGitLocalSource) {
         const std::filesystem::path local_source = path_ / "local source";
         const std::filesystem::path build_dir    = path_ / "build directory";
