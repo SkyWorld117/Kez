@@ -1,0 +1,40 @@
+# Host classification must use the declarations provided by the C++ standard library.
+--- a/include/cccl/cuda/std/__cmath/fpclassify.h
++++ b/include/cccl/cuda/std/__cmath/fpclassify.h
+@@ -27,6 +27,9 @@
+ #include <cuda/std/__concepts/concept_macros.h>
+ #include <cuda/std/__floating_point/fp.h>
+ #include <cuda/std/__host_stdlib/math.h>
++#if !defined(__CUDACC_RTC__)
++#  include <cmath>
++#endif
+ #include <cuda/std/__type_traits/is_integral.h>
+ #include <cuda/std/limits>
+ 
+@@ -121,7 +124,7 @@
+ #else // ^^^ _CCCL_BUILTIN_FPCLASSIFY ^^^ / vvv !_CCCL_BUILTIN_FPCLASSIFY vvv
+   _CCCL_IF_NOT_CONSTEVAL_DEFAULT
+   {
+-    NV_IF_TARGET(NV_IS_HOST, (return ::fpclassify(__x);))
++    NV_IF_TARGET(NV_IS_HOST, (return ::std::fpclassify(__x);))
+   }
+   return ::cuda::std::__fpclassify_impl(__x);
+ #endif // !_CCCL_BUILTIN_FPCLASSIFY
+@@ -134,7 +137,7 @@
+ #else // ^^^ _CCCL_BUILTIN_FPCLASSIFY ^^^ / vvv !_CCCL_BUILTIN_FPCLASSIFY vvv
+   _CCCL_IF_NOT_CONSTEVAL_DEFAULT
+   {
+-    NV_IF_TARGET(NV_IS_HOST, (return ::fpclassify(__x);))
++    NV_IF_TARGET(NV_IS_HOST, (return ::std::fpclassify(__x);))
+   }
+   return ::cuda::std::__fpclassify_impl(__x);
+ #endif // !_CCCL_BUILTIN_FPCLASSIFY
+@@ -148,7 +151,7 @@
+ #  else // ^^^ _CCCL_BUILTIN_FPCLASSIFY ^^^ / vvv !_CCCL_BUILTIN_FPCLASSIFY vvv
+   _CCCL_IF_NOT_CONSTEVAL_DEFAULT
+   {
+-    NV_IF_TARGET(NV_IS_HOST, (return ::fpclassify(__x);))
++    NV_IF_TARGET(NV_IS_HOST, (return ::std::fpclassify(__x);))
+   }
+   return ::cuda::std::__fpclassify_impl(__x);
+ #  endif // !_CCCL_BUILTIN_FPCLASSIFY

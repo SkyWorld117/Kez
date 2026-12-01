@@ -148,6 +148,11 @@ namespace {
     }
 
     TEST_F(TemporaryUtilsFiles, ReadsWritesAndCreatesNestedYamlFiles) {
+        const auto nested = path_ / "text/subdirectory/file.txt";
+        write_file(nested, "nested content\n");
+        EXPECT_EQ(read_file(nested.string()), "nested content\n");
+        EXPECT_EXIT(write_file(path_, "invalid destination"), testing::ExitedWithCode(EXIT_FAILURE),
+                    "Failed to write file");
         const std::filesystem::path plain_file = path_ / "plain.txt";
         write(plain_file, "first line\nsecond line\n");
         EXPECT_EQ(read_file(plain_file.string()), "first line\nsecond line\n");

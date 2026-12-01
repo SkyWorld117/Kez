@@ -13,7 +13,7 @@ recipe:
         type: tarball
         releases:
             - version: stable_22Jul2025_update4
-              url: https://download.lammps.org/tars/lammps-22Jul2025_update4.tar.gz
+              url: https://github.com/lammps/lammps/archive/refs/tags/stable_22Jul2025_update4.tar.gz
 
     dependencies:
         - mpi

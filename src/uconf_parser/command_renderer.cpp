@@ -100,8 +100,17 @@ namespace {
         }
     }
 
-    void append_patch_commands(const ParsedUserPackage& package,
-                               std::vector<std::string>& commands) {
+    /**
+     * @brief Render user-selected patches against sources or an installed vendor tree.
+     *
+     * Conditional defaults were resolved when generating the user configuration;
+     * only its editable booleans govern application here. Installed dependencies
+     * use an idempotent helper because several environments can share a vendor.
+     * Explicit vendor rebuilds also reverse disabled patches, since proprietary
+     * installers may preserve already installed headers.
+     */
+    void append_patch_commands(const ParsedUserPackage& package, UserConfigParserContext& context,
+                               std::vector<std::string>& commands, bool installed = false) {
         if (!yaml_has(package.user_config, "patches")) {
             return;
         }
@@ -115,7 +124,9 @@ namespace {
             if (!patch.IsMap() || !yaml_has(patch, "name") || !yaml_has(patch, "enabled")) {
                 user_config_error("patch entries must contain name and enabled fields");
             }
-            if (!yaml_boolean(patch["enabled"], "patch enabled value")) {
+            const bool enabled = yaml_boolean(patch["enabled"], "patch enabled value");
+            if (!enabled &&
+                (!installed || !parser_is_install_target(package.requested_name, context))) {
                 continue;
             }
             const std::string name = yaml_scalar(patch["name"], "patch name");
@@ -137,10 +148,134 @@ namespace {
                 user_config_error("patch file does not exist: " + path.string());
             }
             const std::string quoted_path = shell_single_quote(path.string());
-            commands.push_back("if [[ -e .git ]]; then git apply " + quoted_path +
-                               "; else patch --batch --forward -p1 --input=" + quoted_path +
-                               "; fi");
+            if (installed) {
+                commands.push_back(
+                    "bash " +
+                    shell_single_quote(
+                        (context.settings.kez_home / "tools/apply_vendor_patch.sh").string()) +
+                    " " +
+                    shell_single_quote(parser_package_prefix(package.requested_name, context)) +
+                    " " + quoted_path + (enabled ? "" : " --reverse"));
+            } else {
+                commands.push_back("if [[ -e .git ]]; then git apply " + quoted_path +
+                                   "; else patch --batch --forward -p1 --input=" + quoted_path +
+                                   "; fi");
+            }
         }
+    }
+
+    /** @brief Enforce private runtime paths and audit the installed ELF closure. */
+    void append_runtime_finalization(const ParsedUserPackage& package,
+                                     UserConfigParserContext& context,
+                                     std::vector<std::string>& commands) {
+        if (!context.settings.finalize_runtime ||
+            package.database_config->type == PackageType::External ||
+            package.database_config->type == PackageType::System) {
+            return;
+        }
+        const auto& settings = context.settings;
+        bool vendor          = package.database_config->type == PackageType::Vendor;
+        if (const auto policy = find_property(*package.database_config, "runtime_policy")) {
+            const auto value = std::get_if<std::string>(&policy->data);
+            if (!value || *value != "vendor") user_config_error("runtime_policy must be vendor");
+            vendor = true;
+        }
+        std::string command =
+            shell_single_quote((settings.kez_home / "bin/kez_runtime").string()) + " finalize " +
+            shell_single_quote(parser_package_prefix(package.requested_name, context)) +
+            " --system " + shell_single_quote(settings.system_prefix.string()) +
+            " --drop-libtool-archives";
+        if (vendor) command += " --vendor";
+        if (const auto skip = find_property(*package.database_config, "runtime_skip_foreign")) {
+            const auto value = std::get_if<std::string>(&skip->data);
+            if (!vendor || !value || (*value != "true" && *value != "false"))
+                user_config_error("runtime_skip_foreign requires vendor policy and a boolean");
+            if (*value == "true") command += " --skip-foreign";
+        }
+        if (package.database_config->type == PackageType::Vendor &&
+            find_property(*package.database_config, "runtime_libraries") != nullptr) {
+            const auto libraries = resolve_parser_scalar(
+                "${" + package.requested_name + ".runtime_libraries}", context);
+            for (const auto& path : split(libraries, ';'))
+                if (!path.empty()) command += " --vendor-library " + shell_single_quote(path);
+        }
+        const auto cxx =
+            package.database_config->type == PackageType::Compiler &&
+                    package.database_config->name == "gcc"
+                ? std::filesystem::path(parser_package_prefix(package.requested_name, context))
+            : package.requested_name == context.runtime_package
+                ? std::filesystem::path(parser_package_prefix(package.requested_name, context))
+                : parser_cxx_runtime(context);
+        command += " --cxx-runtime-root " + shell_single_quote(cxx.string());
+        if (!vendor && package.database_config->type != PackageType::Compiler &&
+            !parser_runtime_build_input(context))
+            command += " --profile-root " + shell_single_quote(settings.install_prefix.string());
+        const bool compiler_input = parser_runtime_build_input(context);
+        const std::vector<std::filesystem::path> roots =
+            compiler_input
+                ? std::vector<std::filesystem::path> {context.runtime_prefix.parent_path(), cxx}
+                : std::vector<std::filesystem::path> {
+                      settings.install_prefix, settings.compilers_prefix, settings.mpis_prefix,
+                      settings.vendors_prefix};
+        for (const auto& root : roots) {
+            command += " --allow-root " + shell_single_quote(root.string());
+        }
+        if (!compiler_input)
+            command += " --import-root " + shell_single_quote(settings.vendors_prefix.string());
+        for (const auto& dependency : context.packages) {
+            if (compiler_input && !context.runtime_build_inputs.count(dependency.requested_name))
+                continue;
+            if (dependency.database_config->type == PackageType::External ||
+                find_property(*dependency.database_config, "lib") == nullptr) {
+                continue;
+            }
+            const auto directory =
+                resolve_parser_scalar("${" + dependency.requested_name + ".lib}", context);
+            if (!directory.empty()) {
+                command += " --library-directory " + shell_single_quote(directory);
+            }
+        }
+        // Reused MPI/compiler profiles can import site libraries without
+        // repeating their full dependency graph in an application uconf.
+        std::vector<std::string> external_names;
+        for (const auto& entry : settings.external_packages) {
+            if (compiler_input && !context.runtime_build_inputs.count(entry.first)) continue;
+            if (!entry.second.prefix.empty()) external_names.push_back(entry.first);
+        }
+        std::sort(external_names.begin(), external_names.end());
+        for (const auto& name : external_names) {
+            const auto& external = settings.external_packages.at(name);
+            command += " --external " + shell_single_quote(name);
+            for (const char* directory : {"lib", "lib64"}) {
+                command += " --external-directory " +
+                           shell_single_quote(
+                               (std::filesystem::path(external.prefix) / directory).string());
+            }
+        }
+        commands.push_back(std::move(command));
+    }
+
+    /** @brief Prepare private compiler drivers before any package build commands. */
+    void append_toolchain_commands(UserConfigParserContext& context,
+                                   std::vector<std::string>& commands) {
+        const auto& settings = context.settings;
+        if (!settings.finalize_runtime) return;
+        const auto helper  = shell_single_quote((settings.kez_home / "bin/kez_runtime").string());
+        const auto runtime = parser_cxx_runtime(context);
+        if (!parser_runtime_build_input(context))
+            commands.push_back(helper + " check-profile " +
+                               shell_single_quote(settings.install_prefix.string()) + " --system " +
+                               shell_single_quote(settings.system_prefix.string()) +
+                               " --cxx-runtime-root " + shell_single_quote(runtime.string()));
+        const auto kind = parser_compiler_kind(context);
+        if (kind.empty()) return;
+        commands.push_back(
+            helper + " create-toolchain " +
+            shell_single_quote(parser_compiler_wrapper(context).string()) + " --system " +
+            shell_single_quote(settings.system_prefix.string()) + " --compiler-kind " +
+            shell_single_quote(kind) + " --compiler-prefix " +
+            shell_single_quote(resolve_parser_scalar("${compiler.prefix}", context)) +
+            " --cxx-runtime-root " + shell_single_quote(runtime.string()));
     }
 
 }  // namespace
@@ -149,6 +284,11 @@ std::vector<std::string> generate_package_commands(const ParsedUserPackage& pack
                                                    UserConfigParserContext& context) {
     std::vector<std::string> commands;
     context.current_package = package.requested_name;
+    // An installed compiler already owns its build prerequisites in the same
+    // environment. Reusing it must not rebuild those prerequisites for a consumer.
+    if (parser_runtime_build_input(context) && package.requested_name != context.runtime_package &&
+        parser_gnu_compiler_installed(context.runtime_prefix))
+        return commands;
     if (package.database_config->toolchain() == Toolchain::Python) {
         const std::filesystem::path prefix = parser_package_prefix(package.requested_name, context);
         commands.push_back("mkdir -p " + shell_single_quote(prefix.string()));
@@ -162,21 +302,38 @@ std::vector<std::string> generate_package_commands(const ParsedUserPackage& pack
         !recipe_build.configurations.has_value() && recipe_build.stages.empty()) {
         return commands;
     }
-    if ((package.database_config->type == PackageType::Compiler ||
-         package.database_config->type == PackageType::MPI) &&
+    if (package.database_config->type == PackageType::MPI &&
         !parser_is_install_target(package.requested_name, context)) {
         return commands;
     }
+    if (package.database_config->type == PackageType::Compiler &&
+        !parser_is_install_target(package.requested_name, context)) {
+        if (package.requested_name != context.runtime_package) return commands;
+        const auto prefix =
+            std::filesystem::path(parser_package_prefix(package.requested_name, context));
+        if (parser_gnu_compiler_installed(prefix)) {
+            append_runtime_finalization(package, context, commands);
+            return commands;
+        }
+    }
     if (package.database_config->type == PackageType::Vendor) {
         const std::filesystem::path prefix = parser_package_prefix(package.requested_name, context);
-        if (std::filesystem::exists(prefix)) {
+        if (std::filesystem::exists(prefix) &&
+            !parser_is_install_target(package.requested_name, context)) {
+            append_patch_commands(package, context, commands, true);
+            append_runtime_finalization(package, context, commands);
             return commands;
         }
         commands.push_back("mkdir -p " + shell_single_quote(prefix.string()));
     }
 
+    if (package.database_config->type != PackageType::Vendor &&
+        package.database_config->type != PackageType::System)
+        append_toolchain_commands(context, commands);
     append_source_commands(package, context, commands);
-    append_patch_commands(package, commands);
+    if (package.database_config->type != PackageType::Vendor) {
+        append_patch_commands(package, context, commands);
+    }
 
     const Build& build = *package.transformed_build;
     if (build.preprocessing.has_value()) {
@@ -218,6 +375,9 @@ std::vector<std::string> generate_package_commands(const ParsedUserPackage& pack
     if (build.postprocessing.has_value()) {
         commands.push_back(resolve_parser_scalar(*build.postprocessing, context));
     }
+    if (package.database_config->type == PackageType::Vendor) {
+        append_patch_commands(package, context, commands, true);
+    }
 
     // Drop the libtool archives from the freshly installed prefix. libtool
     // resolves -lfoo to foo.la in preference to foo.so and splices that
@@ -230,10 +390,13 @@ std::vector<std::string> generate_package_commands(const ParsedUserPackage& pack
     if (!commands.empty()) {
         const std::filesystem::path archive_prefix =
             parser_package_prefix(package.requested_name, context);
-        const std::filesystem::path archive_helper =
-            context.settings.kez_home / "tools" / "drop_libtool_archives.sh";
-        commands.push_back("bash " + shell_single_quote(archive_helper.string()) + " " +
-                           shell_single_quote(archive_prefix.string()));
+        if (context.settings.finalize_runtime) {
+            append_runtime_finalization(package, context, commands);
+        } else {
+            commands.push_back(
+                shell_single_quote((context.settings.kez_home / "bin/kez_runtime").string()) +
+                " drop-libtool " + shell_single_quote(archive_prefix.string()));
+        }
     }
     return commands;
 }

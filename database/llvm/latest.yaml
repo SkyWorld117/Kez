@@ -16,6 +16,10 @@ recipe:
             - version: 20.1.8
               tag: llvmorg-20.1.8
 
+    dependencies:
+        - zlib
+        - zstd
+
     build:
         configurations:
             # The llvm-project monorepo has no top-level CMakeLists.txt; the LLVM
@@ -33,6 +37,43 @@ recipe:
                       mlir project, so mlir must be enabled alongside it).
                   enabled_value:
                       default: flang;mlir;clang;lld;openmp
+                      conditions:
+                          - condition: version ${llvm.version}>=21.0.0
+                            value: flang;mlir;clang;lld
+
+                - name: LLVM_ENABLE_RUNTIMES
+                  description: Build the Fortran and OpenMP runtimes with the new Clang
+                  enabled:
+                      default: false
+                      conditions:
+                          - condition: version ${llvm.version}>=21.0.0
+                            value: true
+                  enabled_value:
+                      default: flang-rt;openmp
+
+                - name: LLVM_ENABLE_ZLIB
+                  enabled_value:
+                      default: FORCE_ON
+
+                - name: RUNTIMES_CMAKE_ARGS
+                  description: Keep the newly built Clang's runtime sub-build on the private toolchain
+                  enabled_value:
+                      default: >-
+                          -DCMAKE_C_FLAGS=${llvm.runtime_flags};-DCMAKE_CXX_FLAGS=${llvm.runtime_flags};-DCMAKE_ASM_FLAGS=${llvm.runtime_flags};-DCMAKE_EXE_LINKER_FLAGS=${llvm.runtime_ldflags};-DCMAKE_SHARED_LINKER_FLAGS=${llvm.runtime_ldflags}
+
+                - name: LLVM_ENABLE_ZSTD
+                  enabled_value:
+                      default: FORCE_ON
+
+                - name: LLVM_ENABLE_LIBXML2
+                  description: Disable optional XML support without a declared dependency
+                  enabled_value:
+                      default: OFF
+
+                - name: LLVM_ENABLE_LIBEDIT
+                  description: Disable optional command-line editing without a declared dependency
+                  enabled_value:
+                      default: OFF
 
                 - name: LLVM_TARGETS_TO_BUILD
                   description: >
@@ -89,6 +130,13 @@ recipe:
             - target: install
 
     properties:
+        runtime_kind: clang
+        runtime_flags: >-
+            --gcc-toolchain=$KEZ_SYSTEM --sysroot=$(dirname $(dirname ${compiler.c}))/sysroot
+            -idirafter /usr/include -B$KEZ_SYSTEM/bin -fuse-ld=bfd
+        runtime_ldflags: >-
+            -Wl,--dynamic-linker,$KEZ_SYSTEM/lib/$(basename $KEZ_SYSTEM/lib/ld-linux-*.so.*)
+            -Wl,-rpath,$KEZ_SYSTEM/lib -Wl,-rpath,$KEZ_SYSTEM/lib64
         c: ${llvm.prefix}/bin/clang
         cxx: ${llvm.prefix}/bin/clang++
         fort: ${llvm.prefix}/bin/flang

@@ -1,0 +1,64 @@
+---
+recipe:
+    name: openblas
+    description: Optimized BLAS, LAPACK and CBLAS with runtime CPU dispatch
+    type: package
+    toolchain: make
+
+    source:
+        type: tarball
+        releases:
+            - version: 0.3.34
+              url: https://github.com/OpenMathLib/OpenBLAS/releases/download/v0.3.34/OpenBLAS-0.3.34.tar.gz
+
+    build:
+        stages:
+            - target:
+              configurations:
+                  options:
+                      - name: CC
+                        enabled_value:
+                            default: ${compiler.c}
+                      - name: FC
+                        enabled_value:
+                            default: ${compiler.fort}
+                      - name: HOSTCC
+                        enabled_value:
+                            default: ${compiler.c}
+                      - name: DYNAMIC_ARCH
+                        description: Build runtime-dispatched CPU kernels (0 selects the build node)
+                        user_configurable: true
+                        enabled_value:
+                            default: 1
+                      - name: USE_THREAD
+                        description: Enable threaded BLAS
+                        user_configurable: true
+                        enabled_value:
+                            default: 1
+                      - name: NUM_THREADS
+                        description: Maximum supported runtime thread count
+                        user_configurable: true
+                        enabled_value:
+                            default: 256
+                      - name: NO_STATIC
+                        enabled_value:
+                            default: 1
+                      - name: MAKE_NB_JOBS
+                        description: Use Kez's make job count without an OpenBLAS override
+                        enabled_value:
+                            default: -1
+            - target: install
+              configurations:
+                  options:
+                      - name: PREFIX
+                        enabled_value:
+                            default: ${openblas.prefix}
+                      - name: NO_STATIC
+                        enabled_value:
+                            default: 1
+
+    properties:
+        lib: ${openblas.prefix}/lib
+        libs:
+            default: -lopenblas
+        include: ${openblas.prefix}/include

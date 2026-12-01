@@ -34,6 +34,16 @@ struct ExternalPackageSettings {
  */
 struct UserConfigParserSettings {
     /**
+     * @brief Normalize and audit every owned installation, including vendor ELF.
+     *
+     * Enabled by default and always used by production settings. Private RPATHs and the
+     * private interpreter are applied after installation; only declared external
+     * hardware libraries may introduce a host dependency closure. False is
+     * available for low-level tests rendering artificial, nonexistent prefixes.
+     */
+    bool finalize_runtime = true;
+
+    /**
      * @brief Root directory where the target environment's packages are
      *        installed (e.g. ``<KEZ_WORKDIR>/applications/<env-name>``
      *        for application environments).
@@ -56,9 +66,7 @@ struct UserConfigParserSettings {
     std::filesystem::path kez_home;
 
     /**
-     * @brief System-level prefix, typically /usr or /usr/local.
-     *
-     * Used as a fallback when searching for system-provided dependencies.
+     * @brief Private bootstrap prefix providing glibc and GNU compiler support files.
      */
     std::filesystem::path system_prefix;
 
@@ -163,6 +171,12 @@ struct PackageCommands {
      */
     std::vector<std::string> dependencies;
 
+    /** @brief Installed-state and modulefile owner; empty uses the target environment.
+     * Shared compiler dependencies record completion in their own environment,
+     * independently of whether the consuming application eventually succeeds.
+     */
+    std::filesystem::path state_prefix;
+
     /**
      * @brief Exact Python distribution requirement represented by this node.
      *
@@ -223,6 +237,21 @@ using BashCommandPlan = std::vector<PackageCommands>;
  */
 UserConfigParserSettings load_user_config_parser_settings(
     const std::filesystem::path& install_prefix);
+
+/**
+ * @brief Resolve conditional patch defaults in a newly generated configuration.
+ *
+ * Uses the recipe condition evaluator after resolving option and environment
+ * defaults. Only patch enabled booleans are updated; conditions are never
+ * emitted into the user configuration. Call during generation, before user
+ * overrides, so an explicit user choice is preserved when installing.
+ *
+ * @param user_config Generated configuration, modified in place.
+ * @param settings Paths, architecture and external-package context.
+ * @warning Terminates through ERROR() on unresolved or invalid conditions.
+ */
+void resolve_generated_patch_defaults(YAML::Node& user_config,
+                                      const UserConfigParserSettings& settings);
 
 /**
  * @brief Parse a pre-loaded YAML node into an executable BashCommandPlan.

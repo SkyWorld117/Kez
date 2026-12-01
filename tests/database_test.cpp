@@ -124,9 +124,49 @@ patches:
 
         ASSERT_EQ(rules.size(), 2U);
         EXPECT_EQ(rules[0].name, "all.patch");
-        EXPECT_FALSE(rules[0].enabled);
+        EXPECT_EQ(rules[0].enabled.default_value, false);
         EXPECT_EQ(rules[1].name, "new.patch");
-        EXPECT_TRUE(rules[1].enabled);
+        EXPECT_EQ(rules[1].enabled.default_value, true);
+    }
+
+    TEST_F(TemporaryDatabase, ParsesConditionalPatchStatesAndRejectsInvalidActions) {
+        write("demo", "patches/fix.patch", "patch");
+        write("demo", "patches/_rules.yaml", R"(
+patches:
+  - name: fix.patch
+    enabled:
+      default: false
+      conditions:
+        - condition: "version ${glibc.version}>=2.41"
+          value: true
+)");
+        const auto rules = load_patch_rules(path_ / "demo");
+        ASSERT_EQ(rules.size(), 1U);
+        EXPECT_EQ(rules[0].enabled.default_value, false);
+        ASSERT_EQ(rules[0].enabled.conditions.size(), 1U);
+        EXPECT_EQ(rules[0].enabled.conditions[0].condition, "version ${glibc.version}>=2.41");
+        EXPECT_TRUE(rules[0].enabled.conditions[0].value);
+        write("demo", "patches/_rules.yaml", R"(
+patches:
+  - name: fix.patch
+    enabled:
+      conditions:
+        - condition: true
+          action: append
+          value: true
+)");
+        EXPECT_EXIT(static_cast<void>(load_patch_rules(path_ / "demo")),
+                    ::testing::ExitedWithCode(EXIT_FAILURE), "boolean conditions only support");
+        write("demo", "patches/_rules.yaml", R"(
+patches:
+  - name: fix.patch
+    enabled:
+      conditions:
+        - condition: "true && ("
+          value: true
+)");
+        EXPECT_EXIT(static_cast<void>(load_patch_rules(path_ / "demo")),
+                    ::testing::ExitedWithCode(EXIT_FAILURE), "condition");
     }
 
     TEST_F(TemporaryDatabase, RejectsPatchFilesMissingFromRules) {

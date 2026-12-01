@@ -126,7 +126,8 @@ the database recipe defines a `source` with at least one release.
 
 For MPI and Vendor types, the generated version is the **latest pre-existing
 installation** (not the source release version). If no pre-existing installation
-is found, the first release from the recipe is used as a fallback.
+is found, the first release from the recipe is used as a fallback. An explicit
+root package version override takes precedence over an installed version.
 
 Users may override with a local source directory using the `name@/path` syntax
 (see [Local Source Override](#local-source-override)). Setting `version: latest`
@@ -150,12 +151,25 @@ the plan is generated; see
 ### `kez.<package>.patches`
 
 The generator reads `database/<package_name>/patches/_rules.yaml` from the directory beside the
-selected recipe. It emits matching rules sorted by filename and copies each rule's default
-`enabled` state. Version constraints and the packager-facing schema are documented under
+selected recipe. It emits matching rules sorted by filename and resolves each rule's default
+and conditional `enabled` state to an ordinary boolean. Version constraints and the schema are documented under
 [Package Patches](recipe-schema.md#package-patches). Users may override individual generated
 states.
 
+Conditions stay in the database; the user-facing shape is unchanged:
+
+```yaml
+patches:
+  - name: glibc-2.41-math-functions.patch
+    enabled: true
+```
+
+An edited boolean takes precedence over the generated default. Changing options or moving this
+file to another runtime does not silently change that choice; regenerate the configuration when
+new defaults are wanted.
+
 During parsing, each enabled patch is validated:
+
 - The patch name must pass a path-traversal check (the filename component
   must equal the full name — no `/` or `..` allowed).
 - The patch must be declared in the package's `_rules.yaml`.
@@ -164,6 +178,12 @@ During parsing, each enabled patch is validated:
   worktrees use `git apply`; all other source directories use GNU
   `patch --batch --forward -p1`. Patch paths should therefore include one
   leading component, as produced by standard Git-style `a/` and `b/` paths.
+
+Vendor patches instead run against the installed prefix after the installer finishes. Reused
+dependencies tolerate patches that are already applied. Changing patch choices for an installed
+vendor requires rebuilding that explicit vendor target with `--read --force`. This reverses disabled
+patches even when the installer preserves existing files. Its shared prefix is then used by every
+environment referring to that vendor version.
 
 ### `kez.<package>.build`
 

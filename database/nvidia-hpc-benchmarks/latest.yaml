@@ -23,11 +23,11 @@ recipe:
         postprocessing: |-
             mkdir -p ${nvidia-hpc-benchmarks.prefix}
             cp -r ${source}/cuda${cuda.version.major}/* ${nvidia-hpc-benchmarks.prefix}/
-            bash ${KEZ_HOME}/tools/patch_rpath.sh ${nvidia-hpc-benchmarks.prefix}/hpl-linux-${kez.arch.nvidia-hpc-benchmarks}/xhpl ${mpi.lib}:${cuda.lib}:${nvidia-hpc-benchmarks.lib}/omp:${nvidia-hpc-benchmarks.lib}/nccl:${nvidia-hpc-benchmarks.lib}/nvshmem
-            bash ${KEZ_HOME}/tools/patch_rpath.sh ${nvidia-hpc-benchmarks.prefix}/hpl-mxp-linux-${kez.arch.nvidia-hpc-benchmarks}/xhpl_mxp ${mpi.lib}:${cuda.lib}:${nvidia-hpc-benchmarks.lib}/omp:${nvidia-hpc-benchmarks.lib}/nccl:${nvidia-hpc-benchmarks.lib}/nvshmem
-            bash ${KEZ_HOME}/tools/patch_rpath.sh ${nvidia-hpc-benchmarks.prefix}/hpcg-linux-${kez.arch.nvidia-hpc-benchmarks}/xhpcg ${mpi.lib}:${cuda.lib}:${nvidia-hpc-benchmarks.lib}/omp:${nvidia-hpc-benchmarks.lib}/nccl:${nvidia-hpc-benchmarks.lib}/nvshmem
-            bash ${KEZ_HOME}/tools/patch_rpath.sh ${nvidia-hpc-benchmarks.prefix}/stream-gpu-linux-${kez.arch.nvidia-hpc-benchmarks}/stream_test ${mpi.lib}:${cuda.lib}:${nvidia-hpc-benchmarks.lib}/omp:${nvidia-hpc-benchmarks.lib}/nccl:${nvidia-hpc-benchmarks.lib}/nvshmem
-            bash ${KEZ_HOME}/tools/patch_rpath.sh ${nvidia-hpc-benchmarks.prefix}/stream-gpu-linux-${kez.arch.nvidia-hpc-benchmarks}/stream_test_fp32 ${mpi.lib}:${cuda.lib}:${nvidia-hpc-benchmarks.lib}/omp:${nvidia-hpc-benchmarks.lib}/nccl:${nvidia-hpc-benchmarks.lib}/nvshmem
+            ${KEZ_HOME}/bin/kez_runtime add-rpath ${nvidia-hpc-benchmarks.prefix}/hpl-linux-${kez.arch.nvidia-hpc-benchmarks}/xhpl --rpath ${mpi.lib}:${cuda.lib}:${nvidia-hpc-benchmarks.lib}/omp:${nvidia-hpc-benchmarks.lib}/nccl:${nvidia-hpc-benchmarks.lib}/nvshmem
+            ${KEZ_HOME}/bin/kez_runtime add-rpath ${nvidia-hpc-benchmarks.prefix}/hpl-mxp-linux-${kez.arch.nvidia-hpc-benchmarks}/xhpl_mxp --rpath ${mpi.lib}:${cuda.lib}:${nvidia-hpc-benchmarks.lib}/omp:${nvidia-hpc-benchmarks.lib}/nccl:${nvidia-hpc-benchmarks.lib}/nvshmem
+            ${KEZ_HOME}/bin/kez_runtime add-rpath ${nvidia-hpc-benchmarks.prefix}/hpcg-linux-${kez.arch.nvidia-hpc-benchmarks}/xhpcg --rpath ${mpi.lib}:${cuda.lib}:${nvidia-hpc-benchmarks.lib}/omp:${nvidia-hpc-benchmarks.lib}/nccl:${nvidia-hpc-benchmarks.lib}/nvshmem
+            ${KEZ_HOME}/bin/kez_runtime add-rpath ${nvidia-hpc-benchmarks.prefix}/stream-gpu-linux-${kez.arch.nvidia-hpc-benchmarks}/stream_test --rpath ${mpi.lib}:${cuda.lib}:${nvidia-hpc-benchmarks.lib}/omp:${nvidia-hpc-benchmarks.lib}/nccl:${nvidia-hpc-benchmarks.lib}/nvshmem
+            ${KEZ_HOME}/bin/kez_runtime add-rpath ${nvidia-hpc-benchmarks.prefix}/stream-gpu-linux-${kez.arch.nvidia-hpc-benchmarks}/stream_test_fp32 --rpath ${mpi.lib}:${cuda.lib}:${nvidia-hpc-benchmarks.lib}/omp:${nvidia-hpc-benchmarks.lib}/nccl:${nvidia-hpc-benchmarks.lib}/nvshmem
 
     properties:
         lib: ${nvidia-hpc-benchmarks.prefix}/lib

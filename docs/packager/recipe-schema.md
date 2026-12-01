@@ -39,6 +39,12 @@ patches:
           - "<2.0.0"
     - name: optional-optimization.patch
       enabled: false
+    - name: libc-compatibility.patch
+      enabled:
+          default: false
+          conditions:
+              - condition: "version ${glibc.version}>=2.41"
+                value: true
 ```
 
 Each rule has these fields:
@@ -46,16 +52,34 @@ Each rule has these fields:
 | Field | Required | Description |
 |---|---|---|
 | `name` | Yes | Patch filename. Paths and `_rules.yaml` are not accepted. |
-| `enabled` | Yes | Default state written to generated user configuration. |
+| `enabled` | Yes | Boolean, or a recipe-style map containing `default` and/or `conditions`. The evaluated boolean is written to generated user configuration. |
 | `versions` | No | Sequence of `==`, `>=`, `>`, `<=`, or `<` constraints. All entries must match. Omission or an empty sequence applies to every version. |
 
 Only rules matching the resolved package version appear in generated configuration. Users may
 still override the generated `enabled` value. `kez dbcheck` validates rule syntax, duplicate and
 missing entries, and the one-to-one relationship between rules and patch files.
 
+Conditional `enabled` values use the same condition grammar and boolean value parser as build
+options. The first matching condition wins; only the `set` action is permitted. If a conditional
+map has no default and nothing matches, the patch is disabled. Conditions are evaluated once
+after generating the package options, environment values and selected versions. System package
+versions such as `${glibc.version}` come from the bootstrap's `state.yaml`.
+
+The user configuration still contains only `name` and a boolean `enabled` for each patch.
+Installation uses that boolean without reevaluating the default, so explicit user choices survive.
+
 Patch paths should have one leading component, as produced by standard Git-style `a/` and `b/`
 paths. Kez applies them with `git apply` in Git worktrees and with
 `patch --batch --forward -p1` in other source directories.
+
+For `type: vendor`, patches address files relative to the installation prefix and run after
+postprocessing, when the proprietary installer has created them. A reused vendor dependency gets
+only its enabled patches; applying the same patch again is a no-op. Reinstalling an explicit vendor
+target, for example `kez install cuda --config cuda.version=12.9 --force --silence`, runs its
+installer and reconciles the selected patches. To disable an already installed vendor patch, edit
+its user configuration and rebuild that vendor with `--read --force`; disabled patches are reversed
+even if the installer preserves existing files. Reused dependencies only apply enabled patches.
+Vendor prefixes are shared by environments using that version.
 
 
 ## Concrete Package Format
@@ -409,6 +433,10 @@ properties:
   c: <c_compiler>                       # For compiler or mpi types
   cxx: <cxx_compiler>                   # For compiler or mpi types
   fort: <fortran_compiler>              # For compiler or mpi types
+  runtime_kind: gnu | clang | nvhpc | intel  # Compiler providers; enables private wrappers
+  runtime_policy: vendor               # Prebuilt compilers can retain host tools like vendor SDKs
+  runtime_skip_foreign: true            # Vendor policy only; report/preserve optional foreign assets
+  runtime_libraries: ${dependency.lib}/libexample.so.1  # Vendor-owned copies; semicolon-separated
   omp_flags: <omp_flags>                # For compiler or mpi types
   include: ${package.prefix}/include
   lib: ${package.prefix}/lib
@@ -425,10 +453,42 @@ example `intel-oneapi-compilers`, whose prefix is `${intel-oneapi.prefix}/compil
 A submodule is never installed on its own: requesting it with `kez install`
 installs the parent package instead, at the parent's version.
 
+`runtime_kind: clang` supports LLVM and AOCC's `clang`, `clang++` and `flang`
+drivers with bootstrap GCC support, the private sysroot and Kez's GNU linker.
+Prebuilt compilers can set `runtime_policy: vendor` while retaining their
+`compiler` package type and installation in `env/compilers`. Their standalone
+tools are preserved and native exported libraries are normalized and audited.
+`runtime_skip_foreign: true` additionally preserves and reports bundled foreign
+assets, such as AOCC's optional 32-bit runtimes; native ABI errors remain fatal.
+
+For vendor packages, `runtime_libraries` lists source-built dependency libraries
+to copy into the shared SDK's `lib` directory during runtime finalization.
+Separate paths with semicolons. Each file must be a native shared library with
+a SONAME under a declared Kez root; glibc and GNU compiler runtimes are excluded.
+The finalizer creates relative aliases and SDK-local RUNPATHs without changing
+the source files or binding the SDK to an application environment. Declare the
+source package in `dependencies` as usual. This also runs when another package
+reuses an installed SDK. See the [runtime contract](../developer/system-stack.md#runtime-contract)
+for the ABI boundaries between Kez and imported libraries.
+
 `include` and `lib` contain paths, not compiler flags. The parser derives
 `${package.incflags}` and `${package.ldflags}` from them. `${package.ldflags}`
 uses the linker-driver syntax required by the package's selected compiler.
 Explicit `incflags` or `ldflags` properties override the derived form.
+
+Vendor compilers use the bootstrap GCC for GNU headers and support files. A
+package needing newer GNU shared libraries should depend on `gcc` with a version
+constraint, for example `gcc@>=13.2.0`. The full compiler and its build dependencies
+install in the `compilers` environment. Existing compiler installations are reused;
+otherwise GCC is built with the bootstrap toolchain before its consumers run.
+Consumers use that compiler's runtime libraries without global runtime overrides.
+
+Version references support `${pkg.version}`, `${pkg.version.major}` and
+`${pkg.version.minor}`. The latter two select the first and second dot-separated
+components; requesting a minor component from an undotted version is an error.
+For example, oneAPI release `2026.1.0.192` uses
+`${intel-oneapi.version.major}.${intel-oneapi.version.minor}` to locate its
+unified `2026.1/lib` directory.
 
 For Autotools and CMake configurations, raw include/library paths from selected
 dependencies are written to generated compile/link options automatically. Linker/RPATH

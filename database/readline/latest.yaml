@@ -1,0 +1,11 @@
+---
+recipe:
+    name: readline
+    description: GNU Readline from the system bootstrap
+    type: system
+
+    properties:
+        lib: ${readline.prefix}/lib
+        libs:
+            default: -lreadline
+        include: ${readline.prefix}/include

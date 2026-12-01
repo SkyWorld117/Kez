@@ -68,6 +68,9 @@ void write_install_plan(const BashCommandPlan& plan, const std::filesystem::path
     output << "# kez-install-plan-v1\n";
     for (const PackageCommands& package : plan) {
         output << "kez_plan_begin " << shell_single_quote(package.package) << '\n';
+        if (!package.state_prefix.empty())
+            output << "kez_plan_state_prefix " << shell_single_quote(package.state_prefix.string())
+                   << '\n';
         if (package.package == "python") {
             output << "kez_plan_python_provider\n";
         }

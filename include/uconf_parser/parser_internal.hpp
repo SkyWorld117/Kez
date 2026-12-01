@@ -157,6 +157,15 @@ struct UserConfigParserContext {
     /// across the entire install plan.
     std::unordered_set<std::string> dependencies;
 
+    /// GNU runtime selected from resolved compiler dependencies and build compilers.
+    std::filesystem::path cxx_runtime;
+    /// GCC dependency that must complete before its runtime consumers execute.
+    std::string runtime_package;
+    /// GCC's own prefix; prerequisites and build wrappers stay in this compiler profile.
+    std::filesystem::path runtime_prefix;
+    /// Provider build inputs use an existing runtime without binding the consumer.
+    std::unordered_set<std::string> runtime_build_inputs;
+
     /// Resolved value for each environment variable defined in the database
     /// recipes, keyed by pointer identity of the @ref EnvironmentVariable.
     std::unordered_map<const EnvironmentVariable*, std::string> environment_values;
@@ -296,6 +305,19 @@ void precompute_parser_values(UserConfigParserContext& context);
  * @see parser_package_prefix()  For resolving @c ${prefix} references.
  */
 std::string resolve_parser_scalar(const std::string& value, UserConfigParserContext& context);
+
+/** @brief Compiler runtime family declared by the selected compiler recipe. */
+std::string parser_compiler_kind(UserConfigParserContext& context);
+/** @brief Environment-local compiler wrapper directory. No vendor installation is modified. */
+std::filesystem::path parser_compiler_wrapper(UserConfigParserContext& context);
+/** @brief Resolve GNU runtime dependencies and the bootstrap boundary before rendering. */
+void initialize_parser_runtime(UserConfigParserContext& context);
+/** @brief Whether the current package builds the runtime provider or its prerequisites. */
+bool parser_runtime_build_input(const UserConfigParserContext& context);
+/** @brief Whether a GNU compiler has its driver, runtimes and completed install state. */
+bool parser_gnu_compiler_installed(const std::filesystem::path& prefix);
+/** @brief Dependency-derived GNU runtime, or the build compiler for GCC bootstrap inputs. */
+std::filesystem::path parser_cxx_runtime(UserConfigParserContext& context);
 
 /**
  * @brief Check whether a concrete package is a top-level installation target.

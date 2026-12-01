@@ -53,12 +53,9 @@ struct DependencyResolution {
     std::vector<std::string> all_packages;
 
     /**
-     * @brief The subset of @ref all_packages that excludes system-level
-     *        packages, preserving the same relative ordering.
-     *
-     * System packages (types System, Compiler, MPI, Vendor) are assumed to be
-     * pre-installed by the platform environment and are not built by Kez.
-     * This list contains only packages that Kez must actually build from source.
+     * @brief The subset of @ref all_packages that excludes PackageType::System,
+     *        preserving the same relative ordering. Compilers and vendor SDKs
+     *        remain eligible for installation or reuse.
      */
     std::vector<std::string> buildable_packages;
 
@@ -103,9 +100,9 @@ struct DependencyResolution {
  *      non-interactive mode the heuristics advisor (advise()) is consulted
  *      directly. The chosen implementation is then resolved in the same
  *      manner. Abstract packages that are
- *      **not** among the initial targets and whose type is PackageType::System,
- *      PackageType::Compiler, or PackageType::MPI are treated as leaf nodes
- *      (their transitive dependencies are **not** traversed).
+ *      System packages and MPI packages **not** among the initial targets are
+ *      treated as leaf nodes (their transitive dependencies are not traversed).
+ *      Compiler dependencies include their build prerequisites.
  *
  *   4. **Topological sort** -- The resulting concrete adjacency list is
  *      topologically sorted via topological_sort() and then **reversed** so
@@ -152,11 +149,12 @@ struct DependencyResolution {
  *       This is the reverse of a standard topological order and matches the
  *       ordering expected by downstream consumers of the resolution result.
  *
- * @note **Leaf-node shortcut.**  Compiler and MPI packages that are not in the
+ * @note **Leaf-node shortcut.**  MPI packages that are not in the
  *       original set of targets are inserted as leaf nodes: their adjacency-
  *       list entry is set to an empty vector and their transitive dependencies
  *       are not explored.  This prevents the resolver from descending into
- *       platform-level toolchains that are assumed to be pre-installed.
+ *       MPI stacks that are assumed to be pre-installed. Compiler dependencies
+ *       are traversed so missing compilers can be built.
  *
  * @warning The function **terminates the program** (via the ERROR macro and
  *          exit(EXIT_FAILURE)) if:

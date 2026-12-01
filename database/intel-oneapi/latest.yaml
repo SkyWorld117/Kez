@@ -3,6 +3,11 @@ recipe:
     name: intel-oneapi
     type: vendor
 
+    dependencies:
+        # oneCCL requires GLIBCXX_3.4.32 (GCC 13.2 or newer).
+        - gcc@>=13.2.0
+        - level-zero
+
     source:
         type: script
         releases:
@@ -21,3 +26,11 @@ recipe:
         preprocessing: rm -rf ~/intel
     # Install Intel oneAPI HPC Toolkit silently and remove intel files after installation
         postprocessing: bash ${source} -a --silent --eula accept --cli --install-dir=${intel-oneapi.prefix} && rm -rf ~/intel
+
+    properties:
+        # Keep SDK plugins usable after an application environment is removed.
+        runtime_libraries: >-
+            ${level-zero.lib}/libze_loader.so.1;${level-zero.lib}/libze_validation_layer.so.1;${level-zero.lib}/libze_tracing_layer.so.1
+        # The unified layout (2024+) supplies cross-component dependencies such
+        # as Intel MPI and UMF, which compiler runtime libraries also consume.
+        lib: ${intel-oneapi.prefix}/${intel-oneapi.version.major}.${intel-oneapi.version.minor}/lib

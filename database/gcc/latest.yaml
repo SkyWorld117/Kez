@@ -44,8 +44,24 @@ recipe:
                 - name: disable-multilib
                   description: Disable multilib support
 
+                - name: disable-bootstrap
+                  description: Build once with the selected compiler instead of comparing bootstrap stages
+                  user_configurable: true
+                  enabled:
+                      default: false
+
                 - name: disable-nls
                   description: Disable native language support
+
+                - name: with-native-system-header-dir
+                  description: Use the private Kez glibc headers
+                  enabled_value:
+                      default: $KEZ_SYSTEM/include
+
+                - name: with-specs
+                  description: Select the private Kez glibc during compiler bootstrapping
+                  enabled_value:
+                      default: $(bash $KEZ_HOME/tools/glibc_specs.sh $KEZ_SYSTEM --driver-flags)
 
                 - name: with-gmp
                   description: Specify GMP installation prefix
@@ -105,6 +121,7 @@ recipe:
             - target: install
 
     properties:
+        runtime_kind: gnu
         c: ${gcc.prefix}/bin/gcc
         cxx: ${gcc.prefix}/bin/g++
         fort: ${gcc.prefix}/bin/gfortran

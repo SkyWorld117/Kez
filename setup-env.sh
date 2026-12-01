@@ -10,15 +10,12 @@ if [ -z "${KEZ_WORKDIR:-}" ]; then
 
     error "KEZ_WORKDIR is not set. Please set it to the desired work directory for Kez (e.g., export KEZ_WORKDIR=~/.kez)."
 
-elif [ ! -f "${KEZ_WORKDIR}/config.yaml" ]; then
-
-    mkdir -p "${KEZ_WORKDIR}"
-    cp "${SCRIPT_DIR}/configs/config.yaml" "${KEZ_WORKDIR}/config.yaml"
-    info "\`config.yaml\` was not found in ${KEZ_WORKDIR}. A default config file has been copied from the script directory. Please review and customize it as needed."
-    info "After setting up the configuration, please re-run this script to initialize the environment variables and load the necessary functions."
-    info "You can find more example configurations in the ${SCRIPT_DIR}/configs directory."
-
 else
+    if [[ ! -f ${KEZ_WORKDIR}/config.yaml ]]; then
+        mkdir -p "${KEZ_WORKDIR}"
+        cp "${SCRIPT_DIR}/configs/config.yaml" "${KEZ_WORKDIR}/config.yaml"
+        info "Created ${KEZ_WORKDIR}/config.yaml with defaults. Review and customize it as needed."
+    fi
     export KEZ_HOME="${SCRIPT_DIR}"
 
     # Check if yq is available, if not, it will be installed in the WORKDIR/bin directory
@@ -63,6 +60,10 @@ else
 
     SYSTEM_PATH="${KEZ_WORKDIR}/$(yq -r '.paths.system' "${KEZ_HOME}/manifest.yaml")"
     UTILITIES_PATH="${KEZ_WORKDIR}/$(yq -r '.paths.utilities' "${KEZ_HOME}/manifest.yaml")"
+    export KEZ_SYSTEM="${SYSTEM_PATH}"
+    if [[ -f ${SYSTEM_PATH}/share/kez/compatibility.conf ]]; then
+        "${SYSTEM_PATH}/bin/kez_runtime" preflight "${SYSTEM_PATH}" >/dev/null || return 1
+    fi
 
     # Add the system bin directory to PATH (single, no subdirectories)
     if [[ -d "${SYSTEM_PATH}/bin" && ":$PATH:" != *":${SYSTEM_PATH}/bin:"* ]]; then

@@ -1,0 +1,11 @@
+---
+recipe:
+    name: glibc
+    description: GNU C Library from the Kez system bootstrap
+    type: system
+
+    properties:
+        lib: ${glibc.prefix}/lib
+        libs:
+            default: -lc
+        include: ${glibc.prefix}/include

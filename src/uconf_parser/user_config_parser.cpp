@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <database/patch_rules.hpp>
 #include <filesystem>
 #include <limits>
 #include <optional>
@@ -337,10 +338,40 @@ UserConfigParserSettings load_user_config_parser_settings(
     return result;
 }
 
+void resolve_generated_patch_defaults(YAML::Node& user_config,
+                                      const UserConfigParserSettings& settings) {
+    UserConfigParserContext context;
+    load_parser_context(user_config, settings, context);
+    precompute_parser_values(context);
+    for (const ParsedUserPackage& package : context.packages) {
+        if (!yaml_has(package.user_config, "patches")) {
+            continue;
+        }
+        context.current_package   = package.requested_name;
+        const std::string version = yaml_has(package.user_config, "version")
+                                        ? yaml_scalar(package.user_config["version"], "version")
+                                        : "";
+        const std::vector<PatchRule> rules =
+            applicable_patch_rules(*package.database_config, version);
+        for (YAML::Node patch : user_config["kez"][package.requested_name]["patches"]) {
+            const std::string name = yaml_scalar(patch["name"], "patch name");
+            const auto rule        = std::find_if(
+                rules.begin(), rules.end(),
+                [&name](const PatchRule& candidate) { return candidate.name == name; });
+            if (rule == rules.end()) {
+                user_config_error("generated patch is missing its rule: " + name);
+            }
+            patch["enabled"] = apply_parser_conditions(
+                rule->enabled, rule->enabled.default_value.value_or(false), context);
+        }
+    }
+}
+
 BashCommandPlan parse_user_config(const YAML::Node& user_config,
                                   const UserConfigParserSettings& settings) {
     UserConfigParserContext context;
     load_parser_context(user_config, settings, context);
+    initialize_parser_runtime(context);
     precompute_parser_values(context);
 
     std::unordered_map<std::string, std::vector<std::string>> commands_by_package;
@@ -378,6 +409,11 @@ BashCommandPlan parse_user_config(const YAML::Node& user_config,
             const ParsedUserPackage& parsed_package = context.packages[parsed->second];
             std::vector<std::string> package_dependencies =
                 generate_package_dependencies(parsed_package, context, buildable_packages);
+            if (!context.runtime_package.empty() && !context.runtime_build_inputs.count(package) &&
+                buildable_packages.count(context.runtime_package) &&
+                std::find(package_dependencies.begin(), package_dependencies.end(),
+                          context.runtime_package) == package_dependencies.end())
+                package_dependencies.push_back(context.runtime_package);
             const bool requires_python_environment =
                 package != "python" &&
                 (parsed_package.database_config->toolchain() == Toolchain::Python ||
@@ -388,6 +424,9 @@ BashCommandPlan parse_user_config(const YAML::Node& user_config,
             result.push_back({package, commands->second, std::move(package_dependencies),
                               python_distribution_requirement(parsed_package),
                               requires_python_environment});
+            if (context.runtime_build_inputs.count(package) &&
+                context.runtime_prefix.parent_path() != settings.install_prefix)
+                result.back().state_prefix = context.runtime_prefix.parent_path();
         }
     }
     return result;

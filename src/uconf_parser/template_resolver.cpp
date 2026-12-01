@@ -9,12 +9,14 @@
 #include <cstdlib>
 #include <database/config.hpp>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <string>
 #include <uconf_parser/parser_internal.hpp>
 #include <utility>
 #include <utils/bash_utils.hpp>
 #include <utils/colored_io.hpp>
+#include <utils/string_utils.hpp>
 #include <utils/yaml_utils.hpp>
 #include <variant>
 
@@ -293,6 +295,15 @@ namespace {
                 --context.compiler_template_depth;
                 return value;
             }
+            if (context.settings.finalize_runtime && !parser_compiler_kind(context).empty() &&
+                (property_name == "c" || property_name == "cxx" || property_name == "fort")) {
+                const auto name  = property_name == "c"     ? "cc"
+                                   : property_name == "cxx" ? "c++"
+                                                            : "fc";
+                const auto value = (parser_compiler_wrapper(context) / "bin" / name).string();
+                --context.compiler_template_depth;
+                return value;
+            }
             PackageConfigPtr compiler = get_db_config(
                 compiler_name, compiler_version == "system" ? "latest" : compiler_version);
             if (find_property(*compiler, property_name) == nullptr) {
@@ -356,6 +367,16 @@ namespace {
             if (property_name == "version.major") {
                 const std::size_t dot = version.find('.');
                 return dot == std::string::npos ? version : version.substr(0, dot);
+            }
+            if (property_name == "version.minor") {
+                const auto first = version.find('.');
+                if (first == std::string::npos || first + 1 == version.size()) {
+                    user_config_error("package '" + package_name +
+                                      "' has no minor version component: " + version);
+                }
+                const auto next = version.find('.', first + 1);
+                return version.substr(
+                    first + 1, next == std::string::npos ? std::string::npos : next - first - 1);
             }
             user_config_error("unknown version sub-property '" + property_name + "' for package '" +
                               package_name + "'");
@@ -438,6 +459,215 @@ bool parser_is_install_target(const std::string& requested_name, UserConfigParse
 }
 
 /** @brief Recursively resolves all ${...} template references within a string value. */
+std::string parser_compiler_kind(UserConfigParserContext& context) {
+    const auto [name, version] = current_compiler(context);
+    const auto compiler        = get_db_config(name, version == "system" ? "latest" : version);
+    const auto property        = find_property(*compiler, "runtime_kind");
+    if (!property) return {};
+    const auto value = std::get_if<std::string>(&property->data);
+    if (!value || (*value != "gnu" && *value != "nvhpc" && *value != "intel" && *value != "clang"))
+        user_config_error("compiler runtime_kind must be gnu, nvhpc, intel or clang");
+    return *value;
+}
+
+std::filesystem::path parser_compiler_wrapper(UserConfigParserContext& context) {
+    const auto [name, version] = current_compiler(context);
+    std::string component      = name + "-" + version;
+    for (char& value : component)
+        if (!std::isalnum(static_cast<unsigned char>(value)) && value != '.' && value != '-' &&
+            value != '_')
+            value = '_';
+    const auto root = parser_runtime_build_input(context) && !context.runtime_prefix.empty()
+                          ? context.runtime_prefix.parent_path()
+                          : context.settings.install_prefix;
+    return root / ".kez/toolchains" / component;
+}
+
+namespace {
+    bool gnu_compiler(const PackageConfig& package) {
+        const auto property = find_property(package, "runtime_kind");
+        const auto value    = property ? std::get_if<std::string>(&property->data) : nullptr;
+        return package.type == PackageType::Compiler && value && *value == "gnu";
+    }
+
+    /** @brief Recover the runtime already pinned by an existing environment or MPI profile. */
+    std::filesystem::path recorded_runtime(const std::filesystem::path& prefix) {
+        std::ifstream input(prefix / ".kez-runtime-identity");
+        std::string line;
+        while (std::getline(input, line))
+            if (line.rfind("cxx_runtime=", 0) == 0) return line.substr(12);
+        return {};
+    }
+    /** @brief Collect every GNU requirement in a reused compiler's dependency graph. */
+    void collect_compiler_runtime_requirements(const PackageConfig& config,
+                                               const std::string& version,
+                                               std::unordered_set<std::string>& visited,
+                                               std::string& name,
+                                               std::vector<DependencyConstraint>& constraints) {
+        if (!visited.insert(config.name + "@" + version).second) return;
+        const auto parent      = find_property(config, "parent");
+        const auto parent_name = parent ? std::get_if<std::string>(&parent->data) : nullptr;
+        for (const auto& dependency : config.dependencies) {
+            const auto child_version =
+                parent_name && *parent_name == dependency.name
+                    ? version
+                    : resolve_dependency_version(dependency.name, dependency.constraints);
+            const auto child = get_db_config(dependency.name, child_version);
+            if (gnu_compiler(*child)) {
+                if (!name.empty() && name != child->name)
+                    user_config_error("Multiple GNU compiler dependencies");
+                name = child->name;
+                constraints.insert(constraints.end(), dependency.constraints.begin(),
+                                   dependency.constraints.end());
+            } else {
+                collect_compiler_runtime_requirements(*child, child_version, visited, name,
+                                                      constraints);
+            }
+        }
+    }
+
+    /** @brief Find one installed GNU compiler satisfying the complete runtime requirement. */
+    std::pair<std::filesystem::path, std::string> compiler_runtime_dependency(
+        const PackageConfig& config, const std::string& version,
+        const UserConfigParserContext& context) {
+        std::unordered_set<std::string> visited;
+        std::string name;
+        std::vector<DependencyConstraint> constraints;
+        collect_compiler_runtime_requirements(config, version, visited, name, constraints);
+        if (name.empty()) return {};
+        std::pair<std::filesystem::path, std::string> selected;
+        std::error_code error;
+        const auto& root = context.settings.compilers_prefix;
+        if (std::filesystem::is_directory(root, error)) {
+            std::filesystem::directory_iterator it(root, error), end;
+            if (error) user_config_error("Cannot inspect compiler runtime dependencies");
+            const auto prefix = name + "-";
+            for (; it != end; it.increment(error)) {
+                if (error) user_config_error("Cannot inspect compiler runtime dependencies");
+                const auto directory = it->path().filename().string();
+                if (directory.rfind(prefix, 0) != 0) continue;
+                const auto candidate = directory.substr(prefix.size());
+                if (!std::all_of(constraints.begin(), constraints.end(),
+                                 [&](const auto& constraint) {
+                                     return version_satisfies_constraint(candidate, constraint);
+                                 }))
+                    continue;
+                const auto installed = it->path() / name;
+                if (!parser_gnu_compiler_installed(installed)) continue;
+                if (selected.second.empty() || compare_versions(candidate, selected.second) > 0)
+                    selected = {installed, candidate};
+            }
+            if (error) user_config_error("Cannot inspect compiler runtime dependencies");
+        }
+        if (selected.first.empty())
+            user_config_error("Required GNU runtime for compiler is missing; reinstall " +
+                              config.name);
+        return selected;
+    }
+
+}  // namespace
+
+bool parser_gnu_compiler_installed(const std::filesystem::path& prefix) {
+    std::error_code error;
+    for (const char* file : {"bin/gcc", "lib64/libstdc++.so.6", "lib64/libgcc_s.so.1"})
+        if (!std::filesystem::is_regular_file(prefix / file, error)) return false;
+    const auto path = prefix.parent_path() / "state.yaml";
+    if (!std::filesystem::is_regular_file(path, error)) return false;
+    const auto state = cached_yaml_load(path)["state"];
+    if (!state.IsSequence()) return false;
+    return std::any_of(state.begin(), state.end(), [&](const auto& entry) {
+        return entry.IsScalar() && entry.Scalar() == prefix.filename().string();
+    });
+}
+
+void initialize_parser_runtime(UserConfigParserContext& context) {
+    const auto previous = context.current_package;
+    std::string selected_version;
+    for (const auto& package : context.packages) {
+        if (!gnu_compiler(*package.database_config)) continue;
+        if (!context.runtime_package.empty())
+            user_config_error("Multiple GNU compiler dependencies");
+        context.current_package = package.requested_name;
+        context.runtime_package = package.requested_name;
+        context.runtime_prefix  = parser_package_prefix(package.requested_name, context);
+        context.cxx_runtime     = context.runtime_prefix;
+        selected_version =
+            resolve_parser_scalar("${" + package.requested_name + ".version}", context);
+    }
+    if (!context.runtime_package.empty()) {
+        std::unordered_set<std::string> all;
+        for (const auto& package : context.packages) all.insert(package.requested_name);
+        std::vector<std::string> pending {context.runtime_package};
+        while (!pending.empty()) {
+            const auto name = pending.back();
+            pending.pop_back();
+            if (!context.runtime_build_inputs.insert(name).second) continue;
+            const auto found = context.package_indices.find(name);
+            if (found == context.package_indices.end()) continue;
+            const auto dependencies =
+                generate_package_dependencies(context.packages[found->second], context, all);
+            pending.insert(pending.end(), dependencies.begin(), dependencies.end());
+        }
+    }
+    if (!context.settings.finalize_runtime) {
+        context.current_package = previous;
+        return;
+    }
+    // A newer GNU build compiler may require symbols beyond a dependency's minimum.
+    for (const auto& package : context.packages) {
+        context.current_package    = package.requested_name;
+        const auto [name, version] = current_compiler(context);
+        if (version == "system") continue;
+        if (parser_compiler_kind(context) != "gnu") {
+            if (context.runtime_package.empty()) {
+                const auto requirement =
+                    compiler_runtime_dependency(*get_db_config(name, version), version, context);
+                if (!requirement.first.empty() &&
+                    (selected_version.empty() ||
+                     compare_versions(requirement.second, selected_version) >= 0)) {
+                    context.cxx_runtime = requirement.first;
+                    selected_version    = requirement.second;
+                }
+            }
+            continue;
+        }
+        if (selected_version.empty() || compare_versions(version, selected_version) > 0) {
+            selected_version    = version;
+            context.cxx_runtime = resolve_parser_scalar("${compiler.prefix}", context);
+        }
+    }
+    if (context.cxx_runtime.empty())
+        context.cxx_runtime = recorded_runtime(context.settings.install_prefix);
+    if (context.cxx_runtime.empty()) {
+        for (const auto& package : context.packages) {
+            if (package.database_config->type != PackageType::MPI) continue;
+            context.current_package = package.requested_name;
+            const auto root =
+                std::filesystem::path(parser_package_prefix(package.requested_name, context))
+                    .parent_path();
+            const auto runtime = recorded_runtime(root);
+            if (!runtime.empty()) {
+                context.cxx_runtime = runtime;
+                break;
+            }
+        }
+    }
+    context.current_package = previous;
+}
+
+bool parser_runtime_build_input(const UserConfigParserContext& context) {
+    return context.runtime_build_inputs.count(context.current_package) != 0;
+}
+
+std::filesystem::path parser_cxx_runtime(UserConfigParserContext& context) {
+    if (!parser_runtime_build_input(context) && !context.cxx_runtime.empty())
+        return context.cxx_runtime;
+    const auto [name, version] = current_compiler(context);
+    if (version != "system" && parser_compiler_kind(context) == "gnu")
+        return resolve_parser_scalar("${compiler.prefix}", context);
+    return context.settings.system_prefix;
+}
+
 std::string resolve_parser_scalar(const std::string& value, UserConfigParserContext& context) {
     std::string result   = value;
     std::size_t position = 0;
@@ -522,6 +752,8 @@ std::string parser_package_prefix(const std::string& package_name,
                 requested_name)
             .string();
     }
+    if (context.runtime_build_inputs.count(requested_name) && !context.runtime_prefix.empty())
+        return (context.runtime_prefix.parent_path() / requested_name).string();
     return (context.settings.install_prefix / requested_name).string();
 }
 

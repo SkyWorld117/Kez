@@ -15,6 +15,25 @@ env_name=$(basename "$target_env")
 
 printf '#%%Module1.0\n'
 printf 'module-whatis "Loads the %s Kez environment"\n' "$env_name"
+if [[ -f $target_env/.kez-runtime-identity ]]; then
+    profile_system=
+    while IFS='=' read -r key value; do
+        if [[ $key == system ]]; then profile_system=$value; fi
+    done < "$target_env/.kez-runtime-identity"
+    # Paths in identity files are literal Tcl arguments, including dollar and
+    # bracket characters. Existing module users need no initialized Kez shell.
+    tcl_quote() {
+        local value=$1
+        value=${value//\\/\\\\}; value=${value//\"/\\\"}
+        value=${value//\$/\\\$}; value=${value//\[/\\[}; value=${value//\]/\\]}
+        printf '"%s"' "$value"
+    }
+    printf 'if {[module-info mode load]} {\n  if {[catch {exec '
+    tcl_quote "$profile_system/bin/kez_runtime"
+    printf ' check-profile '; tcl_quote "$target_env"
+    printf ' --system '; tcl_quote "$profile_system"
+    printf '} message]} {error $message}\n}\n'
+fi
 
 # We iterate over all package subdirectories in deterministic order. Hidden
 # executor directories and the explicitly handled .venv are excluded.

@@ -42,7 +42,9 @@
  * The `recipe` section records the resolved dependency graph and abstract-package
  * selections.
  * Package patch entries are selected from the package-local ``patches/_rules.yaml``
- * using the resolved version, and inherit the default enabled state declared there.
+ * using the resolved version. Recipe-style conditions are evaluated against the
+ * generated options, environment and versions, and emitted as editable booleans.
+ * Explicit user choices are preserved when parsing the generated configuration.
  *
  * @param package_names  Non-empty list of top-level package names (keys in
  *                       `database/<pkg>/latest.yaml`) to include in the config.

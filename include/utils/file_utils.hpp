@@ -28,6 +28,7 @@ std::string read_file(const std::string& path);
 /**
  * @brief Write content to a file.
  *
+ * Creates missing parent directories before opening the file.
  * Opens the file at the given path and writes the provided content to it.
  * If the file cannot be opened for writing, an error message is printed and
  * the program terminates with a non-zero exit code.

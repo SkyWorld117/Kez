@@ -17,8 +17,14 @@ std::string read_file(const std::string& path) {
 }
 
 void write_file(const std::filesystem::path& path, std::string_view content) {
+    if (path.has_parent_path()) fs_create_dirs(path.parent_path());
     std::ofstream file(path);
     file << content;
+    file.close();
+    if (!file) {
+        ERROR("Failed to write file: " + path.string());
+        exit(EXIT_FAILURE);
+    }
 }
 
 void write_yaml(const YAML::Node& node, const std::string& path) {

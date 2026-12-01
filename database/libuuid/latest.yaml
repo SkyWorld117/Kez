@@ -1,0 +1,11 @@
+---
+recipe:
+    name: libuuid
+    description: UUID API from the system bootstrap
+    type: system
+
+    properties:
+        lib: ${libuuid.prefix}/lib
+        libs:
+            default: -luuid
+        include: ${libuuid.prefix}/include

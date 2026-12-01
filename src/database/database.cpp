@@ -76,24 +76,18 @@ namespace {
         return versions;
     }
 
-    /**
-     * @brief Check whether a single version satisfies a constraint.
-     *
-     * @param version  The version to test.
-     * @param constraint  The constraint (operator + version) to apply.
-     * @return true if the version satisfies the constraint.
-     */
-    bool version_satisfies(const std::string& version, const DependencyConstraint& constraint) {
-        const int cmp = compare_versions(version, constraint.version);
-        if (constraint.op == ">=") return cmp >= 0;
-        if (constraint.op == ">") return cmp > 0;
-        if (constraint.op == "<=") return cmp <= 0;
-        if (constraint.op == "<") return cmp < 0;
-        if (constraint.op == "==") return cmp == 0;
-        return false;  // Unknown operator — should not reach here.
-    }
-
 }  // namespace
+
+bool version_satisfies_constraint(const std::string& version,
+                                  const DependencyConstraint& constraint) {
+    const int cmp = compare_versions(version, constraint.version);
+    if (constraint.op == ">=") return cmp >= 0;
+    if (constraint.op == ">") return cmp > 0;
+    if (constraint.op == "<=") return cmp <= 0;
+    if (constraint.op == "<") return cmp < 0;
+    if (constraint.op == "==") return cmp == 0;
+    return false;
+}
 
 PackageConfigPtr get_db_config(const std::string& package_name, const std::string& version) {
     std::string cache_key = package_name + "@" + version;
@@ -179,7 +173,7 @@ std::string resolve_dependency_version(const std::string& package_name,
     for (const std::string& version : candidates) {
         bool ok = true;
         for (const DependencyConstraint& constraint : constraints) {
-            if (!version_satisfies(version, constraint)) {
+            if (!version_satisfies_constraint(version, constraint)) {
                 ok = false;
                 break;
             }

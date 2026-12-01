@@ -273,8 +273,53 @@ synchronize() {
         rebuild=false
     fi
 
+    local system_prefix=${KEZ_SYSTEM:-}
+    if [[ -z $system_prefix ]]; then
+        : "${KEZ_WORKDIR:?KEZ_WORKDIR is required to locate the private runtime}"
+        system_prefix="$KEZ_WORKDIR/$(yq -r '.paths.system' "$KEZ_HOME/manifest.yaml")"
+    fi
+    local cxx_runtime=$system_prefix
+    if [[ -f $target_env/.kez-runtime-identity ]]; then
+        local identity_line
+        while IFS= read -r identity_line; do
+            if [[ $identity_line == cxx_runtime=* ]]; then
+                cxx_runtime=${identity_line#cxx_runtime=}
+                break
+            fi
+        done < "$target_env/.kez-runtime-identity"
+    fi
+    "${KEZ_HOME}/bin/kez_runtime" check-profile "$target_env" --system "$system_prefix" \
+        --cxx-runtime-root "$cxx_runtime"
     if [[ $rebuild == true ]]; then
         rebuild_virtual_environment "$base_python" "$uv"
+        local -a runtime_args=(--allow-root "$target_env"
+            --cxx-runtime-root "$cxx_runtime" --profile-root "$target_env")
+        if [[ -n ${KEZ_WORKDIR:-} ]]; then
+            runtime_args+=(--allow-root "$KEZ_WORKDIR")
+            local vendors_prefix
+            vendors_prefix=$(yq -r '.paths.vendors' "$KEZ_HOME/manifest.yaml")
+            if [[ $vendors_prefix != /* ]]; then
+                vendors_prefix="$KEZ_WORKDIR/$vendors_prefix"
+            fi
+            runtime_args+=(--allow-root "$vendors_prefix" --import-root "$vendors_prefix")
+            if [[ -f ${KEZ_WORKDIR}/config.yaml ]]; then
+                local external_name external_prefix
+                while IFS=$'\t' read -r external_name external_prefix; do
+                    [[ -n $external_prefix ]] || continue
+                    runtime_args+=(--external "$external_name"
+                        --external-directory "$external_prefix/lib"
+                        --external-directory "$external_prefix/lib64")
+                done < <(yq -r '.settings.external // {} | to_entries[] |
+                    select(.value.prefix != null and .value.prefix != "") |
+                    [.key, .value.prefix] | @tsv' "${KEZ_WORKDIR}/config.yaml")
+            fi
+        fi
+        # Give this environment its own ELF interpreter so its GNU runtime can
+        # be loaded before extension plugins, without changing the shared base.
+        "${KEZ_HOME}/bin/kez_runtime" materialize-python "$target_env/.venv"
+        "${KEZ_HOME}/bin/kez_runtime" \
+            finalize "$target_env/.venv" --system "$system_prefix" \
+            "${runtime_args[@]}"
         success "Synchronized Python virtual environment: $target_env/.venv"
     elif [[ -f $target_env/.kez-python/resolved.txt ]]; then
         cp -- "$target_env/.kez-python/resolved.txt" "$stage_dir/resolved.txt"

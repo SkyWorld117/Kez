@@ -1,0 +1,32 @@
+---
+patches:
+    - name: cccl-host-fpclassify.patch
+      enabled:
+          default: true
+      versions:
+          - '>=13.3'
+          - <13.4
+    - name: cccl-host-cmath.patch
+      enabled:
+          default: true
+      versions:
+          - '>=12.9'
+          - <13.0
+    - name: glibc-2.41-math-functions.patch
+      enabled:
+          default: false
+          conditions:
+              - condition: version ${glibc.version}>=2.41
+                value: true
+      versions:
+          - '>=12.4'
+          - <13.0
+    - name: glibc-2.42-rsqrt.patch
+      enabled:
+          default: false
+          conditions:
+              - condition: version ${glibc.version}>=2.42
+                value: true
+      versions:
+          - '>=12.4'
+          - <13.0

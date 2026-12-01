@@ -13,6 +13,7 @@
 #include <uconf_generator/configurations_filter.hpp>
 #include <uconf_generator/stages_filter.hpp>
 #include <uconf_generator/uconf_generator.hpp>
+#include <uconf_parser/user_config_parser.hpp>
 #include <ui/ui_utils.hpp>
 #include <unordered_set>
 #include <utils/bash_utils.hpp>
@@ -126,14 +127,15 @@ namespace {
         }
     }
 
-    void append_package_config(YAML::Node& output, const PackageConfig& package,
+    bool append_package_config(YAML::Node& output, const PackageConfig& package,
                                const std::vector<std::string>& all_dependencies,
                                const std::unordered_set<std::string>& all_dependency_set,
                                const std::unordered_set<std::string>& target_packages,
                                const AbstractPackageSelections& abstract_packages,
                                const InteractiveOptionSelections& option_selections,
                                const std::string& default_compiler,
-                               const std::string& resolved_version = "") {
+                               const std::string& resolved_version = "",
+                               bool explicit_version               = false) {
         YAML::Node package_output(YAML::NodeType::Map);
         std::string selected_version;
         if (package.description.has_value()) {
@@ -145,11 +147,11 @@ namespace {
             selected_version = (resolved_version.empty() || resolved_version == "latest")
                                    ? package.source->releases.front().version
                                    : resolved_version;
-            if (package.type == PackageType::MPI) {
+            if (!explicit_version && package.type == PackageType::MPI) {
                 std::string existing =
                     get_latest_existing_version(package.name, "mpis", PackageType::MPI);
                 if (!existing.empty()) selected_version = existing;
-            } else if (package.type == PackageType::Vendor) {
+            } else if (!explicit_version && package.type == PackageType::Vendor) {
                 std::string existing =
                     get_latest_existing_version(package.name, "vendors", PackageType::Vendor);
                 if (!existing.empty()) selected_version = existing;
@@ -158,27 +160,35 @@ namespace {
         }
         if (package.type != PackageType::Vendor && package.type != PackageType::External &&
             package.toolchain() != Toolchain::Python) {
-            package_output["compiler"] = default_compiler;
+            // A compiler required by another package must bootstrap independently
+            // of that consumer (which may itself be a vendor compiler).
+            package_output["compiler"] =
+                package.type == PackageType::Compiler && !target_packages.count(package.name)
+                    ? "system"
+                    : default_compiler;
         }
 
         const std::vector<PatchRule> patches = applicable_patch_rules(package, selected_version);
+        bool conditional_patches             = false;
         if (!patches.empty()) {
             YAML::Node patch_output(YAML::NodeType::Sequence);
             for (const PatchRule& patch : patches) {
                 YAML::Node item(YAML::NodeType::Map);
-                item["name"]    = patch.name;
-                item["enabled"] = patch.enabled;
+                item["name"]        = patch.name;
+                item["enabled"]     = patch.enabled.default_value.value_or(false);
+                conditional_patches = conditional_patches || !patch.enabled.conditions.empty();
                 patch_output.push_back(item);
             }
             package_output["patches"] = patch_output;
         }
 
-        const bool include_build =
-            (package.type != PackageType::Compiler && package.type != PackageType::MPI) ||
-            target_packages.find(package.name) != target_packages.end();
+        const bool include_build = package.type != PackageType::MPI ||
+                                   target_packages.find(package.name) != target_packages.end();
         if (include_build && package.build.has_value()) {
             const std::optional<Build> build = uconf_generator::transformed_build(
-                package, all_dependency_set, abstract_packages, default_compiler);
+                package, all_dependency_set, abstract_packages,
+                package_output["compiler"] ? package_output["compiler"].as<std::string>()
+                                           : default_compiler);
             YAML::Node build_output(YAML::NodeType::Map);
             if (build->configurations.has_value()) {
                 YAML::Node configurations = filtered_configurations(
@@ -203,6 +213,7 @@ namespace {
         }
 
         output["kez"][package.name] = package_output;
+        return conditional_patches;
     }
 }  // namespace
 
@@ -287,6 +298,7 @@ YAML::Node gen_user_config(const std::vector<std::string>& package_names, bool i
         resolved_targets(roots, abstract_packages);
     const std::unordered_set<std::string> all_dependency_set(all_dependencies.begin(),
                                                              all_dependencies.end());
+    bool conditional_patches = false;
     for (const std::string& dependency : dependencies) {
         // Use the version that was resolved during dependency resolution.
         // If no version was explicitly resolved, "latest" is the default.
@@ -294,9 +306,15 @@ YAML::Node gen_user_config(const std::vector<std::string>& package_names, bool i
         const std::string ver =
             version_it == resolution.package_versions.end() ? "latest" : version_it->second;
         const PackageConfigPtr package = get_db_config(dependency, ver);
-        append_package_config(output, *package, all_dependencies, all_dependency_set,
-                              target_packages, abstract_packages, option_selections,
-                              default_compiler, ver);
+        const bool package_conditions  = append_package_config(
+            output, *package, all_dependencies, all_dependency_set, target_packages,
+            abstract_packages, option_selections, default_compiler, ver,
+            version_it != resolution.package_versions.end());
+        conditional_patches = conditional_patches || package_conditions;
+    }
+    if (conditional_patches) {
+        resolve_generated_patch_defaults(
+            output, load_user_config_parser_settings(get_env_var("KEZ_WORKDIR")));
     }
     return output;
 }

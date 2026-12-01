@@ -18,6 +18,7 @@
 #include <fstream>
 #include <optional>
 #include <rebuild/rebuild.hpp>
+#include <runtime/elf_runtime.hpp>
 #include <string>
 #include <uconf_generator/uconf_generator.hpp>
 #include <uconf_parser/user_config_parser.hpp>
@@ -134,6 +135,7 @@ recipe:
 
         UserConfigParserSettings settings() const {
             UserConfigParserSettings result;
+            result.finalize_runtime = false;
             result.install_prefix   = "/opt/env";
             result.kez_home         = path_;
             result.system_prefix    = "/opt/system";
@@ -155,8 +157,8 @@ recipe:
         /// @param package The package whose prefix is cleaned.
         /// @return The rendered command appended to that package's plan.
         std::string drop_libtool_archives(const std::string& package) const {
-            return "bash '" + (path_ / "tools" / "drop_libtool_archives.sh").string() +
-                   "' '/opt/env/" + package + "'";
+            return "'" + (path_ / "bin" / "kez_runtime").string() + "' drop-libtool '/opt/env/" +
+                   package + "'";
         }
 
         std::filesystem::path path_;
@@ -481,6 +483,141 @@ recipe:
                                         " && " + plan[0].commands[2];
         ASSERT_EQ(std::system(apply_patch.c_str()), 0);
         EXPECT_EQ(read_file((build_dir / "source" / "message.txt").string()), "after\n");
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase,
+           AppliesVendorPatchesAfterInstallAndPreservesUserChoice) {
+        write_file(path_ / "manifest.yaml", "paths:\n  vendors: " + (path_ / "vendors").string() +
+                                                "\nsystem-stack:\n  gcc: 11.5.0\n");
+        const auto local_source = path_ / "local vendor";
+        write_file(local_source / "message.txt", "before\n");
+        write_package("vendor", R"(
+recipe:
+  name: vendor
+  type: vendor
+  source:
+    type: script
+    releases:
+      - version: '1.0'
+        url: https://example.invalid/vendor.run
+  build:
+    postprocessing: |-
+      mkdir -p ${vendor.prefix}/targets/test/include
+      mkdir -p ${vendor.prefix}/bin
+      cp /usr/bin/true ${vendor.prefix}/bin/probe
+      if [ ! -f ${vendor.prefix}/targets/test/include/message.txt ]; then
+        cp message.txt ${vendor.prefix}/targets/test/include/message.txt
+      fi
+      ln -sfn targets/test/include ${vendor.prefix}/include
+)");
+        write_file(path_ / "database/vendor/patches/fix.patch", R"(--- a/include/message.txt
++++ b/include/message.txt
+@@ -1 +1 @@
+-before
++after
+)");
+        write_file(path_ / "database/vendor/patches/_rules.yaml", R"(
+patches:
+  - name: fix.patch
+    enabled: true
+)");
+        write_file(path_ / "vendors/vendor-2.0/existing", "installed\n");
+        YAML::Node config = gen_user_config({"vendor"}, false, "system", {{"vendor", "1.0"}});
+        EXPECT_EQ(config["kez"]["vendor"]["version"].as<std::string>(), "1.0");
+        config["kez"]["vendor"]["version"] = "1.0@" + local_source.string();
+        auto parser_settings               = settings();
+        parser_settings.finalize_runtime   = true;
+        parser_settings.kez_home           = KEZ_SOURCE_DIR;
+        parser_settings.system_prefix      = std::getenv("KEZ_SYSTEM");
+        parser_settings.vendors_prefix     = path_ / "vendors";
+        const auto message                 = path_ / "vendors/vendor-1.0/include/message.txt";
+        auto execute                       = [&](const YAML::Node& selected, int attempt) {
+            const auto plan = parse_user_config(selected, parser_settings);
+            EXPECT_EQ(plan.size(), 1U);
+            const auto work = path_ / ("vendor-work-" + std::to_string(attempt));
+            std::filesystem::create_directories(work);
+            std::string script = "set -e; cd " + shell_single_quote(work.string()) + "\n";
+            for (const auto& package : plan) {
+                for (const auto& command : package.commands) script += command + "\n";
+            }
+            EXPECT_EQ(std::system(("bash -c " + shell_single_quote(script)).c_str()), 0);
+        };
+        execute(config, 0);
+        EXPECT_EQ(read_file(message.string()), "after\n");
+        const auto probe    = path_ / "vendors/vendor-1.0/bin/probe";
+        const auto binary   = read_runtime_elf(probe);
+        const auto original = read_runtime_elf("/usr/bin/true");
+        EXPECT_EQ(binary.interpreter, original.interpreter);
+        EXPECT_EQ(binary.no_default_lib, original.no_default_lib);
+        EXPECT_EQ(binary.rpath, original.rpath);
+        EXPECT_EQ(std::system(shell_single_quote(probe.string()).c_str()), 0);
+
+        // Reusing a dependency must not reinstall it or fail on the same patch.
+        YAML::Node dependency           = YAML::Clone(config);
+        dependency["recipe"]["targets"] = YAML::Node(YAML::NodeType::Sequence);
+        execute(dependency, 1);
+        EXPECT_EQ(read_file(message.string()), "after\n");
+
+        // Some proprietary installers retain existing headers on reinstall.
+        // An explicit rebuild must reverse a disabled patch even in that case.
+        config["kez"]["vendor"]["patches"][0]["enabled"] = false;
+        execute(config, 2);
+        EXPECT_EQ(read_file(message.string()), "before\n");
+        execute(config, 3);
+        EXPECT_EQ(read_file(message.string()), "before\n");
+        config["kez"]["vendor"]["patches"][0]["enabled"] = true;
+        execute(config, 4);
+        EXPECT_EQ(read_file(message.string()), "after\n");
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, FinalizesOwnedRuntimeAndDeclaresHardwareImports) {
+        write_package("rdma-core", "recipe: {name: rdma-core, type: external}\n");
+        write_package("application", R"(
+recipe:
+  name: application
+  type: package
+  dependencies: [rdma-core]
+  build:
+    postprocessing: echo installed
+  properties:
+    lib: ${application.prefix}/lib64
+)");
+        auto parser_settings                           = settings();
+        parser_settings.finalize_runtime               = true;
+        parser_settings.external_packages["rdma-core"] = {"/usr", "51.0"};
+        const auto plan =
+            parse_user_config(gen_user_config({"application"}, false, "system"), parser_settings);
+        ASSERT_EQ(plan.size(), 1U);
+        const std::string& finalize = plan[0].commands.back();
+        EXPECT_NE(finalize.find("bin/kez_runtime' finalize"), std::string::npos);
+        EXPECT_EQ(finalize.find("elf_runtime.py"), std::string::npos);
+        EXPECT_NE(finalize.find("--library-directory '/opt/env/application/lib64'"),
+                  std::string::npos);
+        EXPECT_NE(finalize.find("--external 'rdma-core'"), std::string::npos);
+        EXPECT_NE(finalize.find("--external-directory '/usr/lib64'"), std::string::npos);
+        EXPECT_EQ(finalize.find("--vendor"), std::string::npos);
+        EXPECT_NE(finalize.find("--import-root '"), std::string::npos);
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, PreservesSiteImportsForReusedToolchains) {
+        write_package("application", R"(
+recipe:
+  name: application
+  type: package
+  build:
+    postprocessing: echo installed
+)");
+        auto parser_settings                           = settings();
+        parser_settings.finalize_runtime               = true;
+        parser_settings.external_packages["rdma-core"] = {"/site/rdma", "51.0"};
+        parser_settings.external_packages["gdrcopy"]   = {"", ""};
+        const auto plan =
+            parse_user_config(gen_user_config({"application"}, false, "system"), parser_settings);
+        ASSERT_EQ(plan.size(), 1U);
+        const auto& finalize = plan[0].commands.back();
+        EXPECT_NE(finalize.find("--external 'rdma-core'"), std::string::npos);
+        EXPECT_NE(finalize.find("--external-directory '/site/rdma/lib64'"), std::string::npos);
+        EXPECT_EQ(finalize.find("--external 'gdrcopy'"), std::string::npos);
     }
 
     TEST_F(TemporaryUserConfigParserDatabase, ResolvesPythonEnvironmentTemplatesAndPlanMetadata) {
@@ -1706,6 +1843,382 @@ recipe:
         ASSERT_EQ(plan.size(), 1U);
         EXPECT_NE(std::find(plan[0].commands.begin(), plan[0].commands.end(), "echo 2"),
                   plan[0].commands.end());
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, ResolvesMinorVersionInVendorLibraryDirectory) {
+        write_package("vendor", R"(
+recipe:
+  name: vendor
+  type: vendor
+  source:
+    type: tarball
+    releases:
+      - version: 2026.1.0.192
+        url: https://example.invalid/vendor.tar.gz
+  build:
+    postprocessing: echo ${vendor.lib}
+  properties:
+    lib: ${vendor.prefix}/${vendor.version.major}.${vendor.version.minor}/lib
+)");
+        const auto config = gen_user_config({"vendor"}, false, "system");
+        const auto plan   = parse_user_config(config, settings());
+        ASSERT_EQ(plan.size(), 1U);
+        const std::string expected =
+            "echo " + (settings().vendors_prefix / "vendor-2026.1.0.192/2026.1/lib").string();
+        EXPECT_NE(std::find(plan[0].commands.begin(), plan[0].commands.end(), expected),
+                  plan[0].commands.end());
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase,
+           RendersPrivateVendorCompilerWrappersAndRuntimePolicy) {
+        write_package("vendor", R"(
+recipe:
+  name: vendor
+  type: vendor
+  properties:
+    runtime_kind: nvhpc
+    c: ${vendor.prefix}/bin/nvc
+    cxx: ${vendor.prefix}/bin/nvc++
+    fort: ${vendor.prefix}/bin/nvfortran
+)");
+        write_package("probe", R"(
+recipe:
+  name: probe
+  type: package
+  build:
+    postprocessing: ${compiler.c} source.c -o ${probe.prefix}/probe
+)");
+        auto config                        = gen_user_config({"probe"}, false, "system");
+        config["kez"]["probe"]["compiler"] = "vendor@1.0";
+        auto selected                      = settings();
+        selected.finalize_runtime          = true;
+        const auto plan                    = parse_user_config(config, selected);
+        ASSERT_EQ(plan.size(), 1U);
+        std::string all;
+        for (const auto& command : plan[0].commands) all += command + "\n";
+        EXPECT_NE(all.find("create-toolchain '/opt/env/.kez/toolchains/vendor-1.0'"),
+                  std::string::npos);
+        EXPECT_NE(all.find("--compiler-kind 'nvhpc'"), std::string::npos);
+        EXPECT_NE(all.find("/opt/env/.kez/toolchains/vendor-1.0/bin/cc source.c"),
+                  std::string::npos);
+        EXPECT_NE(all.find("--cxx-runtime-root '/opt/system'"), std::string::npos);
+        EXPECT_NE(all.find("--profile-root '/opt/env'"), std::string::npos);
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, PrebuiltClangCompilerUsesVendorPolicyInCompilers) {
+        write_package("aocc", R"(
+recipe:
+  name: aocc
+  type: compiler
+  source:
+    type: script
+    releases:
+      - version: '6.0'
+  build:
+    postprocessing: echo installed
+  properties:
+    runtime_kind: clang
+    runtime_policy: vendor
+    runtime_skip_foreign: true
+)");
+        auto selected             = settings();
+        selected.finalize_runtime = true;
+        const auto plan = parse_user_config(gen_user_config({"aocc"}, false, "system"), selected);
+        ASSERT_EQ(plan.size(), 1U);
+        const auto& finalize = plan[0].commands.back();
+        EXPECT_NE(finalize.find("finalize '/opt/compilers/aocc-6.0/aocc'"), std::string::npos);
+        EXPECT_NE(finalize.find("--vendor --skip-foreign"), std::string::npos);
+        EXPECT_EQ(finalize.find("--profile-root"), std::string::npos);
+
+        write_package("probe", R"(
+recipe:
+  name: probe
+  type: package
+  build:
+    postprocessing: ${compiler.c} probe.c
+)");
+        auto config                        = gen_user_config({"probe"}, false, "system");
+        config["kez"]["probe"]["compiler"] = "aocc@6.0";
+        const auto consumer                = parse_user_config(config, selected);
+        ASSERT_EQ(consumer.size(), 1U);
+        EXPECT_NE(consumer[0].commands[1].find("--compiler-kind 'clang'"), std::string::npos);
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, ForeignAssetOptOutRequiresVendorPolicy) {
+        write_package("probe", R"(
+recipe:
+  name: probe
+  type: package
+  build:
+    postprocessing: echo installed
+  properties:
+    runtime_skip_foreign: true
+)");
+        auto selected             = settings();
+        selected.finalize_runtime = true;
+        const auto config         = gen_user_config({"probe"}, false, "system");
+        EXPECT_EXIT(parse_user_config(config, selected), testing::ExitedWithCode(EXIT_FAILURE),
+                    "runtime_skip_foreign requires vendor policy");
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, CompilerDependencyBuildsInCompilersBeforeConsumers) {
+        write_package("helper", R"(
+recipe:
+  name: helper
+  type: package
+  build:
+    postprocessing: echo helper ${helper.prefix}
+)");
+        write_package("gcc", R"(
+recipe:
+  name: gcc
+  type: compiler
+  dependencies: [helper]
+  source:
+    type: script
+    releases:
+      - version: 16.2.0
+      - version: 12.4.0
+  build:
+    postprocessing: echo compiler ${gcc.prefix}
+  properties:
+    runtime_kind: gnu
+    lib: ${gcc.prefix}/lib64
+)");
+        write_package("sdk", R"(
+recipe:
+  name: sdk
+  type: vendor
+  dependencies: [gcc@>=13.2.0]
+  source:
+    type: script
+    releases:
+      - version: '1.0'
+  build:
+    postprocessing: echo sdk
+)");
+        write_package("probe", R"(
+recipe:
+  name: probe
+  type: package
+  dependencies: [sdk]
+  build:
+    postprocessing: echo probe
+)");
+        write_file(path_ / "manifest.yaml", "system-stack:\n  gcc: 11.5.0\npaths:\n  vendors: " +
+                                                (path_ / "vendors").string() + "\n");
+        const auto config = gen_user_config({"probe"}, false, "system");
+        EXPECT_EQ(config["kez"]["gcc"]["version"].Scalar(), "16.2.0");
+        EXPECT_EQ(config["kez"]["gcc"]["compiler"].Scalar(), "system");
+        auto selected             = settings();
+        selected.finalize_runtime = true;
+        const auto plan           = parse_user_config(config, selected);
+        const auto provider = std::find_if(plan.begin(), plan.end(),
+                                           [](const auto& item) { return item.package == "gcc"; });
+        const auto helper = std::find_if(plan.begin(), plan.end(),
+                                         [](const auto& item) { return item.package == "helper"; });
+        const auto probe  = std::find_if(plan.begin(), plan.end(),
+                                         [](const auto& item) { return item.package == "probe"; });
+        ASSERT_NE(provider, plan.end());
+        ASSERT_NE(helper, plan.end());
+        ASSERT_NE(probe, plan.end());
+        EXPECT_NE(std::find(provider->dependencies.begin(), provider->dependencies.end(), "helper"),
+                  provider->dependencies.end());
+        EXPECT_TRUE(helper->dependencies.empty());
+        EXPECT_EQ(helper->state_prefix, "/opt/compilers/gcc-16.2.0");
+        EXPECT_EQ(provider->state_prefix, helper->state_prefix);
+        EXPECT_TRUE(probe->state_prefix.empty());
+        EXPECT_NE(std::find(probe->dependencies.begin(), probe->dependencies.end(), "gcc"),
+                  probe->dependencies.end());
+        std::string helper_commands, probe_commands, provider_commands;
+        for (const auto& command : helper->commands) helper_commands += command + "\n";
+        for (const auto& command : probe->commands) probe_commands += command + "\n";
+        for (const auto& command : provider->commands) provider_commands += command + "\n";
+        EXPECT_NE(helper_commands.find("--cxx-runtime-root '/opt/system'"), std::string::npos);
+        EXPECT_EQ(helper_commands.find("--profile-root"), std::string::npos);
+        EXPECT_NE(probe_commands.find("--cxx-runtime-root '/opt/compilers/gcc-16.2.0/gcc'"),
+                  std::string::npos);
+        EXPECT_NE(provider_commands.find("--cxx-runtime-root '/opt/compilers/gcc-16.2.0/gcc'"),
+                  std::string::npos);
+        EXPECT_NE(provider_commands.find("echo compiler /opt/compilers/gcc-16.2.0/gcc"),
+                  std::string::npos);
+        EXPECT_EQ(provider_commands.find("--allow-root '/opt/env'"), std::string::npos);
+        EXPECT_NE(helper_commands.find("echo helper /opt/compilers/gcc-16.2.0/helper"),
+                  std::string::npos);
+
+        // Reusing the compiler audits it without rebuilding it or its prerequisites.
+        selected.compilers_prefix = path_ / "compilers";
+        const auto installed      = selected.compilers_prefix / "gcc-16.2.0";
+        write_file(installed / "gcc/bin/gcc", "installed\n");
+        // A driver left behind by a failed installation is not reusable.
+        const auto partial = parse_user_config(config, selected);
+        EXPECT_TRUE(std::any_of(partial.begin(), partial.end(),
+                                [](const auto& item) { return item.package == "helper"; }));
+        write_file(installed / "gcc/lib64/libstdc++.so.6", "");
+        write_file(installed / "gcc/lib64/libgcc_s.so.1", "");
+        write_file(installed / "state.yaml", "state:\n  - gcc\n");
+        const auto reused = parse_user_config(config, selected);
+        EXPECT_EQ(std::count_if(reused.begin(), reused.end(),
+                                [](const auto& item) { return item.package == "helper"; }),
+                  0);
+        const auto compiler = std::find_if(reused.begin(), reused.end(),
+                                           [](const auto& item) { return item.package == "gcc"; });
+        ASSERT_NE(compiler, reused.end());
+        ASSERT_EQ(compiler->commands.size(), 1U);
+        EXPECT_NE(compiler->commands.front().find("bin/kez_runtime' finalize"), std::string::npos);
+        EXPECT_EXIT(gen_user_config({"probe", "gcc"}, false, "system", {{"gcc", "12.4.0"}}),
+                    testing::ExitedWithCode(EXIT_FAILURE), ".*");
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, IncrementalBuildRetainsRecordedRuntime) {
+        write_package("probe", R"(
+recipe:
+  name: probe
+  type: package
+  build:
+    postprocessing: echo probe
+)");
+        auto selected             = settings();
+        selected.finalize_runtime = true;
+        selected.install_prefix   = path_ / "consumer";
+        std::filesystem::create_directories(selected.install_prefix);
+        write_file(selected.install_prefix / ".kez-runtime-identity",
+                   "cxx_runtime=/opt/compilers/gcc-16.2.0/gcc\n");
+        const auto plan = parse_user_config(gen_user_config({"probe"}, false, "system"), selected);
+        ASSERT_EQ(plan.size(), 1U);
+        std::string commands;
+        for (const auto& command : plan[0].commands) commands += command + "\n";
+        EXPECT_NE(commands.find("--cxx-runtime-root '/opt/compilers/gcc-16.2.0/gcc'"),
+                  std::string::npos);
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, ReusedCompilerCombinesTransitiveGccConstraints) {
+        write_package("gcc", R"(
+recipe:
+  name: gcc
+  type: compiler
+  source:
+    type: script
+    releases:
+      - version: 16.2.0
+      - version: 14.3.0
+      - version: 12.4.0
+  properties:
+    runtime_kind: gnu
+)");
+        write_package("sdk", R"(
+recipe:
+  name: sdk
+  type: vendor
+  dependencies: [gcc@>=13.2.0, upper-bound]
+)");
+        write_package("upper-bound", R"(
+recipe:
+  name: upper-bound
+  type: package
+  dependencies: [gcc@<16.0.0]
+)");
+        write_package("vendor-compiler", R"(
+recipe:
+  name: vendor-compiler
+  type: vendor
+  dependencies: [sdk]
+  properties:
+    parent: sdk
+    prefix: ${sdk.prefix}/compiler
+    runtime_kind: intel
+    c: ${vendor-compiler.prefix}/bin/icx
+)");
+        write_package("probe", R"(
+recipe:
+  name: probe
+  type: package
+  build:
+    postprocessing: ${compiler.c} source.c
+)");
+        auto config                        = gen_user_config({"probe"}, false, "system");
+        config["kez"]["probe"]["compiler"] = "vendor-compiler@1.0";
+        auto selected                      = settings();
+        selected.finalize_runtime          = true;
+        selected.compilers_prefix          = path_ / "installed-compilers";
+        const auto runtime                 = selected.compilers_prefix / "gcc-14.3.0/gcc";
+        for (const auto& version : {"12.4.0", "14.3.0", "16.2.0"}) {
+            const auto lib =
+                selected.compilers_prefix / (std::string("gcc-") + version) / "gcc/lib64";
+            std::filesystem::create_directories(lib);
+            write_file(lib / "libstdc++.so.6", "");
+            write_file(lib / "libgcc_s.so.1", "");
+            write_file(lib.parent_path() / "bin/gcc", "");
+            write_file(lib.parent_path().parent_path() / "state.yaml", "state:\n  - gcc\n");
+        }
+        const auto plan = parse_user_config(config, selected);
+        ASSERT_EQ(plan.size(), 1U);
+        std::string commands;
+        for (const auto& command : plan[0].commands) commands += command + "\n";
+        EXPECT_NE(commands.find("--cxx-runtime-root '" + runtime.string() + "'"),
+                  std::string::npos);
+        std::filesystem::remove_all(runtime);
+        EXPECT_EXIT(parse_user_config(config, selected), testing::ExitedWithCode(EXIT_FAILURE),
+                    "Required GNU runtime for compiler is missing");
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, ReusedVendorStagesItsSourceDependencyLibraries) {
+        write_package("loader", R"(
+recipe:
+  name: loader
+  type: package
+  build:
+    postprocessing: echo build-loader
+  properties:
+    lib: ${loader.prefix}/lib
+)");
+        write_package("sdk", R"(
+recipe:
+  name: sdk
+  type: vendor
+  dependencies: [loader]
+  source:
+    type: tarball
+    releases:
+      - version: '1.0'
+        url: https://example.invalid/sdk.tar.gz
+  build:
+    postprocessing: echo install-sdk
+  properties:
+    runtime_libraries: ${loader.lib}/libloader.so.1
+)");
+        auto selected             = settings();
+        selected.finalize_runtime = true;
+        selected.vendors_prefix   = path_ / "vendors";
+        std::filesystem::create_directories(selected.vendors_prefix / "sdk-1.0");
+        auto config                 = gen_user_config({"sdk"}, false, "system");
+        config["recipe"]["targets"] = YAML::Node(YAML::NodeType::Sequence);
+        const auto plan             = parse_user_config(config, selected);
+        ASSERT_EQ(plan.size(), 2U);
+        EXPECT_EQ(plan.back().dependencies, std::vector<std::string> {"loader"});
+        ASSERT_EQ(plan.back().commands.size(), 1U);
+        EXPECT_NE(
+            plan.back().commands[0].find("--vendor-library '/opt/env/loader/lib/libloader.so.1'"),
+            std::string::npos);
+        EXPECT_EQ(plan.back().commands[0].find("install-sdk"), std::string::npos);
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, RejectsMissingMinorVersionComponent) {
+        write_package("mypkg", R"(
+recipe:
+  name: mypkg
+  type: package
+  source:
+    type: tarball
+    releases:
+      - version: latest
+        url: https://example.invalid/mypkg.tar.gz
+  build:
+    postprocessing: echo ${mypkg.version.minor}
+)");
+        const auto config = gen_user_config({"mypkg"}, false, "system");
+        EXPECT_EXIT(parse_user_config(config, settings()), testing::ExitedWithCode(EXIT_FAILURE),
+                    "has no minor version component");
     }
 
     TEST_F(TemporaryUserConfigParserDatabase, ResolvesVersionMajorWithSingleComponentVersion) {

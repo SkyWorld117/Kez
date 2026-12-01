@@ -24,6 +24,7 @@
 #include <uconf_generator/options_filter.hpp>
 #include <uconf_generator/stages_filter.hpp>
 #include <uconf_generator/uconf_generator.hpp>
+#include <uconf_parser/user_config_parser.hpp>
 #include <unordered_set>
 #include <vector>
 
@@ -58,7 +59,8 @@ namespace {
             remember_environment("KEZ_ARCH", previous_architecture_);
 
             path_ = std::filesystem::temp_directory_path() /
-                    ("kez-user-config-generator-test-" + std::to_string(getpid()));
+                    ("kez-user-config-generator-test-" + std::to_string(getpid()) + "-" +
+                     ::testing::UnitTest::GetInstance()->current_test_info()->name());
             std::filesystem::remove_all(path_);
             std::filesystem::create_directories(path_ / "database");
             std::filesystem::create_directories(path_ / "heuristics");
@@ -230,6 +232,88 @@ system-stack:
         ASSERT_EQ(stages.size(), 1U);
         EXPECT_TRUE(stages[0]["target"].IsNull());
         EXPECT_EQ(stages[0]["configurations"]["options"].size(), 2U);
+    }
+
+    TEST_F(TemporaryGeneratorDatabase, ResolvesPatchConditionsWithoutChangingUserYamlShape) {
+        write_file(path_ / "manifest.yaml", R"(
+paths:
+  system: system
+  compilers: compilers
+  mpis: mpis
+  vendors: vendors
+  cache: cache
+system-stack:
+  gcc: 11.5.0
+  glibc: '2.44'
+)");
+        write_file(path_ / "config.yaml", "settings: {default_compiler: system}\n");
+        write_file(path_ / "system/state.yaml", "state: {glibc: '2.44', gcc: '11.5.0'}\n");
+        write_package("glibc", "recipe: {name: glibc, type: system}\n");
+        write_package("gcc", "recipe: {name: gcc, type: system}\n");
+        write_package("application", R"(
+recipe:
+  name: application
+  type: package
+  source:
+    type: tarball
+    releases:
+      - version: '1.0'
+        url: https://example.invalid/application.tar.gz
+  build:
+    postprocessing: echo complete
+    configurations:
+      options:
+        - name: with-feature
+          user_configurable: true
+)");
+        for (const std::string name : {"compat.patch", "ordered.patch", "fallback.patch"}) {
+            write_file(path_ / "database/application/patches" / name, "patch\n");
+        }
+        write_file(path_ / "database/application/patches/_rules.yaml", R"(
+patches:
+  - name: compat.patch
+    enabled:
+      default: false
+      conditions:
+        - condition: "${application.config.with-feature} enabled && version ${glibc.version}>=2.41"
+          value: true
+  - name: fallback.patch
+    enabled:
+      conditions:
+        - condition: false
+          value: true
+  - name: ordered.patch
+    enabled:
+      default: true
+      conditions:
+        - condition: true
+          value: false
+        - condition: true
+          value: true
+)");
+        YAML::Node result  = gen_user_config({"application"}, false, "system");
+        YAML::Node patches = result["kez"]["application"]["patches"];
+        ASSERT_EQ(patches.size(), 3U);
+        for (const YAML::Node patch : patches) {
+            ASSERT_EQ(patch.size(), 2U);
+            EXPECT_TRUE(patch["enabled"].IsScalar());
+        }
+        EXPECT_TRUE(patches[0]["enabled"].as<bool>());
+        EXPECT_FALSE(patches[1]["enabled"].as<bool>());
+        EXPECT_FALSE(patches[2]["enabled"].as<bool>());
+
+        // An explicit user choice must survive installation-time evaluation.
+        patches[0]["enabled"] = false;
+        const auto plan =
+            parse_user_config(result, load_user_config_parser_settings(path_ / "install"));
+        for (const auto& package : plan) {
+            for (const std::string& command : package.commands) {
+                EXPECT_EQ(command.find("compat.patch"), std::string::npos);
+            }
+        }
+        write_file(path_ / "system/state.yaml", "state: {glibc: '2.39', gcc: '11.5.0'}\n");
+        const YAML::Node old = gen_user_config({"application"}, false, "system");
+        EXPECT_FALSE(old["kez"]["application"]["patches"][0]["enabled"].as<bool>());
     }
 
     TEST_F(TemporaryGeneratorDatabase, GeneratesUserYamlFromResolvedTypedPackageData) {

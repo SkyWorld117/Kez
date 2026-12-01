@@ -8,6 +8,7 @@ recipe:
         - nvhpc
 
     properties:
+        runtime_kind: nvhpc
         parent: nvhpc
         prefix: ${nvhpc.prefix}/Linux_${kez.arch}/${nvhpc.version}/compilers
         c: ${nvhpc-compilers.prefix}/bin/nvc

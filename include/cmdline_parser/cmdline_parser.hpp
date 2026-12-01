@@ -132,13 +132,14 @@ BashCommandPlan parse_cmdline(YAML::Node user_config, const std::filesystem::pat
  * bash frontend (plan execution); the output is NOT a package configuration
  * format and should never be edited by hand.
  *
- * The serialised format consists of one shell function invocation per package,
- * encoding its command list and dependency information.  The install.sh script
+ * The serialised format groups shell function calls per package, encoding its
+ * commands, dependencies, Python requirements and optional shared-state owner.
+ * The install.sh script
  * sources and evaluates these functions to drive the actual build and install
  * process.
  *
- * @param plan The BashCommandPlan to serialise.  Must contain at least one
- *             PackageCommands entry; an empty plan produces an empty file.
+ * @param plan The BashCommandPlan to serialise. An empty plan contains only
+ *             the protocol header and executes no package commands.
  * @param path Filesystem path where the install plan script will be written.
  *             If the file already exists it will be overwritten.
  *

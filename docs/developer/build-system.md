@@ -12,15 +12,27 @@ Set up the build environment before compiling:
 source setup-env.sh
 ```
 
-This sets `KEZ_WORKDIR`, `KEZ_HOME`, `KEZ_NPROC`, and `KEZ_NJOBS`, and adds the
-system toolchain to `PATH`.
+Set `KEZ_WORKDIR` before sourcing the script. It loads `KEZ_HOME`, `KEZ_NPROC`
+and `KEZ_NJOBS`, and adds the installed system toolchain to `PATH`.
+
+### System toolchain
+
+Kez builds against the private toolchain installed by `kez init` or
+`kez image deploy`. See [System Stack](system-stack.md) for the bootstrap
+flow and the files to modify. See the [image user guide](../user/system-images.md)
+for packing and deployment commands.
+
+```bash
+make -j "$KEZ_NPROC"
+```
 
 ### Make Targets
 
 | Target | Description |
 |---|---|
-| `all` (default) | Build `libkez.a`, `kez` binary, `kez_completion` binary, and print helpers |
-| `kez` | Build only the `kez` CLI binary |
+| `all` (default) | Build `libkez.a`, `kez`, `kez_runtime`, `kez_completion`, and print helpers |
+| `bin/kez` | Build only the `kez` CLI binary |
+| `runtime-tool` | Build the static C++ ELF runtime helper |
 | `test` | Build and run the test suite |
 | `clean` | Remove build artifacts (`obj/`, `bin/`, `lib/`) |
 
@@ -30,6 +42,7 @@ system toolchain to `PATH`.
 |---|---|---|
 | Static library | `lib/libkez.a` | Core library (parser, resolver, database, utils) |
 | CLI binary | `bin/kez` | Main `kez` command |
+| Runtime binary | `bin/kez_runtime` | Static ELF inspection, patching and audit tool |
 | Completion binary | `bin/kez_completion` | Bash completion helper |
 | Test binary | `bin/kez_tests` | Unit test runner |
 | Print helper | `bin/kez_print` | Colored output tool (takes type: info/warning/error/success) |
@@ -60,7 +73,7 @@ make test
 
 | Test | What it covers |
 |---|---|
-| `user_config_parser_test.cpp` | User config YAML parsing and BashCommandPlan generation |
+| `uconf_parser_test.cpp` | User config YAML parsing and BashCommandPlan generation |
 | `uconf_generator_test.cpp` | User config YAML generation from resolved dependencies |
 | `dependency_resolver_test.cpp` | Dependency DAG construction and topological sort |
 | `database_test.cpp` | Database caching and config parsing |
@@ -72,6 +85,9 @@ make test
 | `ui_argparse_test.cpp` | Argument parsing for UI commands |
 | `ui_commands_test.cpp` | Install, factory, and packages command logic |
 | `ui_utils_test.cpp` | UI utility functions |
+| `runtime_test.cpp` | ELF metadata, runtime policy and environment identity |
+| `system_runtime_test.py` | Runtime closure enforcement and image relocation |
+| `image_command_test.py` | Image command validation and bootstrap-independent dispatch |
 
 ## Code Formatting
 

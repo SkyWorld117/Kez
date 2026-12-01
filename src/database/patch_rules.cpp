@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <database/build_parser.hpp>
 #include <database/parser_utils.hpp>
 #include <database/patch_rules.hpp>
 #include <filesystem>
@@ -119,8 +120,12 @@ std::vector<PatchRule> load_patch_rules(const std::filesystem::path& package_dir
             fail_config(entry["name"], path + ".name", "duplicates patch '" + rule.name + "'",
                         context);
         }
-        rule.enabled = parse_boolean(required_node(entry, "enabled", path, context),
-                                     path + ".enabled", context);
+        const YAML::Node enabled = required_node(entry, "enabled", path, context);
+        if (enabled.IsScalar()) {
+            rule.enabled.default_value = parse_boolean(enabled, path + ".enabled", context);
+        } else {
+            rule.enabled = parse_bool_configurable(enabled, path + ".enabled", context);
+        }
 
         if (yaml_has(entry, "versions")) {
             const YAML::Node versions = entry["versions"];

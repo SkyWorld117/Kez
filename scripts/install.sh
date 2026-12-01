@@ -69,6 +69,7 @@ declare -a package_exit_status=()
 declare -a package_pids=()
 declare -a package_uses_python_environment=()
 declare -a package_is_python_distribution=()
+declare -a package_state_prefixes=()
 declare -a failed_package_indices=()
 declare -a started_package_indices=()
 declare -a progress_ui_dirty=()
@@ -96,6 +97,8 @@ package_work_dir() {
 }
 
 package_is_recorded() {
+    local state_file="${package_state_prefixes[${package_indices[$1]}]}/state.yaml"
+    [[ -f $state_file ]] || return 1
     if [[ $state_format == map ]]; then
         PACKAGE_NAME=$1 yq -e '.state | has(strenv(PACKAGE_NAME))' "$state_file" >/dev/null 2>&1
     else
@@ -106,6 +109,7 @@ package_is_recorded() {
 mark_package_installed() {
     local package=$1
     local index=$2
+    local state_file="${package_state_prefixes[$index]}/state.yaml"
 
     if [[ $package == "$PYTHON_ENVIRONMENT_PACKAGE" ]]; then
         return 0
@@ -119,6 +123,9 @@ mark_package_installed() {
     if package_is_recorded "$package"; then
         return 0
     fi
+
+    mkdir -p -- "${package_state_prefixes[$index]}"
+    if [[ ! -f $state_file ]]; then printf 'state:\n' > "$state_file"; fi
 
     if [[ $state_format == map ]]; then
         local version_file="$plan_runtime_dir/$index/version"
@@ -165,12 +172,22 @@ kez_plan_begin() {
     package_pids[$index]=
     package_uses_python_environment[$index]=false
     package_is_python_distribution[$index]=false
+    package_state_prefixes[$index]=$target_env
     mkdir -p -- "$plan_runtime_dir/$index"
     : > "$plan_runtime_dir/$index/dependencies"
     : > "$plan_runtime_dir/$index/python-requirements"
     printf '%s\n' "$package" > "$plan_runtime_dir/$index/package-name"
     printf '0\n' > "$plan_runtime_dir/$index/progress"
     current_package_index=$index
+}
+
+kez_plan_state_prefix() {
+    if (( current_package_index < 0 )) || [[ $state_format != sequence || $# != 1 ||
+        $1 != /* || $1 == / ]]; then
+        error "Invalid installation plan: state prefix requires an absolute environment path"
+        return 2
+    fi
+    package_state_prefixes[$current_package_index]=$1
 }
 
 kez_plan_requires_python() {
@@ -764,13 +781,9 @@ for index in "${failed_package_indices[@]}"; do
     error "Package $package failed. Read log file: $log_file"
 done
 
-if (( failure_status != 0 )); then
-    exit "$failure_status"
-fi
-
-if has_pending_packages; then
+if (( failure_status == 0 )) && has_pending_packages; then
     error "Invalid installation plan: dependency cycle or missing dependency prevented progress"
-    exit 2
+    failure_status=2
 fi
 
 if [[ $state_format == sequence ]] && command -v yq >/dev/null 2>&1 && \
@@ -782,9 +795,20 @@ if [[ $state_format == sequence ]] && command -v yq >/dev/null 2>&1 && \
         modulefiles_dir="$KEZ_WORKDIR/$modulefiles_path"
     fi
     mkdir -p -- "$modulefiles_dir"
-    modulefile="$modulefiles_dir/$(basename -- "$target_env")"
-    modulefile_tmp="$modulefile.tmp.$$"
-    "${KEZ_HOME}/scripts/gen_modulefile.sh" "$target_env" > "$modulefile_tmp"
-    mv -f -- "$modulefile_tmp" "$modulefile"
-    success "Updated module file: $modulefile"
+    declare -A module_environments=()
+    if (( failure_status == 0 )); then module_environments["$target_env"]=1; fi
+    for state_prefix in "${package_state_prefixes[@]}"; do
+        if [[ $state_prefix != "$target_env" && -f $state_prefix/state.yaml ]]; then
+            module_environments["$state_prefix"]=1
+        fi
+    done
+    for state_prefix in "${!module_environments[@]}"; do
+        modulefile="$modulefiles_dir/$(basename -- "$state_prefix")"
+        modulefile_tmp="$modulefile.tmp.$$"
+        "${KEZ_HOME}/scripts/gen_modulefile.sh" "$state_prefix" > "$modulefile_tmp"
+        mv -f -- "$modulefile_tmp" "$modulefile"
+        success "Updated module file: $modulefile"
+    done
 fi
+
+if (( failure_status != 0 )); then exit "$failure_status"; fi

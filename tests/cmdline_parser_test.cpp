@@ -22,8 +22,10 @@
 #include <unistd.h>
 
 #include <cmdline_parser/cmdline_parser.hpp>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <runtime/elf_runtime.hpp>
 #include <string>
 #include <utils/bash_utils.hpp>
 #include <utils/file_utils.hpp>
@@ -72,18 +74,26 @@ namespace {
     }
 
     void write_fake_python(const std::filesystem::path& path) {
-        std::ofstream output(path);
+        const auto source = std::filesystem::path(path.string() + ".c");
+        std::ofstream output(source);
         ASSERT_TRUE(output.good());
-        output << R"(#!/usr/bin/env bash
-set -eu
-if [[ ${1:-} == -c ]]; then
-    printf '3.12.0 cpython-312\n'
-else
-    exit 2
-fi
+        output << R"(#include <stdio.h>
+#include <string.h>
+int main(int argc, char **argv) {
+    if (argc > 1 && strcmp(argv[1], "-c") == 0) {
+        puts("3.12.0 cpython-312"); return 0;
+    }
+    return 2;
+}
 )";
         output.close();
-        make_executable(path);
+        const auto compiler =
+            std::filesystem::path(std::getenv("KEZ_WORKDIR")) / "env/system/bin/gcc";
+        ASSERT_EQ(std::system((shell_single_quote(compiler.string()) + " " +
+                               shell_single_quote(source.string()) + " -o " +
+                               shell_single_quote(path.string()))
+                                  .c_str()),
+                  0);
     }
 
     void write_fake_uv(const std::filesystem::path& path) {
@@ -321,6 +331,90 @@ kez:
         std::filesystem::remove_all(directory);
     }
 
+    TEST(CommandLineParser, SharedCompilerStateSurvivesConsumerFailureAndIsReused) {
+        const auto directory = std::filesystem::temp_directory_path() /
+                               ("kez-shared-compiler-state-" + std::to_string(getpid()));
+        std::filesystem::remove_all(directory);
+        const auto compiler_root = directory / "compiler env";
+        const auto target        = directory / "application";
+        const auto plan          = directory / "plan.sh";
+        const auto counter       = directory / "compiler-builds";
+        PackageCommands compiler {
+            "gcc", {"printf 'build\\n' >> " + shell_single_quote(counter.string())}, {}};
+        compiler.state_prefix = compiler_root;
+        PackageCommands application {"app", {"false"}, {"gcc"}};
+        write_install_plan({compiler, application}, plan);
+        const auto executor =
+            "env -u KEZ_HOME -u KEZ_WORKDIR bash " +
+            shell_single_quote(std::string(KEZ_SOURCE_DIR) + "/scripts/install.sh") + " " +
+            shell_single_quote(target.string()) + " " + shell_single_quote(plan.string());
+        EXPECT_NE(std::system(executor.c_str()), 0);
+        EXPECT_EQ(read_file((compiler_root / "state.yaml").string()), "state:\n  - gcc\n");
+        EXPECT_EQ(read_file((target / "state.yaml").string()), "state:\n");
+        application.commands = {"true"};
+        write_install_plan({compiler, application}, plan);
+        ASSERT_EQ(std::system(executor.c_str()), 0);
+        EXPECT_EQ(read_file(counter.string()), "build\n");
+        EXPECT_EQ(read_file((target / "state.yaml").string()), "state:\n  - app\n");
+        std::filesystem::remove_all(directory);
+    }
+
+    TEST(CommandLineParser, GccSpecsReplacementIsIdempotentAndPreservesUserDefaults) {
+        const auto directory =
+            std::filesystem::temp_directory_path() / ("kez-gcc-specs-" + std::to_string(getpid()));
+        std::filesystem::remove_all(directory);
+        const auto compiler = directory / "gcc";
+        const auto specs    = compiler / "lib/gcc/specs";
+        write_file(compiler / "lib64/libgcc_s.so.1", "");
+        write_file(compiler / "include/c++/1.2/cstdlib", "");
+        write_file(specs, "*cc1plus:\nuser-default\n");
+        write_file(compiler / "bin/gcc", R"(#!/bin/sh
+case $1 in
+  -print-libgcc-file-name) printf '%s/lib/gcc/libgcc.a\n' "$STUB_PREFIX" ;;
+  -dumpfullversion) printf '1.2\n' ;;
+  -dumpmachine) printf 'test-target\n' ;;
+  *) exit 2 ;;
+esac
+)");
+        std::filesystem::permissions(compiler / "bin/gcc", std::filesystem::perms::owner_all);
+        const auto command =
+            "STUB_PREFIX=" + shell_single_quote(compiler.string()) + " bash " +
+            shell_single_quote(std::string(KEZ_SOURCE_DIR) + "/tools/patch_gcc_linking.sh") + " " +
+            shell_single_quote(compiler.string());
+        ASSERT_EQ(std::system(command.c_str()), 0);
+        const auto first = read_file(specs.string());
+        ASSERT_EQ(std::system(command.c_str()), 0);
+        EXPECT_EQ(read_file(specs.string()), first);
+        EXPECT_NE(first.find("user-default"), std::string::npos);
+        EXPECT_NE(first.find("-nostdinc++ -I" + (compiler / "include/c++/1.2").string()),
+                  std::string::npos);
+        std::filesystem::remove_all(directory);
+    }
+
+    TEST(CommandLineParser, BootstrapSnapshotsMultiarchKernelHeadersWithoutHostLinks) {
+        const auto directory = std::filesystem::temp_directory_path() /
+                               ("kez-uapi-headers-" + std::to_string(getpid()));
+        std::filesystem::remove_all(directory);
+        const auto headers = directory / "host/include";
+        const auto system  = directory / "system";
+        write_file(headers / "linux/version.h", "kernel\n");
+        write_file(headers / "asm-generic/types.h", "generic\n");
+        write_file(headers / "test-triple/asm/types.h", "architecture\n");
+        std::filesystem::create_symlink(headers / "asm-generic/types.h", headers / "linux/alias.h");
+        const auto script =
+            "source " + shell_single_quote(std::string(KEZ_SOURCE_DIR) + "/scripts/init.sh") +
+            "; copy_linux_uapi_headers " + shell_single_quote(headers.string()) + " test-triple";
+        const auto command = "KEZ_SYSTEM=" + shell_single_quote(system.string()) + " bash -e -c " +
+                             shell_single_quote(script);
+        ASSERT_EQ(std::system(command.c_str()), 0);
+        EXPECT_EQ(read_file((system / "include/asm/types.h").string()), "architecture\n");
+        EXPECT_EQ(read_file((system / "include/linux/alias.h").string()), "generic\n");
+        EXPECT_FALSE(std::filesystem::is_symlink(system / "include/linux/alias.h"));
+        std::filesystem::remove_all(headers / "test-triple/asm");
+        EXPECT_NE(std::system(command.c_str()), 0);
+        std::filesystem::remove_all(directory);
+    }
+
     TEST(CommandLineParser, BashExecutorTracksVersionMapState) {
         const std::filesystem::path directory =
             std::filesystem::temp_directory_path() /
@@ -418,9 +512,13 @@ kez:
         write_file(runtime / "0/python-requirements", "");
         write_file(runtime / "0/provides-python-environment", "");
 
-        const std::string helper = python_environment_sync_command(target, runtime, uv);
+        const std::string helper =
+            "env -u KEZ_SYSTEM " + python_environment_sync_command(target, runtime, uv);
         ASSERT_EQ(std::system(helper.c_str()), 0);
         EXPECT_TRUE(std::filesystem::is_regular_file(target / ".venv/bin/python"));
+        const auto system = std::filesystem::path(std::getenv("KEZ_WORKDIR")) / "env/system";
+        EXPECT_EQ(read_runtime_elf(target / ".venv/bin/python").interpreter,
+                  runtime_loader(system));
         EXPECT_EQ(read_file((target / ".kez-python/requirements.txt").string()), "");
         EXPECT_EQ(read_file((target / ".kez-python/resolved.txt").string()), "");
         EXPECT_FALSE(std::filesystem::exists(target / "uv-compile-ran"));
@@ -561,6 +659,17 @@ kez:
         const std::string contents = write_init_plan_for_test(directory);
         EXPECT_EQ(contents.rfind("# kez-install-plan-v1\n", 0), 0U);
 
+        const std::string seed = install_plan_package_block(contents, "bootstrap-toolchain");
+        ASSERT_FALSE(seed.empty());
+        EXPECT_EQ(seed.find("kez_plan_depends "), std::string::npos);
+        const std::string glibc = install_plan_package_block(contents, "glibc");
+        ASSERT_FALSE(glibc.empty());
+        EXPECT_NE(glibc.find("kez_plan_depends bootstrap-toolchain\n"), std::string::npos);
+        for (const char* package : {"gmp", "zlib", "xz", "lz4"}) {
+            const std::string block = install_plan_package_block(contents, package);
+            EXPECT_NE(block.find("kez_plan_depends glibc\n"), std::string::npos) << package;
+        }
+
         const std::string binutils = install_plan_package_block(contents, "binutils");
         EXPECT_NE(binutils.find("kez_plan_depends gmp\n"), std::string::npos);
         EXPECT_NE(binutils.find("kez_plan_depends zstd\n"), std::string::npos);
@@ -568,7 +677,7 @@ kez:
         EXPECT_NE(gcc.find("kez_plan_depends binutils\n"), std::string::npos);
 
         for (const char* package : {"elfutils", "m4", "autoconf", "automake", "libtool", "make",
-                                    "perl", "git", "yaml-cpp", "googletest"}) {
+                                    "perl", "git", "python", "yaml-cpp", "googletest"}) {
             const std::string block = install_plan_package_block(contents, package);
             ASSERT_FALSE(block.empty()) << package;
             EXPECT_NE(block.find("kez_plan_depends gcc\n"), std::string::npos) << package;
@@ -579,11 +688,17 @@ kez:
             ASSERT_FALSE(block.empty()) << package;
             EXPECT_EQ(block.find("kez_plan_depends gcc\n"), std::string::npos) << package;
         }
+        for (const char* package : {"cmake", "rust", "ninja"}) {
+            const std::string block = install_plan_package_block(contents, package);
+            EXPECT_NE(block.find("kez_plan_depends glibc\n"), std::string::npos) << package;
+            EXPECT_NE(block.find("kez_plan_depends patchelf\n"), std::string::npos) << package;
+        }
 
         const std::string uv = install_plan_package_block(contents, "uv");
         ASSERT_FALSE(uv.empty());
         EXPECT_NE(uv.find("--build-package\\ uv"), std::string::npos);
         EXPECT_NE(uv.find("kez_plan_depends python\n"), std::string::npos);
+        EXPECT_NE(uv.find("kez_plan_depends patchelf\n"), std::string::npos);
         EXPECT_EQ(uv.find("kez_plan_depends gcc\n"), std::string::npos);
 
         const std::string meson = install_plan_package_block(contents, "meson");
@@ -613,8 +728,8 @@ kez:
              at             = contents.find("kez_plan_begin ", at + 1)) {
             ++packages;
         }
-        for (std::size_t at = contents.find("drop_libtool_archives.sh"); at != std::string::npos;
-             at             = contents.find("drop_libtool_archives.sh", at + 1)) {
+        for (std::size_t at = contents.find("drop-libtool"); at != std::string::npos;
+             at             = contents.find("drop-libtool", at + 1)) {
             ++cleanups;
         }
         EXPECT_GT(packages, 0U);
@@ -623,11 +738,10 @@ kez:
         const std::string gcc = install_plan_package_block(contents, "gcc");
         ASSERT_FALSE(gcc.empty());
         ASSERT_NE(gcc.find("--build-package"), std::string::npos);
-        ASSERT_NE(gcc.find("drop_libtool_archives.sh"), std::string::npos);
-        EXPECT_NE(gcc.find((std::filesystem::path(KEZ_SOURCE_DIR) / "tools").string()),
-                  std::string::npos);
+        ASSERT_NE(gcc.find("drop-libtool"), std::string::npos);
+        EXPECT_NE(gcc.find((std::filesystem::path(KEZ_SOURCE_DIR)).string()), std::string::npos);
         EXPECT_NE(gcc.find(prefix), std::string::npos);
-        EXPECT_LT(gcc.find("--build-package"), gcc.find("drop_libtool_archives.sh"));
+        EXPECT_LT(gcc.find("--build-package"), gcc.find("drop-libtool"));
 
         std::filesystem::remove_all(directory);
     }
@@ -832,6 +946,119 @@ kez:
                                    "initialization complete.\""),
                   std::string::npos);
 
+        std::filesystem::remove_all(directory);
+    }
+
+    TEST(RuntimeTools, RetargetsPrebuiltExecutablesAndLeavesScriptsAndLibrariesAlone) {
+        const auto directory = std::filesystem::temp_directory_path() /
+                               ("kez-runtime-tools-" + std::to_string(getpid()));
+        std::filesystem::remove_all(directory);
+        std::filesystem::create_directories(directory);
+        const std::string script  = R"SHELL(
+set -Eeuo pipefail
+scratch=$1
+mkdir -p "$scratch/stage/bin" "$scratch/runtime/lib"
+loader=$(readelf -l /usr/bin/true | sed -n 's/.*interpreter: \(.*\)]/\1/p')
+test -n "$loader"
+cp "$loader" "$scratch/runtime/lib/$(basename "$loader")"
+cp /usr/bin/true "$scratch/stage/bin/probe"
+printf '#!/bin/sh\nexit 0\n' > "$scratch/stage/bin/script"
+chmod +x "$scratch/stage/bin/script"
+cp "$scratch/stage/bin/script" "$scratch/expected-script"
+printf 'int value(void) { return 1; }\n' > "$scratch/shared.c"
+/usr/bin/gcc -shared -fPIC "$scratch/shared.c" -o "$scratch/stage/shared.so"
+cp "$scratch/stage/shared.so" "$scratch/expected-shared.so"
+mkdir -p "$scratch/runtime/bin"
+cp "$KEZ_WORKDIR/env/system/bin/patchelf" "$scratch/runtime/bin/patchelf"
+"$2/bin/kez_runtime" interpreters "$scratch/stage" --system "$scratch/runtime"
+readelf -l "$scratch/stage/bin/probe" | grep -F "$scratch/runtime/lib/$(basename "$loader")"
+"$scratch/stage/bin/probe"
+cmp "$scratch/stage/bin/script" "$scratch/expected-script"
+cmp "$scratch/stage/shared.so" "$scratch/expected-shared.so"
+)SHELL";
+        const std::string command = "bash -c " + shell_single_quote(script) + " bash " +
+                                    shell_single_quote(directory.string()) + " " +
+                                    shell_single_quote(KEZ_SOURCE_DIR);
+        EXPECT_EQ(std::system(command.c_str()), 0);
+        std::filesystem::remove_all(directory);
+    }
+
+    TEST(RuntimeTools, ArchiveCleanupPreservesActiveBootstrapWork) {
+        const auto directory = std::filesystem::temp_directory_path() /
+                               ("kez-libtool-cleanup-" + std::to_string(getpid()));
+        std::filesystem::remove_all(directory);
+        for (const char* subdirectory : {"lib", ".tmp/package", ".seed/lib"}) {
+            std::filesystem::create_directories(directory / subdirectory);
+            std::ofstream(directory / subdirectory / "library.la") << "archive\n";
+        }
+        const std::string command =
+            shell_single_quote(std::string(KEZ_SOURCE_DIR) + "/bin/kez_runtime") +
+            " drop-libtool " + shell_single_quote(directory.string());
+        EXPECT_EQ(std::system(command.c_str()), 0);
+        EXPECT_FALSE(std::filesystem::exists(directory / "lib/library.la"));
+        EXPECT_TRUE(std::filesystem::exists(directory / ".tmp/package/library.la"));
+        EXPECT_TRUE(std::filesystem::exists(directory / ".seed/lib/library.la"));
+        std::filesystem::remove_all(directory);
+    }
+
+    TEST(RpathTools, PrependPrefersRequestedLibrary) {
+        const std::filesystem::path directory =
+            std::filesystem::temp_directory_path() / ("kez-rpath-test-" + std::to_string(getpid()));
+        std::filesystem::remove_all(directory);
+        std::filesystem::create_directories(directory / "first");
+        std::filesystem::create_directories(directory / "second");
+        std::ofstream(directory / "library.c") << "int selected(void) { return VALUE; }\n";
+        std::ofstream(directory / "main.c")
+            << "int selected(void); int main(void) { return selected(); }\n";
+        std::ofstream(directory / "check.sh") << R"(set -eu
+directory=$1
+patcher=$2
+for value in 1 2; do
+    path=first
+    if [[ $value == 2 ]]; then path=second; fi
+    /usr/bin/gcc -shared -fPIC -DVALUE=$value "$directory/library.c" \
+        -Wl,-soname,libkez_rpath_probe.so -o "$directory/$path/libkez_rpath_probe.so"
+done
+/usr/bin/gcc "$directory/main.c" -L"$directory/first" -lkez_rpath_probe \
+    -Wl,-rpath,"$directory/first" -o "$directory/probe"
+"$patcher" add-rpath "$directory/probe" --rpath "$directory/second"
+status=0
+"$directory/probe" || status=$?
+[[ $status == 1 ]]
+"$patcher" add-rpath "$directory/probe" --rpath "$directory/second" --prepend
+status=0
+"$directory/probe" || status=$?
+[[ $status == 2 ]]
+)";
+        const std::string command =
+            "bash " + shell_single_quote((directory / "check.sh").string()) + " " +
+            shell_single_quote(directory.string()) + " " +
+            shell_single_quote(std::string(KEZ_SOURCE_DIR) + "/bin/kez_runtime");
+        EXPECT_EQ(std::system(command.c_str()), 0);
+        std::filesystem::remove_all(directory);
+    }
+
+    TEST(CommandLineParser, ShellWrapperPropagatesBootstrapFailure) {
+        const std::filesystem::path directory =
+            std::filesystem::temp_directory_path() /
+            ("kez init failure test " + std::to_string(getpid()));
+        std::filesystem::remove_all(directory);
+        std::filesystem::create_directories(directory / "scripts");
+        std::filesystem::copy_file(std::filesystem::path(KEZ_SOURCE_DIR) / "scripts/colored_io.sh",
+                                   directory / "scripts/colored_io.sh");
+        std::ofstream(directory / "scripts/init.sh")
+            << "#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" > \"$KEZ_HOME/arguments\"\nexit 19\n";
+        const std::string commands =
+            "source " + shell_single_quote(std::string(KEZ_SOURCE_DIR) + "/main.sh") +
+            "; kez init --force --use-distro-compiler >/dev/null 2>&1; test $? -eq 19";
+        const std::string execute = "KEZ_HOME=" + shell_single_quote(directory.string()) +
+                                    " bash -c " + shell_single_quote(commands);
+        EXPECT_EQ(std::system(execute.c_str()), 0);
+        EXPECT_EQ(read_file((directory / "arguments").string()),
+                  "--force\n--use-distro-compiler\n");
+        const auto script = shell_single_quote(std::string(KEZ_SOURCE_DIR) + "/scripts/init.sh");
+        EXPECT_EQ(std::system(("env -u KEZ_NPROC bash " + script + " --help >/dev/null").c_str()),
+                  0);
         std::filesystem::remove_all(directory);
     }
 

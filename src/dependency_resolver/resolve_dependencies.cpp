@@ -220,14 +220,7 @@ namespace {
     bool version_satisfies_constraints(const std::string& version,
                                        const std::vector<DependencyConstraint>& constraints) {
         for (const DependencyConstraint& constraint : constraints) {
-            const int comparison = compare_versions(version, constraint.version);
-            if ((constraint.op == ">=" && comparison < 0) ||
-                (constraint.op == ">" && comparison <= 0) ||
-                (constraint.op == "<=" && comparison > 0) ||
-                (constraint.op == "<" && comparison >= 0) ||
-                (constraint.op == "==" && comparison != 0)) {
-                return false;
-            }
+            if (!version_satisfies_constraint(version, constraint)) return false;
         }
         return true;
     }
@@ -277,7 +270,7 @@ namespace {
         if (config->type == PackageType::System) {
             return;
         }
-        if ((config->type == PackageType::Compiler || config->type == PackageType::MPI) &&
+        if (config->type == PackageType::MPI &&
             state.target_packages.find(concrete_package) == state.target_packages.end()) {
             return;
         }
@@ -359,7 +352,7 @@ namespace {
             state.system_packages.insert(concrete_package);
             return;
         }
-        if ((config->type == PackageType::Compiler || config->type == PackageType::MPI) &&
+        if (config->type == PackageType::MPI &&
             state.target_packages.find(concrete_package) == state.target_packages.end()) {
             state.adjacency_list[concrete_package] = {};
             return;

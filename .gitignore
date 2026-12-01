@@ -3,6 +3,7 @@
 # Ignore extra files for LSPs
 compile_commands.json
 .cache/
+__pycache__/
 
 # Ignore binary tools
 bin/

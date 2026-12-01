@@ -1,0 +1,75 @@
+# Compatibility annotations following Nixpkgs cuda_nvcc packaging.
+# https://github.com/NixOS/nixpkgs/blob/master/pkgs/development/cuda-modules/packages/cuda_nvcc.nix
+--- a/include/crt/math_functions.h
++++ b/include/crt/math_functions.h
+@@ -2553,7 +2553,7 @@
+  *
+  * \note_accuracy_double
+  */
+-extern __DEVICE_FUNCTIONS_DECL__ __device_builtin__ double                 sinpi(double x);
++extern __DEVICE_FUNCTIONS_DECL__ __device_builtin__ double                 sinpi(double x) noexcept(true);
+ /**
+  * \ingroup CUDA_MATH_SINGLE
+  * \brief Calculate the sine of the input argument 
+@@ -2576,7 +2576,7 @@
+  *
+  * \note_accuracy_single
+  */
+-extern __DEVICE_FUNCTIONS_DECL__ __device_builtin__ float                  sinpif(float x);
++extern __DEVICE_FUNCTIONS_DECL__ __device_builtin__ float                  sinpif(float x) noexcept(true);
+ /**
+  * \ingroup CUDA_MATH_DOUBLE
+  * \brief Calculate the cosine of the input argument 
+@@ -2598,7 +2598,7 @@
+  *
+  * \note_accuracy_double
+  */
+-extern __DEVICE_FUNCTIONS_DECL__ __device_builtin__ double                 cospi(double x);
++extern __DEVICE_FUNCTIONS_DECL__ __device_builtin__ double                 cospi(double x) noexcept(true);
+ /**
+  * \ingroup CUDA_MATH_SINGLE
+  * \brief Calculate the cosine of the input argument 
+@@ -2620,7 +2620,7 @@
+  *
+  * \note_accuracy_single
+  */
+-extern __DEVICE_FUNCTIONS_DECL__ __device_builtin__ float                  cospif(float x);
++extern __DEVICE_FUNCTIONS_DECL__ __device_builtin__ float                  cospif(float x) noexcept(true);
+ /**
+  * \ingroup CUDA_MATH_DOUBLE
+  * \brief  Calculate the sine and cosine of the first input argument 
+--- a/include/crt/math_functions.hpp
++++ b/include/crt/math_functions.hpp
+@@ -2979,7 +2979,7 @@
+   return t;
+ }
+ 
+-__func__(double sinpi(double a))
++__func__(double sinpi(double a) throw())
+ {
+   int n;
+ 
+@@ -3009,7 +3009,7 @@
+   return a;
+ }
+ 
+-__func__(double cospi(double a))
++__func__(double cospi(double a) throw())
+ {
+   int n;
+ 
+@@ -3340,12 +3340,12 @@
+   return static_cast<float>(rcbrt(static_cast<double>(a)));
+ }
+ 
+-__func__(float sinpif(const float a))
++__func__(float sinpif(const float a) throw())
+ {
+   return static_cast<float>(sinpi(static_cast<double>(a)));
+ }
+ 
+-__func__(float cospif(const float a))
++__func__(float cospif(const float a) throw())
+ {
+   return static_cast<float>(cospi(static_cast<double>(a)));
+ }

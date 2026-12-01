@@ -1,0 +1,11 @@
+---
+recipe:
+    name: curl
+    description: HTTP and TLS transfer library from the system bootstrap
+    type: system
+
+    properties:
+        lib: ${curl.prefix}/lib
+        libs:
+            default: -lcurl
+        include: ${curl.prefix}/include

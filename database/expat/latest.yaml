@@ -1,0 +1,11 @@
+---
+recipe:
+    name: expat
+    description: Expat XML parser from the system bootstrap
+    type: system
+
+    properties:
+        lib: ${expat.prefix}/lib
+        libs:
+            default: -lexpat
+        include: ${expat.prefix}/include

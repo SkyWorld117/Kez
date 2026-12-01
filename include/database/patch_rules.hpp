@@ -22,12 +22,15 @@ struct PatchVersionConstraint {
  *
  * Every constraint in @ref versions must match for the rule to apply. An empty
  * constraint list makes the patch applicable to every version.
+ * The enabled field accepts a scalar boolean or the same default/conditions
+ * map as a recipe build option. Generation resolves conditions once; the user
+ * configuration retains its existing name/enabled format.
  */
 struct PatchRule {
     /** @brief Basename of the patch file inside the package's patch directory. */
     std::string name;
-    /** @brief Default enabled state emitted into generated user configuration. */
-    bool enabled = false;
+    /** @brief Default and recipe-style conditional states, resolved to a user-editable boolean. */
+    ConfigurableValue<bool> enabled;
     /** @brief Version constraints that delimit where the patch is applicable. */
     std::vector<PatchVersionConstraint> versions;
 };

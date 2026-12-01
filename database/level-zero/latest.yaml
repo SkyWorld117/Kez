@@ -1,0 +1,39 @@
+---
+recipe:
+    name: level-zero
+    description: oneAPI Level Zero headers, loader, validation and tracing layers
+    type: package
+    toolchain: cmake
+
+    source:
+        type: tarball
+        releases:
+            - version: 1.36.0
+              url: https://github.com/oneapi-src/level-zero/archive/refs/tags/v1.36.0.tar.gz
+
+    build:
+        configurations:
+            options:
+                - name: CMAKE_INSTALL_LIBDIR
+                  description: Install shared libraries in the package lib directory
+                  enabled_value:
+                      default: lib
+                - name: BUILD_STATIC
+                  description: Build the shared loader and layers required by oneAPI
+                  enabled_value: {default: OFF}
+                - name: BUILD_L0_LOADER_TESTS
+                  description: Build the loader unit tests (requires GoogleTest)
+                  user_configurable: true
+                  enabled: {default: false}
+                  disabled_format: BUILD_L0_LOADER_TESTS
+                  enabled_value: {default: ON}
+                  disabled_value: {default: OFF}
+        stages:
+            - target:
+            - target: install
+
+    properties:
+        lib: ${level-zero.prefix}/lib
+        libs:
+            default: -lze_loader
+        include: ${level-zero.prefix}/include

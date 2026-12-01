@@ -1,0 +1,59 @@
+# Include the standard host declarations after <cmath> removes C comparison macros.
+--- a/include/cuda/std/__cmath/traits.h
++++ b/include/cuda/std/__cmath/traits.h
+@@ -30,6 +30,10 @@
+ #include <cuda/std/__type_traits/is_signed.h>
+ #include <cuda/std/__type_traits/promote.h>
+ 
++#if !defined(__CUDACC_RTC__)
++#  include <cmath>
++#endif
++
+ #include <nv/target>
+ 
+ _LIBCUDACXX_BEGIN_NAMESPACE_STD
+@@ -358,7 +362,7 @@
+ {
+   using type = __promote_t<_A1, _A2>;
+   NV_IF_ELSE_TARGET(NV_IS_HOST,
+-                    (return ::isgreater((type) __x, (type) __y);),
++                    (return ::std::isgreater((type) __x, (type) __y);),
+                     (return _CUDA_VSTD::__device_isgreater((type) __x, (type) __y);))
+ }
+ 
+@@ -381,7 +385,7 @@
+ {
+   using type = __promote_t<_A1, _A2>;
+   NV_IF_ELSE_TARGET(NV_IS_HOST,
+-                    (return ::isgreaterequal((type) __x, (type) __y);),
++                    (return ::std::isgreaterequal((type) __x, (type) __y);),
+                     (return _CUDA_VSTD::__device_isgreaterequal((type) __x, (type) __y);))
+ }
+ 
+@@ -404,7 +408,7 @@
+ {
+   using type = __promote_t<_A1, _A2>;
+   NV_IF_ELSE_TARGET(NV_IS_HOST,
+-                    (return ::isless((type) __x, (type) __y);),
++                    (return ::std::isless((type) __x, (type) __y);),
+                     (return _CUDA_VSTD::__device_isless((type) __x, (type) __y);))
+ }
+ 
+@@ -427,7 +431,7 @@
+ {
+   using type = __promote_t<_A1, _A2>;
+   NV_IF_ELSE_TARGET(NV_IS_HOST,
+-                    (return ::islessequal((type) __x, (type) __y);),
++                    (return ::std::islessequal((type) __x, (type) __y);),
+                     (return _CUDA_VSTD::__device_islessequal((type) __x, (type) __y);))
+ }
+ 
+@@ -450,7 +454,7 @@
+ {
+   using type = __promote_t<_A1, _A2>;
+   NV_IF_ELSE_TARGET(NV_IS_HOST,
+-                    (return ::islessgreater((type) __x, (type) __y);),
++                    (return ::std::islessgreater((type) __x, (type) __y);),
+                     (return _CUDA_VSTD::__device_islessgreater((type) __x, (type) __y);))
+ }
+ 

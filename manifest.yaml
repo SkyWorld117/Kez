@@ -10,8 +10,25 @@ dependencies:
     yaml-cpp: latest
     yq: latest
 
+# Host-runtime tools used only to build the private C runtime.
+bootstrap-toolchain:
+    gcc: 16.2.0
+    binutils: '2.47'
+
+# Reserve binary string space for installation into a different prefix.
+system-image:
+    prefix-length: 224
+    minimum-kernel: '4.18'
+    # Generic baseline; optional vendor SDKs have their own CPU requirements.
+    cpu-baseline:
+        x86_64: x86-64
+        arm64: armv8-a
+
 # System libraries and tools (installed in the system cellar)
 system-stack:
+  # Private C runtime (proof of concept; Linux kernel headers come from the host)
+    glibc: '2.44'
+
   # Core libraries
     gmp: latest
     mpfr: latest
@@ -22,12 +39,45 @@ system-stack:
     zlib: latest
     xz: latest
     lz4: latest
-    zstd: latest
+    zstd: 1.5.7
 
   # Compiling tools
     binutils: latest
     gcc: 11.5.0
     elfutils: latest
+
+  # Private runtime dependencies (no implicit distro-library fallback)
+    bzip2: 1.0.8
+    libffi: 3.8.0
+    libxcrypt: 4.5.2
+    ncurses: '6.6'
+    ncurses-compat: '6.6'
+    readline: '8.3'
+    gdbm: '1.26'
+    mpdecimal: 4.0.1
+    eudev: 3.3.0
+    gperf: latest
+    libpng: 1.6.59
+    libjpeg-turbo: 3.2.1
+    nasm: '3.02'
+    libuuid: 2.42.4
+    expat: 2.11.0
+    openssl: 3.5.9
+    curl: 8.23.0
+    sqlite: '3540100'
+    pkgconf: 2.5.1
+
+  # Shell tools used by package build scripts
+    bash: '5.3'
+    coreutils: latest
+    findutils: latest
+    grep: latest
+    sed: latest
+    gawk: latest
+    patch: latest
+    diffutils: latest
+    tar: latest
+    gzip: latest
 
   # Build tools
     m4: latest

@@ -1,0 +1,42 @@
+# Compatibility annotations following Nixpkgs cuda_nvcc packaging.
+# https://github.com/NixOS/nixpkgs/blob/master/pkgs/development/cuda-modules/packages/cuda_nvcc.nix
+--- a/include/crt/math_functions.h
++++ b/include/crt/math_functions.h
+@@ -594,7 +594,7 @@
+  *
+  * \note_accuracy_double
+  */
+-extern __DEVICE_FUNCTIONS_DECL__ __device_builtin__ double                 rsqrt(double x);
++extern __DEVICE_FUNCTIONS_DECL__ __device_builtin__ double                 rsqrt(double x) noexcept(true);
+ 
+ /**
+  * \ingroup CUDA_MATH_SINGLE
+@@ -618,7 +618,7 @@
+  *
+  * \note_accuracy_single
+  */
+-extern __DEVICE_FUNCTIONS_DECL__ __device_builtin__ float                  rsqrtf(float x);
++extern __DEVICE_FUNCTIONS_DECL__ __device_builtin__ float                  rsqrtf(float x) noexcept(true);
+ 
+ #if defined(__QNX__) && !defined(_LIBCPP_VERSION)
+ namespace std {
+--- a/include/crt/math_functions.hpp
++++ b/include/crt/math_functions.hpp
+@@ -2950,7 +2950,7 @@
+ *                                                                              *
+ *******************************************************************************/
+ 
+-__func__(double rsqrt(const double a))
++__func__(double rsqrt(const double a) throw())
+ {
+   return 1.0 / sqrt(a);
+ }
+@@ -3330,7 +3330,7 @@
+   return t1;
+ }
+ 
+-__func__(float rsqrtf(const float a))
++__func__(float rsqrtf(const float a) throw())
+ {
+   return static_cast<float>(rsqrt(static_cast<double>(a)));
+ }

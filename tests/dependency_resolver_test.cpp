@@ -5,9 +5,8 @@
  * This test suite covers the core components of dependency resolution:
  *   - Extraction of essential and optional dependencies from typed database fields.
  *   - Topological sorting of dependency graphs, including cycle detection.
- *   - Resolution of abstract packages (via advice/heuristics) and boundary
- *     package types (system, compiler) whose sub-dependencies are not admitted
- *     into the install set.
+ *   - Resolution of abstract packages (via advice/heuristics), compiler build
+ *     prerequisites and system-package boundaries.
  *   - Interactive (stdin-driven) build-option selection, derived optional
  *     dependencies, and abstract-package implementations.
  *   - An integration test that exercises the full resolver against the real
@@ -311,12 +310,13 @@ recipe:
 
         const std::unordered_set<std::string> expected_all = {
             "application",          "required",       "transitive", "implementation",
-            "implementation-child", "system-library", "compiler",   "optional-library"};
+            "implementation-child", "system-library", "compiler",   "optional-library",
+            "compiler-core"};
         EXPECT_EQ(as_set(result.all_packages), expected_all);
         EXPECT_EQ(as_set(result.buildable_packages),
-                  std::unordered_set<std::string>({"application", "required", "transitive",
-                                                   "implementation", "implementation-child",
-                                                   "compiler", "optional-library"}));
+                  std::unordered_set<std::string>(
+                      {"application", "required", "transitive", "implementation",
+                       "implementation-child", "compiler", "compiler-core", "optional-library"}));
         EXPECT_EQ(result.abstract_packages.at("abstract-api"), "implementation");
         EXPECT_TRUE(appears_before(result.all_packages, "application", "required"));
         EXPECT_TRUE(appears_before(result.all_packages, "required", "transitive"));
@@ -330,8 +330,7 @@ recipe:
         EXPECT_EQ(result.all_packages.end(),
                   std::find(result.all_packages.begin(), result.all_packages.end(),
                             "ignored-system-child"));
-        EXPECT_EQ(result.all_packages.end(), std::find(result.all_packages.begin(),
-                                                       result.all_packages.end(), "compiler-core"));
+        EXPECT_TRUE(appears_before(result.all_packages, "compiler", "compiler-core"));
         EXPECT_NE(output.find("Selected implementation for 'abstract-api': implementation"),
                   std::string::npos);
         EXPECT_NE(output.find("Include optional dependency: optional-library"), std::string::npos);

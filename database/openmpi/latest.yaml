@@ -150,6 +150,7 @@ recipe:
                 - name: with-hcoll
                   description: Build with HCOLL support
                   user_configurable: true
+                  disabled_format: without-hcoll
                   enabled:
                       default: false
                   enabled_value:

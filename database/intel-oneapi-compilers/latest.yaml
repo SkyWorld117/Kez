@@ -8,6 +8,7 @@ recipe:
         - intel-oneapi
 
     properties:
+        runtime_kind: intel
         parent: intel-oneapi
         prefix: ${intel-oneapi.prefix}/compiler/latest
         c: ${intel-oneapi-compilers.prefix}/bin/icx

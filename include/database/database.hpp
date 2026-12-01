@@ -156,3 +156,7 @@ void clear_db_cache();
  */
 std::string resolve_dependency_version(const std::string& package_name,
                                        const std::vector<DependencyConstraint>& constraints);
+
+/** @brief Test one version against a parsed dependency constraint. */
+bool version_satisfies_constraint(const std::string& version,
+                                  const DependencyConstraint& constraint);
