@@ -32,6 +32,14 @@
 
 namespace {
 
+    /** @brief Run an executor against an isolated prefix without generating modulefiles. */
+    std::string test_executor(const std::filesystem::path& target,
+                              const std::filesystem::path& plan) {
+        return "KEZ_NJOBS=2 env -u KEZ_HOME -u KEZ_WORKDIR bash " +
+               shell_single_quote(std::string(KEZ_SOURCE_DIR) + "/scripts/install.sh") + " " +
+               shell_single_quote(target.string()) + " " + shell_single_quote(plan.string());
+    }
+
     std::string install_plan_package_block(const std::string& plan, const std::string& package) {
         const std::string begin = "kez_plan_begin " + package + "\n";
         const std::size_t start = plan.find(begin);
@@ -328,6 +336,49 @@ kez:
         EXPECT_EQ(read_file(counter.string()), "x\nx\n");
         EXPECT_EQ(read_file((target / "state.yaml").string()), "state:\n  - test-package\n");
 
+        std::filesystem::remove_all(directory);
+    }
+
+    TEST(CommandLineParser, ConcurrentInstallersCannotModifyTheSameOrSharedEnvironment) {
+        const auto directory = std::filesystem::temp_directory_path() /
+                               ("kez-install-locks-" + std::to_string(getpid()));
+        std::filesystem::remove_all(directory);
+        for (const bool shared : {false, true}) {
+            const auto root        = directory / (shared ? "shared" : "same");
+            const auto target      = root / "target";
+            const auto first_plan  = root / "first.sh";
+            const auto second_plan = root / "second.sh";
+            const auto ready       = root / "ready";
+            PackageCommands first {"demo",
+                                   {"touch active; touch " + shell_single_quote(ready.string()) +
+                                    "; sleep 0.3; test -f active"},
+                                   {}};
+            PackageCommands second {"demo", {"true"}, {}};
+            if (shared) {
+                const auto compiler = root / "compiler";
+                std::filesystem::create_directories(compiler);
+                std::filesystem::create_directory_symlink(compiler, root / "alias");
+                first.state_prefix  = compiler;
+                second.state_prefix = root / "alias";
+            }
+            write_install_plan({first}, first_plan);
+            write_install_plan({second}, second_plan);
+            const auto first_command = test_executor(target, first_plan);
+            const auto second_command =
+                test_executor(shared ? root / "other" : target, second_plan);
+            const auto script =
+                first_command + " > " + shell_single_quote((root / "first.log").string()) +
+                " 2>&1 & first=$!\n" + "for ((i=0; i<200; ++i)); do [[ -f " +
+                shell_single_quote(ready.string()) + " ]] && break; sleep 0.01; done\n" +
+                second_command + " > " + shell_single_quote((root / "second.log").string()) +
+                " 2>&1\nsecond_status=$?\nwait \"$first\"\nfirst_status=$?\n" +
+                "[[ $first_status == 0 && $second_status == 75 ]]";
+            EXPECT_EQ(std::system(("bash -c " + shell_single_quote(script)).c_str()), 0);
+            EXPECT_NE(read_file((root / "second.log").string()).find("Another installation"),
+                      std::string::npos);
+            EXPECT_EQ(read_file(((shared ? root / "compiler" : target) / "state.yaml").string()),
+                      "state:\n  - demo\n");
+        }
         std::filesystem::remove_all(directory);
     }
 

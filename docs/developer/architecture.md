@@ -18,6 +18,10 @@ Database YAML      Dependencies     User Config        User Config      Shell Pl
 4. **Parse**: Read the user YAML and produce a dependency-ordered `BashCommandPlan`.
 5. **Execute**: Run the generated bash commands via `scripts/install.sh`.
 
+The executor holds exclusive locks on the target environment and every shared
+state prefix in its plan. A competing installer exits before modifying package
+state or working files.
+
 When any plan entry requires Python, the executor inserts one internal
 `.kez-python-environment` node. It depends on the plan's `python` package and
 uses `scripts/python_env.sh` to turn every `Toolchain::Python` plan node into an

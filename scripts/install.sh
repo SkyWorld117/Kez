@@ -47,14 +47,9 @@ if [[ $state_format != sequence && $state_format != map ]]; then
 fi
 
 mkdir -p -- "$target_env/.tmp" "$target_env/logs"
+target_env=$(realpath -- "$target_env")
 state_file="$target_env/state.yaml"
-if [[ ! -f $state_file ]]; then
-    printf 'state:\n' > "$state_file"
-fi
-
-plan_runtime_dir="$target_env/.tmp/.kez-plan-$$"
-rm -rf -- "$plan_runtime_dir"
-mkdir -p -- "$plan_runtime_dir"
+plan_runtime_dir=$(mktemp -d "$target_env/.tmp/.kez-plan.XXXXXX")
 
 cleanup_runtime() {
     rm -rf -- "$plan_runtime_dir"
@@ -144,6 +139,25 @@ mark_package_installed() {
 
 cleanup_package_work_dir() {
     rm -rf -- "$(package_work_dir "$1")"
+}
+
+# Hold locks for every environment this plan can modify, including shared
+# compiler prerequisites. Canonical paths make aliases contend for one lock.
+# A competing installer fails before inspecting or modifying installed state.
+lock_install_environments() {
+    local prefix descriptor
+    local -a prefixes=("$target_env")
+    for prefix in "${package_state_prefixes[@]}"; do
+        mkdir -p -- "$prefix"
+        prefixes+=("$(realpath -- "$prefix")")
+    done
+    while IFS= read -r -d '' prefix; do
+        exec {descriptor}> "$prefix/.kez-install.lock"
+        if ! flock -n "$descriptor"; then
+            error "Another installation is using environment: $prefix"
+            exit 75
+        fi
+    done < <(printf '%s\0' "${prefixes[@]}" | sort -zu)
 }
 
 mark_dirty() {
@@ -308,6 +322,11 @@ if [[ $python_environment_required == true ]]; then
     kez_plan_command "$python_environment_command"
     kez_plan_end
     unset python_environment_command
+fi
+
+lock_install_environments
+if [[ ! -f $state_file ]]; then
+    printf 'state:\n' > "$state_file"
 fi
 
 for index in "${!plan_packages[@]}"; do
