@@ -25,6 +25,9 @@ LIB_DIR := lib
 BIN_DIR := bin
 
 LIB_SOURCES := \
+	$(SRC_DIR)/image/builder.cpp \
+	$(SRC_DIR)/runtime/compatibility.cpp \
+	$(SRC_DIR)/runtime/elf_runtime.cpp \
 	$(SRC_DIR)/cmdline_parser/cmdline_parser.cpp \
 	$(SRC_DIR)/cmdline_parser/traverse.cpp \
 	$(SRC_DIR)/database/build_parser.cpp \
@@ -61,6 +64,7 @@ LIB_SOURCES := \
 	$(SRC_DIR)/ui/environment.cpp \
 	$(SRC_DIR)/ui/factory.cpp \
 	$(SRC_DIR)/ui/init.cpp \
+	$(SRC_DIR)/ui/image.cpp \
 	$(SRC_DIR)/ui/install.cpp \
 	$(SRC_DIR)/ui/packages.cpp \
 	$(SRC_DIR)/ui/ui_utils.cpp \
@@ -77,6 +81,7 @@ CLI_OBJECTS := $(CLI_SOURCES:$(SRC_DIR)/%.cpp=$(OBJ_DIR)/%.o)
 COMPLETION_SOURCE := $(SRC_DIR)/bash_completion_main.cpp
 COMPLETION_OBJECT := $(OBJ_DIR)/bash_completion_main.o
 TEST_SOURCES := \
+	tests/runtime_test.cpp \
 	tests/bash_completion_test.cpp \
 	tests/cmdline_parser_test.cpp \
 	tests/database_test.cpp \
@@ -96,15 +101,26 @@ TEST_BINARY := $(BIN_DIR)/kez_tests
 CLI_BINARY := $(BIN_DIR)/kez
 COMPLETION_BINARY := $(BIN_DIR)/kez_completion
 PRINT_BINARY := $(BIN_DIR)/kez_print
+RUNTIME_BINARY := $(BIN_DIR)/kez_runtime
 
 .DEFAULT_GOAL := all
 
-.PHONY: all test clean distclean format
+.PHONY: all test clean distclean format runtime-tool
 
-all: $(LIBRARY) $(CLI_BINARY) $(COMPLETION_BINARY) $(PRINT_BINARY)
+all: $(LIBRARY) $(CLI_BINARY) $(COMPLETION_BINARY) $(PRINT_BINARY) $(RUNTIME_BINARY)
 
-test: $(TEST_BINARY)
+test: $(TEST_BINARY) $(RUNTIME_BINARY) $(CLI_BINARY)
 	$(TEST_BINARY)
+	$(KEZ_SYSTEM)/bin/python3 tests/system_runtime_test.py
+	$(KEZ_SYSTEM)/bin/python3 tests/image_command_test.py
+
+# Keep the runtime tool independent of YAML and dynamically linked C++ support.
+# A static executable can repair an inflated image before its interpreter paths
+# and embedded installation prefixes have been relocated.
+runtime-tool: $(RUNTIME_BINARY)
+
+$(RUNTIME_BINARY): $(OBJ_DIR)/runtime_main.o $(OBJ_DIR)/runtime/elf_runtime.o $(OBJ_DIR)/runtime/compatibility.o | $(BIN_DIR)
+	$(CXX) $(CXXFLAGS) $^ -static -o $@
 
 $(LIBRARY): $(LIB_OBJECTS) | $(LIB_DIR)
 	$(RM) $@
@@ -145,4 +161,4 @@ format:
 		clang-format -i --style=file $(shell find include src tests -name '*.hpp' -o -name '*.cpp')
 
 -include $(LIB_OBJECTS:.o=.d) $(CLI_OBJECTS:.o=.d) $(COMPLETION_OBJECT:.o=.d) \
-	$(TEST_OBJECTS:.o=.d) $(BIN_DIR)/kez_print.d
+	$(TEST_OBJECTS:.o=.d) $(BIN_DIR)/kez_print.d $(OBJ_DIR)/runtime_main.d

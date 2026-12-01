@@ -9,6 +9,7 @@ Kez is an HPC-focused package manager for GNU/Linux systems. Choose your path:
 | Guide | Description |
 |---|---|
 | [Getting Started](user/getting-started.md) | Install, configure, initialize, and uninstall Kez |
+| [System Images](user/system-images.md) | Pack, share, and deploy a bootstrapped system stack |
 | [CLI Reference](user/cli-reference.md) | All commands with options and examples |
 | [Environments](user/getting-started.md#usage) | Application environments, compilers, MPI, utilities |
 
@@ -27,6 +28,7 @@ Kez is an HPC-focused package manager for GNU/Linux systems. Choose your path:
 |---|---|
 | [Architecture](developer/architecture.md) | Pipeline, component map, code layout, `manifest.yaml` |
 | [Build System](developer/build-system.md) | Makefile targets, test suite, formatting, contributing |
+| [System Stack](developer/system-stack.md) | Bootstrap flow and where to change the private toolchain |
 | [Factories](developer/factories.md) | Batch build and profiling system |
 
 ---

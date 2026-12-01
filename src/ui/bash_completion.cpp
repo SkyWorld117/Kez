@@ -329,14 +329,23 @@ namespace {
     std::vector<std::string> command_suggestions(int current_word_index,
                                                  const std::vector<std::string>& words) {
         if (current_word_index == 1) {
-            return {"init",     "update", "install", "uconf",    "utilities", "env",
-                    "compiler", "mpi",    "vendor",  "factory",  "info",      "dbcheck",
-                    "-h",       "--help", "-V",      "--version"};
+            return {"init",    "image",    "update", "install", "uconf",   "utilities",
+                    "env",     "compiler", "mpi",    "vendor",  "factory", "info",
+                    "dbcheck", "runtime",  "-h",     "--help",  "-V",      "--version"};
         }
 
         const std::string command = word_at(words, 1);
         if (command == "init") {
             return init_suggestions(words);
+        }
+        if (command == "image") {
+            if (current_word_index == 2) return {"build", "deploy", "-h", "--help"};
+            if (word_at(words, 2) == "deploy" ||
+                word_at(words, current_word_index - 1) == "--output")
+                return filesystem_entries(word_at(words, current_word_index));
+            if (word_at(words, 2) == "build" && !contains(words, "--output"))
+                return {"--output", "-h", "--help"};
+            return {};
         }
         if (command == "update") {
             return update_suggestions(words);
@@ -370,6 +379,26 @@ namespace {
         }
         if (command == "dbcheck") {
             return dbcheck_suggestions(current_word_index, words);
+        }
+        if (command == "runtime") {
+            if (current_word_index == 2)
+                return {"finalize",  "normalize",    "audit", "interpreters",
+                        "add-rpath", "drop-libtool", "cache", "scan",
+                        "inspect",   "loader",       "--help"};
+            return {"--system",
+                    "--allow-root",
+                    "--library-directory",
+                    "--vendor",
+                    "--import-root",
+                    "--external",
+                    "--external-directory",
+                    "--external-library",
+                    "--skip-foreign",
+                    "--json",
+                    "--report",
+                    "--rpath",
+                    "--prepend",
+                    "--drop-libtool-archives"};
         }
         return {};
     }

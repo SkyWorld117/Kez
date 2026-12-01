@@ -41,7 +41,9 @@ cd Kez
 source setup-env.sh
 ```
 
-For the first time you run `setup-env.sh`, you will be asked to configure the configuration file listed in the next section. After that, you can simply run `source setup-env.sh` again to load the Kez environment variables and functions.
+The first run of `setup-env.sh` creates the configuration file listed in the next
+section and loads the Kez environment variables and functions using its defaults.
+Review the configuration and source the script again after changing settings.
 
 It is recommended to add both of the commands to your `.bashrc`.
 
@@ -100,6 +102,11 @@ settings:
 ```
 
 ## Initialization of Kez Toolchain
+
+If a compatible prebuilt system image is available, follow
+[System Images](system-images.md) and run `kez image deploy /path/to/image.sh`
+to skip the bootstrap below. Deployment extracts the private toolchain and
+builds the Kez backend automatically.
 
 To make Kez as distribution-independent as possible, it creates a mini toolchain which contains a GCC compiler, GNU build system, cmake set, and other essential tools. This toolchain is isolated from the system environment and can be easily managed within the Kez environment.
 

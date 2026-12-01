@@ -27,6 +27,30 @@ long-running process that should be run on a login or compute node.
 - `--use-distro-compiler`: Skips building GCC and links against the distribution's compiler
   instead, significantly reducing init time.
 
+To share the completed bootstrap or deploy it without repeating `kez init`, see
+[System Images](system-images.md).
+
+---
+
+### `kez image`
+
+Build or deploy a private system image:
+
+```bash
+kez image build --output /path/to/kez-system.sh
+kez image deploy /path/to/kez-system.sh
+```
+
+`build` requires a completed `kez init`, validates the system, and writes the
+image plus a `.sha256` checksum. The output must be outside the system directory.
+`deploy` checks the image and optional adjacent checksum, extracts into the
+configured system directory, relocates and audits it, builds the Kez backend,
+and refreshes the current shell. The system destination must be absent or empty.
+
+The C++ backend builds images. The Bash frontend handles deployment before
+starting the Kez binary, so it works on an uninitialized account. See [System Images](system-images.md)
+for requirements and sharing instructions. Use `kez image --help` for usage.
+
 ---
 
 ### `kez update`

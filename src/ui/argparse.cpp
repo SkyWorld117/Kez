@@ -53,6 +53,8 @@ UiArgumentsParseResult parse_ui_arguments(const CommandArguments& arguments) {
     }
     if (command == "init") {
         result.command = UiCommand::Init;
+    } else if (command == "image") {
+        result.command = UiCommand::Image;
     } else if (command == "update") {
         result.command = UiCommand::Update;
     } else if (command == "install") {
@@ -75,6 +77,8 @@ UiArgumentsParseResult parse_ui_arguments(const CommandArguments& arguments) {
         result.command = UiCommand::Info;
     } else if (command == "dbcheck") {
         result.command = UiCommand::DbCheck;
+    } else if (command == "runtime") {
+        result.command = UiCommand::Runtime;
     } else {
         result.error = "Unknown command: " + command;
         return result;
@@ -99,6 +103,49 @@ InitOptionsParseResult parse_init_options(const CommandArguments& arguments) {
             return result;
         }
     }
+    return result;
+}
+
+ImageArgumentsParseResult parse_image_arguments(const CommandArguments& arguments) {
+    ImageArgumentsParseResult result;
+    if (arguments.empty() || arguments[0] == "--help" || arguments[0] == "-h") return result;
+    const auto& action = arguments[0];
+    if (action != "build" && action != "deploy") {
+        result.error = "Unknown image subcommand: " + action;
+        return result;
+    }
+    if (arguments.size() > 1 && (arguments[1] == "--help" || arguments[1] == "-h")) return result;
+    if (action == "deploy") {
+        if (arguments.size() != 2 || arguments[1].empty() || arguments[1][0] == '-')
+            result.error = "Usage: kez image deploy FILE";
+        else {
+            result.action = ImageAction::Deploy;
+            result.path   = arguments[1];
+        }
+        return result;
+    }
+    result.action = ImageAction::Build;
+    for (std::size_t index = 1; index < arguments.size(); ++index) {
+        const auto& argument = arguments[index];
+        if (argument != "--output" && argument.rfind("--output=", 0) != 0) {
+            result.error = "Unknown image build argument: " + argument;
+            return result;
+        }
+        if (!result.path.empty()) {
+            result.error = "--output may only be specified once";
+            return result;
+        }
+        if (argument == "--output") {
+            if (!consume_required_value(arguments, index, argument, result.path, result.error))
+                return result;
+        } else
+            result.path = argument.substr(9);
+        if (result.path.empty() || result.path.rfind("--", 0) == 0) {
+            result.error = "Missing value for --output";
+            return result;
+        }
+    }
+    if (result.path.empty()) result.error = "Usage: kez image build --output FILE";
     return result;
 }
 

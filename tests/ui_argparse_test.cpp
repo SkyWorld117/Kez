@@ -21,7 +21,32 @@ namespace {
         EXPECT_EQ(install.command, UiCommand::Install);
         EXPECT_EQ(install.arguments, (CommandArguments {"hdf5", "--dry-run"}));
         EXPECT_EQ(parse_ui_arguments({"vendor", "list"}).command, UiCommand::Vendor);
+        const auto image = parse_ui_arguments({"image", "build", "--output", "/tmp/image.sh"});
+        EXPECT_EQ(image.command, UiCommand::Image);
+        EXPECT_EQ(image.arguments, (CommandArguments {"build", "--output", "/tmp/image.sh"}));
+        EXPECT_EQ(parse_ui_arguments({"runtime", "audit", "/tmp/env"}).command, UiCommand::Runtime);
         EXPECT_EQ(parse_ui_arguments({"unknown"}).error, "Unknown command: unknown");
+    }
+
+    TEST(UiArgparse, ParsesImageActionsAndRejectsAmbiguousOutput) {
+        EXPECT_EQ(parse_image_arguments({}).action, ImageAction::Help);
+        EXPECT_EQ(parse_image_arguments({"deploy", "--help"}).action, ImageAction::Help);
+        const auto build = parse_image_arguments({"build", "--output", "image with spaces.sh"});
+        EXPECT_TRUE(build.error.empty());
+        EXPECT_EQ(build.action, ImageAction::Build);
+        EXPECT_EQ(build.path, "image with spaces.sh");
+        EXPECT_EQ(parse_image_arguments({"build", "--output=image.sh"}).path, "image.sh");
+        EXPECT_EQ(parse_image_arguments({"deploy", "image.sh"}).action, ImageAction::Deploy);
+        for (const auto& arguments :
+             std::vector<CommandArguments> {{"build"},
+                                            {"build", "--output"},
+                                            {"build", "--output="},
+                                            {"build", "--output", "a", "--output", "b"},
+                                            {"build", "--bad"},
+                                            {"deploy"},
+                                            {"deploy", "a", "b"},
+                                            {"unknown"}})
+            EXPECT_FALSE(parse_image_arguments(arguments).error.empty());
     }
 
     TEST(UiArgparse, ParsesInitAndUpdateOptions) {

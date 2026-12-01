@@ -20,26 +20,29 @@ kez () {
     # The binary is located in ${KEZ_HOME}/bin/kez #
     ################################################
 
+    # Image deployment must work before the dynamically linked CLI exists.
+    if [[ ${1:-} == image && ${2:-} == deploy ]]; then
+        local image_status=0
+        bash "${KEZ_HOME}/scripts/image_deploy.sh" "${@:3}" || image_status=$?
+        if (( image_status == 0 )) && [[ ${3:-} != --help && ${3:-} != -h ]]; then
+            source "${KEZ_HOME}/setup-env.sh" || image_status=$?
+        fi
+        return "$image_status"
+    fi
+
     if [ ! -f "${KEZ_HOME}/bin/kez" ]; then
+        if [[ ${1:-} == image && ( -z ${2:-} || ${2:-} == --help || ${2:-} == -h ) ]]; then
+            bash "${KEZ_HOME}/scripts/image_deploy.sh" --help
+            return $?
+        fi
         source "${KEZ_HOME}/scripts/colored_io.sh"
 
         if [ "${1:-}" == "init" ]; then
-            warning "Kez is not initialized. Running initialization process..."
-
-            local cmd="bash ${KEZ_HOME}/scripts/init.sh"
-
-            if [ "${2:-}" == "--force" ] || [ "${3:-}" == "--force" ]; then
-                cmd="${cmd} --force"
-            fi
-
-            if [ "${2:-}" == "--use-distro-compiler" ] || [ "${3:-}" == "--use-distro-compiler" ]; then
-                cmd="${cmd} --use-distro-compiler"
-            fi
-
-            eval "${cmd}"
+            local init_status=0
+            bash "${KEZ_HOME}/scripts/init.sh" "${@:2}" || init_status=$?
 
             unset -f colored_print info warning error success
-            return $?
+            return "${init_status}"
         fi
 
         error "Kez is not initialized. Please run 'kez init' to initialize Kez before using other commands."

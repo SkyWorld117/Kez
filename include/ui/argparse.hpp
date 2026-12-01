@@ -9,6 +9,7 @@ enum class UiCommand {
     Help,
     Version,
     Init,
+    Image,
     Update,
     Install,
     Utilities,
@@ -20,6 +21,7 @@ enum class UiCommand {
     Factory,
     Info,
     DbCheck,
+    Runtime,
 };
 
 /** @brief Non-terminating result of top-level command parsing. */
@@ -47,6 +49,19 @@ struct InitOptionsParseResult {
 
 /** @brief Parse @c init options without printing or exiting. */
 InitOptionsParseResult parse_init_options(const CommandArguments& arguments);
+
+/** @brief Supported image actions; deployment is intercepted by the Bash frontend. */
+enum class ImageAction { Help, Build, Deploy };
+
+/** @brief Parsed image action and its output or source filename. */
+struct ImageArgumentsParseResult {
+    ImageAction action = ImageAction::Help;
+    std::string path;
+    std::string error;
+};
+
+/** @brief Parse image build/deploy options without performing filesystem operations. */
+ImageArgumentsParseResult parse_image_arguments(const CommandArguments& arguments);
 
 /** @brief Options accepted by @c kez @c update. */
 struct UpdateOptions {

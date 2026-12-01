@@ -35,6 +35,18 @@ using CommandArguments = std::vector<std::string>;
 void execute_init(const CommandArguments& arguments);
 
 /**
+ * @brief Build a private system image or delegate deployment to Bash.
+ *
+ * Build uses the C++ image module and shared manifest/runtime infrastructure.
+ * The Bash frontend intercepts deployment before starting the CLI so it works
+ * without an initialized private runtime. Direct CLI deployment delegates to
+ * scripts/image_deploy.sh as well.
+ *
+ * @param arguments Tokens after image: build --output FILE, deploy FILE, or --help.
+ */
+void execute_image(const CommandArguments& arguments);
+
+/**
  * @brief Update the source tree and rebuild Kez.
  *
  * Performs a `git pull --ff-only` inside @c KEZ_HOME, then rebuilds the

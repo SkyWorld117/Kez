@@ -118,6 +118,9 @@ paths:
     TEST_F(TemporaryCompletionEnvironment, FiltersTopLevelAndSuggestsPackagesAndOptions) {
         EXPECT_EQ(completion_suggestions(1, {"kez", "in"}),
                   std::vector<std::string>({"info", "init", "install"}));
+        EXPECT_EQ(completion_suggestions(1, {"kez", "run"}), std::vector<std::string>({"runtime"}));
+        EXPECT_EQ(completion_suggestions(2, {"kez", "runtime", "aud"}),
+                  std::vector<std::string>({"audit"}));
 
         const std::vector<std::string> install = completion_suggestions(2, {"kez", "install", ""});
         EXPECT_TRUE(has(install, "alpha"));
@@ -153,6 +156,19 @@ paths:
         const std::vector<std::string> factories =
             completion_suggestions(3, {"kez", "factory", "enter", ""});
         EXPECT_TRUE(has(factories, "sweep"));
+    }
+
+    TEST_F(TemporaryCompletionEnvironment, CompletesImageActionsAndPaths) {
+        EXPECT_EQ(completion_suggestions(1, {"kez", "ima"}), std::vector<std::string>({"image"}));
+        EXPECT_TRUE(has(completion_suggestions(2, {"kez", "image", ""}), "deploy"));
+        EXPECT_TRUE(has(completion_suggestions(2, {"kez", "image", ""}), "build"));
+        EXPECT_TRUE(has(completion_suggestions(3, {"kez", "image", "build", ""}), "--output"));
+        EXPECT_TRUE(has(completion_suggestions(4, {"kez", "image", "build", "--output", ""}),
+                        "recipe.yaml"));
+        EXPECT_TRUE(has(completion_suggestions(3, {"kez", "image", "deploy", ""}), "recipe.yaml"));
+        EXPECT_FALSE(
+            has(completion_suggestions(5, {"kez", "image", "build", "--output", "image.sh", ""}),
+                "--output"));
     }
 
     TEST_F(TemporaryCompletionEnvironment, DoesNotRepeatSingleUseOptions) {

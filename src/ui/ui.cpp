@@ -1,4 +1,5 @@
 #include <cstdlib>
+#include <runtime/elf_runtime.hpp>
 #include <string>
 #include <ui/argparse.hpp>
 #include <ui/commands.hpp>
@@ -23,6 +24,7 @@ namespace {
              "Usage: kez <command> [options]\n\n"
              "Commands:\n"
              "  init        Initialize or refresh the Kez toolchain\n"
+             "  image       Build or deploy a private system image\n"
              "  update      Update the source tree and rebuild Kez\n"
              "  install     Install packages into an environment\n"
              "  uconf       Generate or inspect a user configuration\n"
@@ -33,7 +35,8 @@ namespace {
              "  vendor      List or remove installed vendor environments\n"
              "  factory     Manage batch build and profiling factories\n"
              "  info        Show package metadata\n"
-             "  dbcheck     Parse and validate the package database\n\n"
+             "  dbcheck     Parse and validate the package database\n"
+             "  runtime     Patch and audit ELF runtime dependencies\n\n"
              "Run 'kez <command> --help' for command-specific help.");
     }
 }  // namespace
@@ -62,6 +65,7 @@ void run_ui(int argc, char* argv[]) {
             return;
         }
         case UiCommand::Init: execute_init(parsed.arguments); return;
+        case UiCommand::Image: execute_image(parsed.arguments); return;
         case UiCommand::Update: execute_update(parsed.arguments); return;
         case UiCommand::Install: execute_install(parsed.arguments); return;
         case UiCommand::Utilities: execute_utilities(parsed.arguments); return;
@@ -73,5 +77,6 @@ void run_ui(int argc, char* argv[]) {
         case UiCommand::Factory: execute_factory(parsed.arguments); return;
         case UiCommand::Info: execute_info(parsed.arguments); return;
         case UiCommand::DbCheck: execute_dbcheck(parsed.arguments); return;
+        case UiCommand::Runtime: exit(run_runtime_cli(parsed.arguments));
     }
 }
