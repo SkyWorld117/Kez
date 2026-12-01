@@ -44,11 +44,20 @@ namespace {
         InteractiveOptionSelections option_selections;
         /** @brief Maps constrained or overridden packages to their globally resolved version. */
         PackageVersionMap package_versions;
+        std::unordered_map<std::string, std::vector<std::string>> available_versions;
     };
 
     std::string resolve_abstract(const ResolutionState& state, const std::string& package_name) {
         const auto selected = state.abstract_packages.find(package_name);
         return selected == state.abstract_packages.end() ? package_name : selected->second;
+    }
+
+    /** @brief Match roots against the currently selected abstract implementations. */
+    bool is_target(const ResolutionState& state, const std::string& package) {
+        if (state.target_packages.count(package)) return true;
+        for (const auto& root : state.target_packages)
+            if (resolve_abstract(state, root) == package) return true;
+        return false;
     }
 
     void validate_implementation(const std::string& abstract_package, const PackageConfig& config,
@@ -198,18 +207,21 @@ namespace {
     std::string selected_version(const PackageVersionMap& package_versions,
                                  const std::string& package_name) {
         const auto version = package_versions.find(package_name);
-        return version == package_versions.end()
-                   ? "latest"
-                   : version->second.substr(0, version->second.find('@'));
+        if (version == package_versions.end()) return "latest";
+        return version->second.substr(0, version->second.find('@'));
     }
 
-    void collect_constraints(const PackageConfig& config,
+    void collect_constraints(ResolutionState& state, const PackageConfig& config,
                              DependencyConstraintMap& dependency_constraints) {
         for (const Dependency& dep : config.dependencies) {
             if (dep.constraints.empty()) {
                 continue;
             }
-            std::vector<DependencyConstraint>& constraints = dependency_constraints[dep.name];
+            std::string name      = dep.name;
+            const auto dependency = get_db_config(name);
+            if (dependency->type == PackageType::Abstract)
+                name = select_implementation(state, name, *dependency);
+            std::vector<DependencyConstraint>& constraints = dependency_constraints[name];
             for (const DependencyConstraint& constraint : dep.constraints) {
                 if (std::find(constraints.begin(), constraints.end(), constraint) ==
                     constraints.end()) {
@@ -227,102 +239,143 @@ namespace {
         return true;
     }
 
-    std::string version_map_signature(const PackageVersionMap& package_versions) {
-        std::vector<std::pair<std::string, std::string>> entries(package_versions.begin(),
-                                                                 package_versions.end());
-        std::sort(entries.begin(), entries.end());
+    /** @brief Constraints and unresolved leaves in a partially selected recipe graph. */
+    struct CandidateGraph {
+        DependencyConstraintMap constraints;
+        std::vector<std::string> unresolved;
+        std::unordered_set<std::string> visited;
+        std::unordered_set<std::string> active;
+        std::string failure;
+    };
 
-        std::string signature;
-        for (const auto& [package, version] : entries) {
-            signature += package + "@" + version + "\n";
+    bool discover_selected_graph(ResolutionState& state, const std::string& package,
+                                 const PackageVersionMap& versions, CandidateGraph& graph) {
+        auto config = get_db_config(package, selected_version(versions, package));
+        if (config->type == PackageType::Abstract)
+            return discover_selected_graph(state, select_implementation(state, package, *config),
+                                           versions, graph);
+        if (graph.active.count(package)) {
+            graph.failure = "Dependency cycle detected involving '" + package + "'";
+            return false;
         }
-        return signature;
+        if (!graph.visited.insert(package).second) return true;
+        if (!versions.count(package)) {
+            graph.unresolved.push_back(package);
+            return true;
+        }
+        if (config->type == PackageType::System ||
+            (config->type == PackageType::MPI && !is_target(state, package)))
+            return true;
+        graph.active.insert(package);
+        collect_constraints(state, *config, graph.constraints);
+        for (const auto& dependency : select_dependencies(state, *config, false))
+            if (!discover_selected_graph(state, dependency, versions, graph)) return false;
+        graph.active.erase(package);
+        return true;
     }
 
-    void discover_constraints(ResolutionState& state, const std::string& package_name,
-                              const PackageVersionMap& package_versions,
-                              DependencyConstraintMap& dependency_constraints,
-                              std::unordered_set<std::string>& visited) {
-        const std::string version    = selected_version(package_versions, package_name);
-        PackageConfigPtr config      = get_db_config(package_name, version);
-        std::string concrete_package = package_name;
-        if (config->type == PackageType::Abstract) {
-            concrete_package = select_implementation(state, package_name, *config);
-            config           = get_db_config(concrete_package,
-                                             selected_version(package_versions, concrete_package));
-        }
+    /** @brief Enumerate fallback releases lazily; unconstrained latest recipes stay cheap. */
+    const std::vector<std::string>& available_versions(ResolutionState& state,
+                                                       const std::string& package) {
+        auto cached = state.available_versions.find(package);
+        if (cached != state.available_versions.end()) return cached->second;
+        std::vector<std::string> versions;
+        for (const auto& config : get_all_db_configs(package))
+            if (config->source)
+                for (const auto& release : config->source->releases)
+                    append_unique(versions, release.version);
+        std::sort(versions.begin(), versions.end(), [](const auto& left, const auto& right) {
+            return compare_versions(left, right) > 0;
+        });
+        return state.available_versions.emplace(package, std::move(versions)).first->second;
+    }
 
-        if (!visited.emplace(concrete_package).second) {
-            return;
-        }
+    std::string concrete_version(const std::string& package, const std::string& version) {
+        if (version != "latest") return version.substr(0, version.find('@'));
+        const auto config = get_db_config(package);
+        return config->source && !config->source->releases.empty()
+                   ? config->source->releases.front().version
+                   : "latest";
+    }
 
-        if (config->type == PackageType::System) {
-            return;
+    /**
+     * @brief Select recipes before collecting their transitive constraints.
+     *
+     * Only assigned recipes contribute edges. If a later requirement conflicts,
+     * backtrack to another release and rebuild the constraints from that graph;
+     * constraints belonging to a discarded recipe never survive into its replacement.
+     */
+    bool search_package_versions(ResolutionState& state, const std::vector<std::string>& roots,
+                                 const PackageVersionMap& overrides, PackageVersionMap& versions,
+                                 std::string& failure) {
+        CandidateGraph graph;
+        for (const auto& root : roots) {
+            if (!discover_selected_graph(state, root, versions, graph)) {
+                failure = graph.failure;
+                return false;
+            }
         }
-        if (config->type == PackageType::MPI &&
-            state.target_packages.find(concrete_package) == state.target_packages.end()) {
-            return;
+        for (const auto& [package, constraints] : graph.constraints) {
+            const auto selected = versions.find(package);
+            if (selected != versions.end() &&
+                !version_satisfies_constraints(concrete_version(package, selected->second),
+                                               constraints)) {
+                failure =
+                    "No available version of '" + package + "' satisfies the required constraints";
+                return false;
+            }
         }
-
-        collect_constraints(*config, dependency_constraints);
-        const std::vector<std::string> dependencies = select_dependencies(state, *config, false);
-        for (const std::string& dependency : dependencies) {
-            discover_constraints(state, dependency, package_versions, dependency_constraints,
-                                 visited);
+        if (graph.unresolved.empty()) return true;
+        // Resolve constrained leaves first to prune incompatible branches early.
+        const auto constrained =
+            std::find_if(graph.unresolved.begin(), graph.unresolved.end(),
+                         [&](const auto& name) { return graph.constraints.count(name); });
+        const std::string package =
+            constrained == graph.unresolved.end() ? graph.unresolved.front() : *constrained;
+        const auto& constraints = graph.constraints[package];
+        const auto overridden   = overrides.find(package);
+        if (overridden != overrides.end()) {
+            versions[package] = overridden->second;
+            if (search_package_versions(state, roots, overrides, versions, failure)) return true;
+        } else {
+            if (constraints.empty()) {
+                versions[package] = "latest";
+                if (search_package_versions(state, roots, overrides, versions, failure))
+                    return true;
+            }
+            const auto latest = concrete_version(package, "latest");
+            for (const auto& version : available_versions(state, package)) {
+                if ((constraints.empty() && version == latest) ||
+                    !version_satisfies_constraints(version, constraints))
+                    continue;
+                versions[package] = version;
+                if (search_package_versions(state, roots, overrides, versions, failure))
+                    return true;
+            }
         }
+        versions.erase(package);
+        if (failure.empty())
+            failure =
+                "No available version of '" + package + "' satisfies the required constraints";
+        return false;
     }
 
     PackageVersionMap resolve_package_versions(
         ResolutionState& state, const std::vector<std::string>& package_names,
         const std::unordered_map<std::string, std::string>& version_overrides) {
-        const PackageVersionMap overrides             = version_overrides;
-        PackageVersionMap package_versions            = overrides;
-        std::unordered_set<std::string> seen_versions = {version_map_signature(package_versions)};
-
-        while (true) {
-            DependencyConstraintMap dependency_constraints;
-            std::unordered_set<std::string> visited;
-            for (const std::string& package_name : package_names) {
-                discover_constraints(state, package_name, package_versions, dependency_constraints,
-                                     visited);
-            }
-
-            PackageVersionMap resolved_versions = overrides;
-            for (const auto& [package, constraints] : dependency_constraints) {
-                if (constraints.empty()) {
-                    continue;
-                }
-                const auto overridden = overrides.find(package);
-                if (overridden != overrides.end()) {
-                    std::string version =
-                        overridden->second.substr(0, overridden->second.find('@'));
-                    if (version == "latest") {
-                        const auto config = get_db_config(package);
-                        if (config->source && !config->source->releases.empty())
-                            version = config->source->releases.front().version;
-                    }
-                    if (!version_satisfies_constraints(version, constraints)) {
-                        ERROR("Version override '" + overridden->second + "' for '" + package +
-                              "' does not satisfy its dependency constraints");
-                        exit(EXIT_FAILURE);
-                    }
-                    continue;
-                }
-                resolved_versions.emplace(package,
-                                          resolve_dependency_version(package, constraints));
-            }
-
-            if (resolved_versions == package_versions) {
-                return resolved_versions;
-            }
-
-            const std::string signature = version_map_signature(resolved_versions);
-            if (!seen_versions.emplace(signature).second) {
-                ERROR("Dependency version resolution did not converge");
-                exit(EXIT_FAILURE);
-            }
-            package_versions = std::move(resolved_versions);
+        PackageVersionMap versions;
+        std::string failure;
+        if (!search_package_versions(state, package_names, version_overrides, versions, failure)) {
+            ERROR(failure);
+            exit(EXIT_FAILURE);
         }
+        for (auto item = versions.begin(); item != versions.end();) {
+            if (item->second == "latest" && !version_overrides.count(item->first))
+                item = versions.erase(item);
+            else
+                ++item;
+        }
+        return versions;
     }
 
     void build_adjacency_list(ResolutionState& state, const std::string& package_name) {
@@ -347,8 +400,7 @@ namespace {
             state.system_packages.insert(concrete_package);
             return;
         }
-        if (config->type == PackageType::MPI &&
-            state.target_packages.find(concrete_package) == state.target_packages.end()) {
+        if (config->type == PackageType::MPI && !is_target(state, concrete_package)) {
             state.adjacency_list[concrete_package] = {};
             return;
         }

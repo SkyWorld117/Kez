@@ -79,7 +79,8 @@ namespace {
             remember_environment("KEZ_ARCH", previous_architecture_);
 
             path_ = std::filesystem::temp_directory_path() /
-                    ("kez-dependency-resolver-test-" + std::to_string(getpid()));
+                    ("kez-dependency-resolver-test-" + std::to_string(getpid()) + "-" +
+                     ::testing::UnitTest::GetInstance()->current_test_info()->name());
             std::filesystem::remove_all(path_);
             std::filesystem::create_directories(path_ / "database");
             std::filesystem::create_directories(path_ / "heuristics");
@@ -393,6 +394,90 @@ recipe:
                                                        result.all_packages.end(), "latest-child"));
     }
 
+    TEST_F(TemporaryResolverDatabase, AbstractMpiTargetsTraverseTheirBuildDependencies) {
+        write_advice("advice: {mpi: {x86_64: implementation}}\n");
+        write_package("mpi",
+                      "recipe: {name: mpi, type: abstract, implementations: [implementation]}\n");
+        write_package("implementation",
+                      "recipe: {name: implementation, type: mpi, dependencies: [helper]}\n");
+        write_package("helper", "recipe: {name: helper, type: package}\n");
+        EXPECT_EQ(as_set(resolve_dependencies({"mpi"}, false).all_packages),
+                  (std::unordered_set<std::string> {"implementation", "helper"}));
+        EXPECT_EQ(resolve_dependencies({"implementation"}, false).all_packages,
+                  (std::vector<std::string> {"implementation", "helper"}));
+    }
+
+    TEST_F(TemporaryResolverDatabase, DiscardsConstraintsFromUnselectedLatestRecipes) {
+        write_package("root", "recipe: {name: root, type: package, "
+                              "dependencies: [library@<=1.0, helper@<=1.0]}\n");
+        write_package("library", R"(
+recipe:
+  name: library
+  type: package
+  dependencies: [helper@>=2.0]
+  source:
+    type: script
+    releases: [{version: '2.0'}]
+)");
+        write_package_config("library", "1.0-1.0.yaml", R"(
+recipe:
+  name: library
+  type: package
+  dependencies: [helper@<=1.0]
+  source:
+    type: script
+    releases: [{version: '1.0'}]
+)");
+        write_package("helper", R"(
+recipe:
+  name: helper
+  type: package
+  source:
+    type: script
+    releases: [{version: '2.0'}, {version: '1.0'}]
+)");
+        const auto result = resolve_dependencies({"root"}, false);
+        EXPECT_EQ(result.package_versions.at("library"), "1.0");
+        EXPECT_EQ(result.package_versions.at("helper"), "1.0");
+    }
+
+    TEST_F(TemporaryResolverDatabase, BacktracksWhenOnlyAnOlderRecipeHasCompatibleDependencies) {
+        write_package("root", "recipe: {name: root, type: package, "
+                              "dependencies: [library, helper@<=1.0]}\n");
+        write_package("library", R"(
+recipe:
+  name: library
+  type: package
+  dependencies: [helper@>=2.0, latest-only]
+  source:
+    type: script
+    releases: [{version: '2.0'}]
+)");
+        write_package_config("library", "1.0-1.0.yaml", R"(
+recipe:
+  name: library
+  type: package
+  dependencies: [helper@<=1.0, legacy-only]
+  source:
+    type: script
+    releases: [{version: '1.0'}]
+)");
+        write_package("helper", R"(
+recipe:
+  name: helper
+  type: package
+  source:
+    type: script
+    releases: [{version: '2.0'}, {version: '1.0'}]
+)");
+        write_package("latest-only", "recipe: {name: latest-only, type: package}\n");
+        write_package("legacy-only", "recipe: {name: legacy-only, type: package}\n");
+        const auto result = resolve_dependencies({"root"}, false);
+        EXPECT_EQ(result.package_versions.at("library"), "1.0");
+        EXPECT_EQ(as_set(result.all_packages),
+                  std::unordered_set<std::string>({"root", "library", "helper", "legacy-only"}));
+    }
+
     TEST_F(TemporaryResolverDatabase, AppliesAndValidatesTransitiveAndLatestVersionOverrides) {
         write_package("root",
                       "recipe: {name: root, type: package, dependencies: [library@<2.0]}\n");
@@ -410,9 +495,33 @@ recipe:
             resolve_dependencies({"root"}, false, nullptr, {{"library", "1.0@/local/source"}});
         EXPECT_EQ(local.package_versions.at("library"), "1.0@/local/source");
         EXPECT_EXIT(resolve_dependencies({"root"}, false, nullptr, {{"library", "2.0"}}),
-                    testing::ExitedWithCode(EXIT_FAILURE), "constraints");
+                    testing::ExitedWithCode(EXIT_FAILURE), "No available version of 'library'");
         EXPECT_EXIT(resolve_dependencies({"root"}, false, nullptr, {{"library", "latest"}}),
-                    testing::ExitedWithCode(EXIT_FAILURE), "constraints");
+                    testing::ExitedWithCode(EXIT_FAILURE), "No available version of 'library'");
+    }
+
+    TEST_F(TemporaryResolverDatabase, BacktracksFromCyclesIntroducedByLatestRecipes) {
+        write_package("root", "recipe: {name: root, type: package, dependencies: [library]}\n");
+        write_package("library", R"(
+recipe:
+  name: library
+  type: package
+  dependencies: [root]
+  source:
+    type: script
+    releases: [{version: '2.0'}]
+)");
+        write_package_config("library", "1.0-1.0.yaml", R"(
+recipe:
+  name: library
+  type: package
+  source:
+    type: script
+    releases: [{version: '1.0'}]
+)");
+        EXPECT_EQ(resolve_dependencies({"root"}, false).package_versions.at("library"), "1.0");
+        EXPECT_EXIT(resolve_dependencies({"root"}, false, nullptr, {{"library", "2.0"}}),
+                    testing::ExitedWithCode(EXIT_FAILURE), "Dependency cycle detected");
     }
 
     TEST_F(TemporaryResolverDatabase, RejectsConflictingConstraintsFromDifferentParents) {

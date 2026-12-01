@@ -29,6 +29,10 @@ are checked against selected recipes' required edges and version constraints bef
 commands are generated. Rebuilds regenerate their configuration and apply --config
 overrides; --read supplies an editable configuration explicitly.
 
+Version selection searches candidate recipes and backtracks when their transitive
+requirements conflict. Only selected recipes contribute constraints, so an older
+compatible recipe is not rejected because of its latest recipe's dependencies.
+
 When any plan entry requires Python, the executor inserts one internal
 `.kez-python-environment` node. It depends on the plan's `python` package and
 uses `scripts/python_env.sh` to turn every `Toolchain::Python` plan node into an
