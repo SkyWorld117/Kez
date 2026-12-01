@@ -46,6 +46,7 @@ LIB_SOURCES := \
 	$(SRC_DIR)/dependency_resolver/resolve_dependencies.cpp \
 	$(SRC_DIR)/dependency_resolver/toposort.cpp \
 	$(SRC_DIR)/factory/factory.cpp \
+	$(SRC_DIR)/uconf_parser/build_provenance.cpp \
 	$(SRC_DIR)/uconf_parser/command_renderer.cpp \
 	$(SRC_DIR)/uconf_parser/condition_evaluator.cpp \
 	$(SRC_DIR)/uconf_parser/configuration_evaluator.cpp \

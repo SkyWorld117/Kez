@@ -2,6 +2,7 @@
 #include <unistd.h>
 
 #include <cstdlib>
+#include <database/config_parser.hpp>
 #include <database/database.hpp>
 #include <database/patch_rules.hpp>
 #include <filesystem>
@@ -66,6 +67,15 @@ namespace {
         std::filesystem::path path_;     ///< Path to the temporary database root.
         std::string previous_database_;  ///< Saved KEZ_DB value, empty if none was set.
     };
+
+    TEST_F(TemporaryDatabase, ParsedRecipeSnapshotIsIndependentOfTheCallerDocument) {
+        YAML::Node document =
+            YAML::Load("recipe: {name: demo, type: package, description: original}");
+        const auto config = parse_config_document(document, {path_ / "demo/latest.yaml"});
+        document["recipe"]["description"] = "changed";
+        EXPECT_EQ(config->description.value(), "original");
+        EXPECT_EQ(config->recipe_document["recipe"]["description"].Scalar(), "original");
+    }
 
     TEST_F(TemporaryDatabase, SelectsInclusiveVersionRangesAndFallsBackToLatest) {
         write("demo", "latest.yaml", R"(

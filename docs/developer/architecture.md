@@ -48,6 +48,12 @@ settings even after its success markers have been cleared. Legacy package names
 are captured before invalidation as well. Saved commands and configuration values
 remain diagnostic metadata.
 
+Parsed database configurations retain an independent YAML document snapshot.
+Build provenance uses that snapshot, keeping recorded inputs consistent with the
+typed recipe used to render commands. The command renderer records the source
+command range during its first pass; provenance excludes that range by position.
+It does not regenerate source commands or remove build commands by string matching.
+
 When any plan entry requires Python, the executor inserts one internal
 `.kez-python-environment` node. It depends on the plan's `python` package and
 uses `scripts/python_env.sh` to turn every `Toolchain::Python` plan node into an
@@ -119,6 +125,8 @@ Parses user configuration YAML into an executable bash command plan.
 | File | Responsibility |
 |---|---|
 | `source_commands.cpp` | Generates bash commands for source download and unpack |
+| `command_renderer.cpp` | Renders package commands and captures source-command boundaries |
+| `build_provenance.cpp` | Records recipe inputs, build commands, and dependency identities |
 | `template_resolver.cpp` | Multi-pass `${}` template variable resolver |
 | `user_config_parser.cpp` | Main parser: user YAML → `BashCommandPlan` |
 

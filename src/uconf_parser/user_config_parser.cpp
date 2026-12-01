@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <cstdlib>
 #include <database/patch_rules.hpp>
-#include <dependency_resolver/toposort.hpp>
 #include <filesystem>
 #include <limits>
 #include <optional>
@@ -19,7 +18,6 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
-#include <utils/string_utils.hpp>
 #include <utils/yaml_utils.hpp>
 #include <vector>
 
@@ -302,78 +300,6 @@ namespace {
         context.current_package.clear();
     }
 
-    /** @brief Describe build inputs without transient fetch/cache command choices. */
-    YAML::Node package_build_inputs(const ParsedUserPackage& package,
-                                    UserConfigParserContext& context) {
-        context.current_package = package.requested_name;
-        YAML::Node inputs;
-        inputs["configuration"] = YAML::Clone(package.user_config);
-        inputs["recipe"]        = load_yaml_file(package.database_config->recipe_path);
-        inputs["architecture"]  = context.settings.architecture;
-        if (package.database_config->type != PackageType::Package)
-            inputs["target"] = parser_is_install_target(package.requested_name, context);
-        inputs["system"]           = context.settings.system_prefix.string();
-        inputs["compilers"]        = context.settings.compilers_prefix.string();
-        inputs["mpis"]             = context.settings.mpis_prefix.string();
-        inputs["vendors"]          = context.settings.vendors_prefix.string();
-        inputs["cxx_runtime"]      = parser_cxx_runtime(context).string();
-        inputs["finalize_runtime"] = context.settings.finalize_runtime;
-        std::vector<std::string> names;
-        for (const auto& entry : context.settings.architecture_variants)
-            names.push_back(entry.first);
-        std::sort(names.begin(), names.end());
-        for (const auto& name : names)
-            inputs["architecture_variants"][name] = context.settings.architecture_variants.at(name);
-        names.clear();
-        for (const auto& entry : context.settings.external_packages) names.push_back(entry.first);
-        std::sort(names.begin(), names.end());
-        for (const auto& name : names) {
-            const auto& external                = context.settings.external_packages.at(name);
-            inputs["external"][name]["prefix"]  = external.prefix;
-            inputs["external"][name]["version"] = external.version;
-        }
-        return inputs;
-    }
-
-    /** @brief Include dependency identities so changing a library rebuilds its consumers too. */
-    void attach_build_provenance(BashCommandPlan& plan, UserConfigParserContext& context) {
-        std::unordered_set<std::string> names;
-        for (const auto& package : context.packages) names.insert(package.requested_name);
-        DependencyGraph graph;
-        std::unordered_map<std::string, YAML::Node> inputs;
-        for (const auto& package : context.packages) {
-            graph[package.requested_name] = generate_package_dependencies(package, context, names);
-            inputs.emplace(package.requested_name, package_build_inputs(package, context));
-        }
-        for (const auto& package : plan) {
-            context.current_package              = package.package;
-            inputs.at(package.package)["prefix"] = parser_package_prefix(package.package, context);
-            const auto& parsed = context.packages.at(context.package_indices.at(package.package));
-            std::vector<std::string> source_commands;
-            append_source_commands(parsed, context, source_commands);
-            const std::unordered_set<std::string> fetch(source_commands.begin(),
-                                                        source_commands.end());
-            std::vector<std::string> build_commands;
-            for (const auto& command : package.commands)
-                if (!fetch.count(command)) build_commands.push_back(command);
-            inputs.at(package.package)["commands"] = build_commands;
-        }
-        std::unordered_map<std::string, std::string> identities;
-        for (const auto& name : topological_sort(graph)) {
-            std::string identity = YAML::Dump(inputs.at(name));
-            auto dependencies    = graph.at(name);
-            std::sort(dependencies.begin(), dependencies.end());
-            for (const auto& dependency : dependencies)
-                identity += '\0' + dependency + '\0' + identities.at(dependency);
-            identities[name] = content_fingerprint(identity);
-        }
-        for (auto& package : plan) {
-            package.fingerprint  = identities.at(package.package);
-            package.build_inputs = inputs.at(package.package);
-        }
-        context.current_package.clear();
-    }
-
 }  // namespace
 
 UserConfigParserSettings load_user_config_parser_settings(
@@ -481,15 +407,15 @@ BashCommandPlan parse_user_config(const YAML::Node& user_config,
     initialize_parser_runtime(context);
     precompute_parser_values(context);
 
-    std::unordered_map<std::string, std::vector<std::string>> commands_by_package;
+    RenderedCommandMap commands_by_package;
     for (const ParsedUserPackage& package : context.packages) {
         commands_by_package.emplace(package.requested_name,
                                     generate_package_commands(package, context));
     }
     std::unordered_set<std::string> buildable_packages;
     std::vector<std::filesystem::path> plan_prefixes;
-    for (const auto& [package, commands] : commands_by_package) {
-        if (commands.empty()) {
+    for (const auto& [package, rendered] : commands_by_package) {
+        if (rendered.commands.empty()) {
             continue;
         }
         buildable_packages.insert(package);
@@ -508,7 +434,7 @@ BashCommandPlan parse_user_config(const YAML::Node& user_config,
     for (auto current = dependency_names.rbegin(); current != dependency_names.rend(); ++current) {
         const std::string& package = *current;
         const auto commands        = commands_by_package.find(package);
-        if (commands != commands_by_package.end() && !commands->second.empty()) {
+        if (commands != commands_by_package.end() && !commands->second.commands.empty()) {
             const auto parsed = context.package_indices.find(package);
             if (parsed == context.package_indices.end()) {
                 user_config_error("internal package state is missing for '" + package + "'");
@@ -528,15 +454,15 @@ BashCommandPlan parse_user_config(const YAML::Node& user_config,
                              [&](const std::string& dependency) {
                                  return plan_dependency_uses_python(dependency, context);
                              }));
-            result.push_back({package, commands->second, std::move(package_dependencies),
-                              python_distribution_requirement(parsed_package),
-                              requires_python_environment});
+            result.push_back(
+                {package, std::move(commands->second.commands), std::move(package_dependencies),
+                 python_distribution_requirement(parsed_package), requires_python_environment});
             if (context.runtime_build_inputs.count(package) &&
                 context.runtime_prefix.parent_path() != settings.install_prefix)
                 result.back().state_prefix = context.runtime_prefix.parent_path();
         }
     }
-    attach_build_provenance(result, context);
+    attach_build_provenance(result, context, commands_by_package);
     return result;
 }
 

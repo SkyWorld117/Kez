@@ -2921,6 +2921,76 @@ recipe:
         EXPECT_NE(options[0].fingerprint, parse_user_config(config, selected)[0].fingerprint);
     }
 
+    TEST_F(TemporaryUserConfigParserDatabase,
+           ProvenanceKeepsBuildCommandsIdenticalToSourceCommands) {
+        write_package("demo", R"(
+recipe:
+  name: demo
+  type: package
+  source:
+    type: tarball
+    releases:
+      - version: '1.0'
+        url: https://example.invalid/demo.tar.gz
+  build:
+    preprocessing: cd source
+)");
+        const auto config     = gen_user_config({"demo"}, false, "system");
+        auto selected         = settings();
+        selected.cache_prefix = path_ / "cache";
+        const auto original   = parse_user_config(config, selected);
+        ASSERT_EQ(original.size(), 1U);
+        EXPECT_EQ(std::count(original[0].commands.begin(), original[0].commands.end(), "cd source"),
+                  2);
+        const auto inputs = original[0].build_inputs["commands"].as<std::vector<std::string>>();
+        EXPECT_EQ(std::count(inputs.begin(), inputs.end(), "cd source"), 1);
+        for (const auto& command : inputs) EXPECT_EQ(command.find("wget "), std::string::npos);
+        write_file(stored_source(original[0]), "cached archive");
+        const auto cached = parse_user_config(config, selected);
+        EXPECT_EQ(original[0].fingerprint, cached[0].fingerprint);
+        EXPECT_EQ(YAML::Dump(original[0].build_inputs), YAML::Dump(cached[0].build_inputs));
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, ProvenanceUsesTheSameRecipeSnapshotAsCommands) {
+        write_package("demo", R"(
+recipe:
+  name: demo
+  type: package
+  build:
+    preprocessing: echo original
+)");
+        const auto config   = gen_user_config({"demo"}, false, "system");
+        const auto original = parse_user_config(config, settings());
+        ASSERT_EQ(original.size(), 1U);
+        // Editing a file cannot change the recipe underlying an already-cached
+        // typed configuration. Its provenance must use that same snapshot.
+        write_package("demo", R"(
+recipe:
+  name: demo
+  type: package
+  build:
+    preprocessing: echo changed
+)");
+        const auto cached = parse_user_config(config, settings());
+        EXPECT_EQ(cached[0].fingerprint, original[0].fingerprint);
+        EXPECT_EQ(cached[0].commands, original[0].commands);
+        EXPECT_EQ(cached[0].build_inputs["recipe"]["recipe"]["build"]["preprocessing"].Scalar(),
+                  "echo original");
+        YAML::Node mutable_inputs                                    = cached[0].build_inputs;
+        mutable_inputs["recipe"]["recipe"]["build"]["preprocessing"] = "tampered";
+        EXPECT_EQ(parse_user_config(config, settings())[0].fingerprint, original[0].fingerprint);
+        std::filesystem::remove(path_ / "database/demo/latest.yaml");
+        EXPECT_EQ(parse_user_config(config, settings())[0].fingerprint, original[0].fingerprint);
+        write_package("demo",
+                      "recipe: {name: demo, type: package, build: {preprocessing: echo changed}}");
+        clear_db_cache();
+        const auto changed = parse_user_config(config, settings());
+        EXPECT_NE(changed[0].fingerprint, original[0].fingerprint);
+        EXPECT_NE(changed[0].commands, original[0].commands);
+        EXPECT_EQ(changed[0].build_inputs["recipe"]["recipe"]["build"]["preprocessing"].Scalar(),
+                  "echo changed");
+    }
+
     TEST_F(TemporaryUserConfigParserDatabase, RejectsEditedDependencyVersionsAndMissingEdges) {
         write_package("root", R"(
 recipe:

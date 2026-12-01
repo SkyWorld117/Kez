@@ -1,5 +1,7 @@
 #pragma once
 
+#include <yaml-cpp/yaml.h>
+
 #include <algorithm>
 #include <filesystem>
 #include <optional>
@@ -449,6 +451,13 @@ class PackageConfig {
 
     /** @brief Path to the YAML recipe from which this configuration was parsed. */
     std::filesystem::path recipe_path;
+    /**
+     * @brief Independent snapshot of the document used to parse this recipe.
+     *
+     * Provenance uses this snapshot so command rendering and build identities
+     * describe the same recipe, even if its file changes after it is cached.
+     */
+    YAML::Node recipe_document;
     /** @brief Package name (unique identifier, e.g. ``"zlib"``). */
     std::string name;
     /** @brief Optional human-readable description of the package. */

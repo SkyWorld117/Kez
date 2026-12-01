@@ -280,40 +280,41 @@ namespace {
 
 }  // namespace
 
-std::vector<std::string> generate_package_commands(const ParsedUserPackage& package,
-                                                   UserConfigParserContext& context) {
-    std::vector<std::string> commands;
+RenderedPackageCommands generate_package_commands(const ParsedUserPackage& package,
+                                                  UserConfigParserContext& context) {
+    RenderedPackageCommands rendered;
+    auto& commands          = rendered.commands;
     context.current_package = package.requested_name;
     // An installed compiler already owns its build prerequisites in the same
     // environment. Reusing it must not rebuild those prerequisites for a consumer.
     if (parser_runtime_build_input(context) && package.requested_name != context.runtime_package &&
         parser_gnu_compiler_installed(context.runtime_prefix))
-        return commands;
+        return rendered;
     if (package.database_config->toolchain() == Toolchain::Python) {
         const std::filesystem::path prefix = parser_package_prefix(package.requested_name, context);
         commands.push_back("mkdir -p " + shell_single_quote(prefix.string()));
-        return commands;
+        return rendered;
     }
     if (!package.database_config->build.has_value() || !package.transformed_build.has_value()) {
-        return commands;
+        return rendered;
     }
     const Build& recipe_build = *package.database_config->build;
     if (!recipe_build.preprocessing.has_value() && !recipe_build.postprocessing.has_value() &&
         !recipe_build.configurations.has_value() && recipe_build.stages.empty()) {
-        return commands;
+        return rendered;
     }
     if (package.database_config->type == PackageType::MPI &&
         !parser_is_install_target(package.requested_name, context)) {
-        return commands;
+        return rendered;
     }
     if (package.database_config->type == PackageType::Compiler &&
         !parser_is_install_target(package.requested_name, context)) {
-        if (package.requested_name != context.runtime_package) return commands;
+        if (package.requested_name != context.runtime_package) return rendered;
         const auto prefix =
             std::filesystem::path(parser_package_prefix(package.requested_name, context));
         if (parser_gnu_compiler_installed(prefix)) {
             append_runtime_finalization(package, context, commands);
-            return commands;
+            return rendered;
         }
     }
     if (package.database_config->type == PackageType::Vendor) {
@@ -322,7 +323,7 @@ std::vector<std::string> generate_package_commands(const ParsedUserPackage& pack
             !parser_is_install_target(package.requested_name, context)) {
             append_patch_commands(package, context, commands, true);
             append_runtime_finalization(package, context, commands);
-            return commands;
+            return rendered;
         }
         commands.push_back("mkdir -p " + shell_single_quote(prefix.string()));
     }
@@ -330,7 +331,9 @@ std::vector<std::string> generate_package_commands(const ParsedUserPackage& pack
     if (package.database_config->type != PackageType::Vendor &&
         package.database_config->type != PackageType::System)
         append_toolchain_commands(context, commands);
+    rendered.source_begin = commands.size();
     append_source_commands(package, context, commands);
+    rendered.source_end = commands.size();
     if (package.database_config->type != PackageType::Vendor) {
         append_patch_commands(package, context, commands);
     }
@@ -398,5 +401,5 @@ std::vector<std::string> generate_package_commands(const ParsedUserPackage& pack
                 " drop-libtool " + shell_single_quote(archive_prefix.string()));
         }
     }
-    return commands;
+    return rendered;
 }

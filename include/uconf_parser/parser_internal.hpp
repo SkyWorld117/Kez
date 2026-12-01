@@ -411,8 +411,20 @@ void warn_missing_toolchains(UserConfigParserContext& context,
 void append_source_commands(const ParsedUserPackage& package, UserConfigParserContext& context,
                             std::vector<std::string>& commands);
 
+/** @brief Rendered commands and the source-command range captured during rendering. */
+struct RenderedPackageCommands {
+    /// Complete execution sequence, including source acquisition and build commands.
+    std::vector<std::string> commands;
+    /// Half-open range of source commands within @ref commands; empty when none were rendered.
+    std::size_t source_begin = 0;
+    std::size_t source_end   = 0;
+};
+
+/** @brief Rendered command sequences keyed by requested package name. */
+using RenderedCommandMap = std::unordered_map<std::string, RenderedPackageCommands>;
+
 /**
- * @brief Render all shell commands for one parsed package.
+ * @brief Render all shell commands for one parsed package, capturing source boundaries once.
  *
  * Native packages require a non-empty database build description. Compiler and
  * MPI packages additionally must be installation targets; an omitted user
@@ -421,10 +433,25 @@ void append_source_commands(const ParsedUserPackage& package, UserConfigParserCo
  *
  * @param package Parsed package and transformed build description.
  * @param context Parser state used for templates and resolved values.
- * @return Ordered shell commands for the package.
+ * @return Ordered shell commands and their source-command range for provenance.
  */
-std::vector<std::string> generate_package_commands(const ParsedUserPackage& package,
-                                                   UserConfigParserContext& context);
+RenderedPackageCommands generate_package_commands(const ParsedUserPackage& package,
+                                                  UserConfigParserContext& context);
+
+/**
+ * @brief Attach build inputs and dependency fingerprints to an executable plan.
+ *
+ * Uses parsed recipe snapshots and the source ranges captured during rendering.
+ * Source acquisition commands are excluded by position; identical user build
+ * commands remain part of the identity. Each dependency's identity contributes
+ * to its consumers, so a changed library invalidates dependent build records.
+ *
+ * @param plan Executable plan whose commands have already been rendered.
+ * @param context Parsed package graph and resolved settings.
+ * @param rendered Source boundaries for each plan package, before commands were moved into it.
+ */
+void attach_build_provenance(BashCommandPlan& plan, UserConfigParserContext& context,
+                             const RenderedCommandMap& rendered);
 
 /**
  * @brief Generate executable-plan dependency edges for one package.
