@@ -149,6 +149,9 @@ struct UserConfigParserContext {
     /// Keyed by package name.
     std::unordered_map<std::string, PackageConfigPtr> extra_configs;
 
+    /// Host distribution fields, loaded once when a distribution template is used.
+    std::optional<std::unordered_map<std::string, std::string>> os_release;
+
     /// Maps an abstract-package name to the concrete implementation chosen
     /// by the user or by heuristics.
     std::unordered_map<std::string, std::string> abstract_packages;

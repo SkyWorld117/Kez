@@ -71,6 +71,7 @@ LIB_SOURCES := \
 	$(SRC_DIR)/ui/ui_utils.cpp \
 	$(SRC_DIR)/utils/bash_utils.cpp \
 	$(SRC_DIR)/utils/file_utils.cpp \
+	$(SRC_DIR)/utils/os_release.cpp \
 	$(SRC_DIR)/utils/process.cpp \
 	$(SRC_DIR)/utils/string_utils.cpp \
 	$(SRC_DIR)/utils/terminal_ui.cpp \

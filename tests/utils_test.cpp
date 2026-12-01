@@ -13,6 +13,7 @@
 #include <string>
 #include <utils/bash_utils.hpp>
 #include <utils/file_utils.hpp>
+#include <utils/os_release.hpp>
 #include <utils/string_utils.hpp>
 #include <utils/yaml_utils.hpp>
 #include <vector>
@@ -40,6 +41,44 @@ namespace {
 
         std::filesystem::path path_;
     };
+
+    TEST_F(TemporaryUtilsFiles, ReadsOsReleaseQuotingAndDuplicatesWithoutExecutingShell) {
+        write_file(path_ / "etc/os-release", R"os(
+# Linux distribution metadata
+ID=rhel
+ID='rocky'
+ID_LIKE="rhel centos fedora"
+VERSION_ID="9.4"
+NAME="Rocky \"Linux\""
+BUILD_ID="$(touch should-not-exist)"
+)os");
+        const auto metadata = read_os_release(path_);
+        EXPECT_EQ(metadata.at("ID"), "rocky");
+        EXPECT_EQ(metadata.at("ID_LIKE"), "rhel centos fedora");
+        EXPECT_EQ(metadata.at("VERSION_ID"), "9.4");
+        EXPECT_EQ(metadata.at("NAME"), "Rocky \"Linux\"");
+        EXPECT_EQ(metadata.at("BUILD_ID"), "$(touch should-not-exist)");
+    }
+
+    TEST_F(TemporaryUtilsFiles, FallsBackToVendorOsReleaseWithoutMergingFiles) {
+        write_file(path_ / "usr/lib/os-release", "ID=rhel\nVERSION_ID=10\n");
+        EXPECT_EQ(read_os_release(path_).at("VERSION_ID"), "10");
+        write_file(path_ / "etc/os-release", "ID=rocky\n");
+        const auto metadata = read_os_release(path_);
+        EXPECT_EQ(metadata.at("ID"), "rocky");
+        EXPECT_EQ(metadata.count("VERSION_ID"), 0U);
+    }
+
+    TEST_F(TemporaryUtilsFiles, RejectsMissingOrMalformedOsRelease) {
+        EXPECT_EXIT(static_cast<void>(read_os_release(path_)),
+                    ::testing::ExitedWithCode(EXIT_FAILURE), "cannot open file");
+        for (const std::string contents : {"ID=\"rocky\n", "ID\n", "ID=\"rocky\"\"linux\"\n"}) {
+            SCOPED_TRACE(contents);
+            write_file(path_ / "etc/os-release", contents);
+            EXPECT_EXIT(static_cast<void>(read_os_release(path_)),
+                        ::testing::ExitedWithCode(EXIT_FAILURE), "Invalid os-release");
+        }
+    }
 
     TEST(StringUtils, SplitsOnSingleAndMultipleDelimiters) {
         EXPECT_EQ(split("alpha:beta:gamma", ':'),

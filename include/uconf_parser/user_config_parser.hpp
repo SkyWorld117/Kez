@@ -112,6 +112,17 @@ struct UserConfigParserSettings {
     std::string architecture;
 
     /**
+     * @brief Filesystem root used for Linux distribution detection.
+     *
+     * Distribution templates read @c /etc/os-release, falling back to
+     * @c /usr/lib/os-release, below this root. The default identifies the host,
+     * independently of the private Kez system stack. Metadata is read lazily,
+     * only when a recipe references @c kez.distro templates. Tests may supply
+     * an isolated filesystem root.
+     */
+    std::filesystem::path os_release_root = "/";
+
+    /**
      * @brief Map of architecture variant names to their concrete values.
      *
      * Variants refine the base architecture, e.g.

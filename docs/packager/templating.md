@@ -44,10 +44,58 @@ running Python or configuring a build-system interpreter.
 | `${kez.prefix}` | Root prefix for the current installation environment |
 | `${kez.arch}` | Active architecture string (e.g., `x86_64`, `arm64`) |
 | `${kez.arch.<variant>}` | Architecture mapped through heuristics (`heuristics/architecture.yaml`) |
+| `${kez.distro}` / `${kez.distro.id}` | Host Linux distribution ID, such as `rocky` |
+| `${kez.distro.version}` | Host distribution `VERSION_ID`, such as `9.4` |
+| `${kez.distro.version.major}` | First dot-separated component, such as `9` |
+| `${kez.distro.<variant>}` | Vendor identifier mapped through `heuristics/distribution.yaml` |
 | `${package.prefix}` | Prefix where the current package is installed |
 | `${package.version}` | Version of the package being built |
 | `${package.version.major}` | Major version number (part before the first `.`), or the whole version if no dot is present |
 | `${source}` | Source directory of the current package |
+
+### Distribution-Specific Downloads
+
+Distribution templates read the host's `/etc/os-release`, falling back to
+`/usr/lib/os-release` only when the first file is absent. The files are never
+combined or executed as shell code. Detection is independent of Kez's private
+system stack and is performed only when a distribution template is used.
+See the [os-release specification](https://www.freedesktop.org/software/systemd/man/latest/os-release.html)
+for the meanings of `ID`, `ID_LIKE`, and `VERSION_ID`.
+
+Vendor-specific mappings belong in `heuristics/distribution.yaml`:
+
+```yaml
+distribution:
+  hpcx:
+    rhel:
+      '9': redhat9
+      '10': redhat10
+```
+
+The resolver first tries `ID`, then the identifiers in `ID_LIKE` in order. For
+each identifier, it tries the complete `VERSION_ID`, then its major component.
+Thus Rocky Linux 9.4 with `ID_LIKE="rhel centos fedora"` resolves
+`${kez.distro.hpcx}` to `redhat9`. Unmapped distributions or versions terminate
+with a clear error; no unrelated distribution is selected as a fallback.
+
+The HPC-X recipe uses a single software version, `2.50`, and selects its download
+through an automatically populated `distribution` option. Its current mappings
+cover RHEL-compatible versions 9 and 10. The source cache key also includes the
+mapped distribution, architecture, and CUDA major version to separate the binary
+archives. This matches NVIDIA's distribution-specific
+[HPC-X platform support](https://networking-docs.nvidia.com/hpcxum/2.50/hpc-x-general-support).
+
+Detection describes the machine running Kez. When targeting a different machine,
+override the recipe's archive selection explicitly, for example:
+
+```bash
+kez install hpcx --silence --dry-run \
+  --config hpcx.build.configurations.options.distribution.enabled_value=redhat9
+```
+
+Packagers should add further mappings only after verifying the corresponding
+vendor download; `ID_LIKE` alone does not guarantee compatibility with every
+binary package.
 
 ### Configuration Values
 

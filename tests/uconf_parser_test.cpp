@@ -22,6 +22,7 @@
 #include <string>
 #include <uconf_generator/uconf_generator.hpp>
 #include <uconf_parser/user_config_parser.hpp>
+#include <utility>
 #include <utils/bash_utils.hpp>
 #include <utils/file_utils.hpp>
 #include <vector>
@@ -180,6 +181,21 @@ recipe:
             result.cache_prefix     = "/opt/.cache";
             result.parallel_jobs    = 8;
             result.architecture     = "x86_64";
+            return result;
+        }
+
+        /** @brief Isolate host metadata and distro mappings from process-wide YAML caches. */
+        UserConfigParserSettings distribution_settings() const {
+            auto result            = settings();
+            result.os_release_root = path_ / "host";
+            result.kez_home =
+                path_ / ::testing::UnitTest::GetInstance()->current_test_info()->name();
+            write_file(result.kez_home / "manifest.yaml",
+                       read_file((path_ / "manifest.yaml").string()));
+            write_file(
+                result.kez_home / "heuristics/distribution.yaml",
+                read_file((std::filesystem::path(KEZ_SOURCE_DIR) / "heuristics/distribution.yaml")
+                              .string()));
             return result;
         }
 
@@ -1116,6 +1132,110 @@ recipe:
         ASSERT_NE(application, plan.end());
         EXPECT_NE(application->commands.front().find("-lmkl_gf_lp64"), std::string::npos);
         EXPECT_EQ(application->commands.front().find("blacs"), std::string::npos);
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, ResolvesDistributionFieldsAndMappedVariants) {
+        auto parser_settings = distribution_settings();
+        write_file(parser_settings.kez_home / "heuristics/distribution.yaml", R"(
+distribution:
+  example:
+    rocky:
+      '9.4': rocky-exact
+      '9': rocky-major
+    rhel:
+      '9': redhat9
+      '10': redhat10
+)");
+        write_package("application", R"(
+recipe:
+  name: application
+  type: package
+  build:
+    postprocessing: echo ${kez.distro} ${kez.distro.id} ${kez.distro.version} ${kez.distro.version.major} ${kez.distro.example}
+)");
+        const YAML::Node user_config = gen_user_config({"application"}, false, "system");
+        for (const auto& entry : std::vector<std::pair<std::string, std::string>> {
+                 {"ID=rocky\nID_LIKE='rhel centos fedora'\nVERSION_ID=9.4\n",
+                  "echo rocky rocky 9.4 9 rocky-exact"},
+                 {"ID=rocky\nID_LIKE=rhel\nVERSION_ID=9.5\n", "echo rocky rocky 9.5 9 rocky-major"},
+                 {"ID=almalinux\nID_LIKE='rhel centos fedora'\nVERSION_ID=9.4\n",
+                  "echo almalinux almalinux 9.4 9 redhat9"},
+                 {"ID=rhel\nVERSION_ID=10.1\n", "echo rhel rhel 10.1 10 redhat10"}}) {
+            SCOPED_TRACE(entry.first);
+            write_file(parser_settings.os_release_root / "etc/os-release", entry.first);
+            const auto plan = parse_user_config(user_config, parser_settings);
+            ASSERT_EQ(plan.size(), 1U);
+            EXPECT_EQ(plan[0].commands.front(), entry.second);
+        }
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, SelectsHpcxArchiveFromHostDistribution) {
+        configure_repository_advice("openmpi");
+        write_repository_package("hpcx");
+        write_package("cuda", "recipe: {name: cuda, type: package}\n");
+        YAML::Node user_config = gen_user_config({"hpcx"}, false, "system");
+        EXPECT_EQ(user_config["kez"]["hpcx"]["version"].as<std::string>(), "2.50");
+        user_config["kez"]["cuda"]["version"] = "13.3";
+        auto parser_settings                  = distribution_settings();
+        parser_settings.cache_prefix          = path_ / "cache";
+        for (const std::string version : {"9.4", "10.1"}) {
+            SCOPED_TRACE(version);
+            write_file(parser_settings.os_release_root / "etc/os-release",
+                       "ID=rocky\nID_LIKE='rhel centos fedora'\nVERSION_ID=" + version + "\n");
+            const std::string distribution = "redhat" + version.substr(0, version.find('.'));
+            for (const std::string architecture : {"x86_64", "arm64"}) {
+                SCOPED_TRACE(architecture);
+                parser_settings.architecture = architecture;
+                const std::string archive_architecture =
+                    architecture == "arm64" ? "aarch64" : "x86_64";
+                parser_settings.architecture_variants["default"] = archive_architecture;
+                const auto plan = parse_user_config(user_config, parser_settings);
+                ASSERT_EQ(plan.size(), 1U);
+                const std::string url_suffix = "hpcx-v2.50-gcc-doca_ofed-" + distribution +
+                                               "-cuda13-" + archive_architecture + ".tbz";
+                EXPECT_TRUE(std::any_of(plan[0].commands.begin(), plan[0].commands.end(),
+                                        [&url_suffix](const auto& command) {
+                                            return command.find(url_suffix) != std::string::npos;
+                                        }));
+                const std::string cache_file =
+                    "hpcx-2.50-" + distribution + "-cuda13-" + archive_architecture + ".tar.gz";
+                EXPECT_TRUE(std::any_of(plan[0].commands.begin(), plan[0].commands.end(),
+                                        [&cache_file](const auto& command) {
+                                            return command.find(cache_file) != std::string::npos;
+                                        }));
+            }
+        }
+        write_file(parser_settings.os_release_root / "etc/os-release",
+                   "ID=ubuntu\nVERSION_ID=24.04\n");
+        EXPECT_EXIT(static_cast<void>(parse_user_config(user_config, parser_settings)),
+                    ::testing::ExitedWithCode(EXIT_FAILURE),
+                    "no distribution mapping for 'hpcx' on 'ubuntu 24.04'");
+
+        // An explicit archive override does not require host distribution metadata.
+        std::filesystem::remove_all(parser_settings.os_release_root);
+        find_option(user_config["kez"]["hpcx"]["build"]["configurations"]["options"],
+                    "distribution")["enabled_value"] = "redhat9";
+        const auto plan = parse_user_config(user_config, parser_settings);
+        ASSERT_EQ(plan.size(), 1U);
+        EXPECT_TRUE(
+            std::any_of(plan[0].commands.begin(), plan[0].commands.end(), [](const auto& command) {
+                return command.find("doca_ofed-redhat9-cuda13-") != std::string::npos;
+            }));
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, RejectsMissingDistributionVersion) {
+        const auto parser_settings = distribution_settings();
+        write_file(parser_settings.os_release_root / "etc/os-release", "ID=rocky\n");
+        write_package("application", R"(
+recipe:
+  name: application
+  type: package
+  build:
+    postprocessing: echo ${kez.distro.version}
+)");
+        const auto user_config = gen_user_config({"application"}, false, "system");
+        EXPECT_EXIT(static_cast<void>(parse_user_config(user_config, parser_settings)),
+                    ::testing::ExitedWithCode(EXIT_FAILURE), "os-release is missing 'VERSION_ID'");
     }
 
     TEST_F(TemporaryUserConfigParserDatabase, SelectsHpcBenchmarkArchivesAndSeparatesSourceCaches) {

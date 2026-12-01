@@ -7,16 +7,24 @@ recipe:
 
     source:
         type: tarball
+        cache_key: hpcx-${hpcx.version}-${hpcx.config.distribution}-cuda${cuda.version.major}-${kez.arch}
         releases:
-            - version: 2.50.rhel.10
-              url: https://content.mellanox.com/hpc/hpc-x/v2.50_cuda13/hpcx-v2.50-gcc-doca_ofed-redhat10-cuda${cuda.version.major}-${kez.arch}.tbz
-            - version: 2.50.rhel.9
-              url: https://content.mellanox.com/hpc/hpc-x/v2.50_cuda13/hpcx-v2.50-gcc-doca_ofed-redhat9-cuda${cuda.version.major}-${kez.arch}.tbz
+            - version: '2.50'
+              url: >-
+                  https://content.mellanox.com/hpc/hpc-x/v2.50_cuda13/hpcx-v2.50-gcc-doca_ofed-${hpcx.config.distribution}-cuda${cuda.version.major}-${kez.arch}.tbz
 
     dependencies:
         - cuda
 
     build:
+        configurations:
+            options:
+                - name: distribution
+                  description: HPC-X distribution archive (detected automatically from the host)
+                  user_configurable: true
+                  enabled_format: ''
+                  enabled_value:
+                      default: ${kez.distro.hpcx}
         postprocessing: |-
             cp -r ${source}/* ${hpcx.prefix}/
             $KEZ_HOME/bin/kez_runtime add-rpath ${hpcx.prefix}/hcoll/lib/libhcoll.so --rpath ${hpcx.prefix}/hcoll/lib

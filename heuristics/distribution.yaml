@@ -1,0 +1,6 @@
+---
+distribution:
+    hpcx:
+        rhel:
+            '9': redhat9
+            '10': redhat10

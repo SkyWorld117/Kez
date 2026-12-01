@@ -380,7 +380,14 @@ kez:
     hpcx:
         description: NVIDIA® HPC-X is a comprehensive software package that includes Message Passing Interface (MPI), Symmetrical Hierarchical Memory 
             (SHMEM) and Partitioned Global Address Space (PGAS) communications libraries, and various acceleration packages.
-        version: 2.50.rhel.9
+        version: '2.50'
+        build:
+            configurations:
+                options:
+                    - name: distribution
+                      description: HPC-X distribution archive (detected automatically from the host)
+                      enabled: true
+                      enabled_value: ${kez.distro.hpcx}
     gdrcopy:
         description: GDRCopy userspace library
     cuda:

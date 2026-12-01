@@ -520,6 +520,13 @@ this property automatically. NVIDIA HPC Benchmarks now uses release `26.02`
 with a family-specific download and cache entry; replace the old
 `26.02-openmpi` or `26.02-mpich` version in saved configurations with `26.02`.
 
+HPC-X likewise uses software version `2.50` with its distribution archive selected
+automatically from the host. Regenerate older HPC-X configurations using
+`kez uconf hpcx --silence` to include the new `distribution` option, and set the
+HPC-X version to `2.50` instead of `2.50.rhel.9` or `2.50.rhel.10`. Its default
+`${kez.distro.hpcx}` can be overridden
+for a different target host; see [distribution templates](templating.md#distribution-specific-downloads).
+
 ### The `.use-<concrete>` Mechanism
 
 During parsing, the system auto-generates boolean named option states with the

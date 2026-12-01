@@ -11,11 +11,13 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <uconf_parser/parser_internal.hpp>
 #include <utility>
 #include <utils/bash_utils.hpp>
 #include <utils/colored_io.hpp>
+#include <utils/os_release.hpp>
 #include <utils/string_utils.hpp>
 #include <utils/yaml_utils.hpp>
 #include <variant>
@@ -91,6 +93,66 @@ namespace {
         }
         return value;
     }
+    /** @brief Resolve host distribution fields and explicitly mapped vendor identifiers. */
+    std::string resolve_distribution_template(const std::string& name,
+                                              UserConfigParserContext& context) {
+        if (!context.os_release.has_value()) {
+            context.os_release = read_os_release(context.settings.os_release_root);
+        }
+        const auto& metadata = *context.os_release;
+        const auto field     = [&metadata](const std::string& key) -> std::string {
+            const auto value = metadata.find(key);
+            if (value == metadata.end() || value->second.empty()) {
+                user_config_error("os-release is missing '" + key +
+                                  "' required by a distribution template");
+            }
+            return value->second;
+        };
+        if (name == "kez.distro" || name == "kez.distro.id") return field("ID");
+        const std::string version = field("VERSION_ID");
+        if (name == "kez.distro.version") return version;
+        const std::string major = version.substr(0, version.find('.'));
+        if (name == "kez.distro.version.major") return major;
+
+        const std::string variant = name.substr(std::string("kez.distro.").size());
+        const auto path           = context.settings.kez_home / "heuristics/distribution.yaml";
+        const YAML::Node mappings = cached_yaml_load(path);
+        if (!yaml_has(mappings, "distribution") || !mappings["distribution"].IsMap()) {
+            user_config_error("'" + path.string() + "' must define a distribution map");
+        }
+        const YAML::Node distributions = mappings["distribution"];
+        if (!yaml_has(distributions, variant) || !distributions[variant].IsMap()) {
+            user_config_error("distribution variant '" + variant + "' is not defined in '" +
+                              path.string() + "'");
+        }
+        const YAML::Node choices             = distributions[variant];
+        std::vector<std::string> identifiers = {field("ID")};
+        const auto compatible                = metadata.find("ID_LIKE");
+        if (compatible != metadata.end()) {
+            std::istringstream input(compatible->second);
+            std::string identifier;
+            while (input >> identifier) append_unique(identifiers, identifier);
+        }
+        for (const auto& identifier : identifiers) {
+            if (!yaml_has(choices, identifier)) continue;
+            const YAML::Node versions = choices[identifier];
+            if (!versions.IsMap()) {
+                user_config_error("distribution mapping '" + variant + "." + identifier +
+                                  "' must be a version map");
+            }
+            for (const auto& candidate : {version, major}) {
+                if (yaml_has(versions, candidate)) {
+                    const std::string value =
+                        yaml_scalar(versions[candidate], "distribution mapping");
+                    if (value.empty()) user_config_error("distribution mapping must not be empty");
+                    return value;
+                }
+            }
+        }
+        user_config_error("no distribution mapping for '" + variant + "' on '" + field("ID") + " " +
+                          version + "'; add a verified mapping to '" + path.string() + "'");
+    }
+
     /** @brief Returns the name-version pair of the compiler selected for the current package. */
     std::pair<std::string, std::string> current_compiler(UserConfigParserContext& context) {
         YAML::Node user_package   = parser_user_package(context, context.current_package);
@@ -264,6 +326,9 @@ namespace {
         }
         if (name == "kez.prefix") {
             return context.settings.install_prefix.string();
+        }
+        if (name == "kez.distro" || name.rfind("kez.distro.", 0) == 0) {
+            return resolve_distribution_template(name, context);
         }
         if (name == "kez.arch") {
             const auto selected = context.settings.architecture_variants.find("default");
