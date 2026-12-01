@@ -104,6 +104,12 @@ if [[ $interpreter != "$KEZ_SYSTEM"/lib/ld-linux* ]]; then
     exit 1
 fi
 info "ELF interpreter: $interpreter"
+ldd_output=$("$KEZ_SYSTEM/bin/ldd" "$scratch/probe")
+if [[ $ldd_output != *libc.so.6* || $ldd_output == *"not found"* ]]; then
+    error "Private ldd failed to resolve the probe's libraries: $ldd_output"
+    exit 1
+fi
+printf '%s\n' "$ldd_output"
 "$scratch/probe" "$KEZ_SYSTEM" "$@"
 cat > "$scratch/static.c" <<'C'
 #include <gnu/libc-version.h>

@@ -520,6 +520,37 @@ namespace {
         return result + '"';
     }
 
+    /** @brief Match glibc's ldd loader list to the private native library layout. */
+    void normalize_ldd(const RuntimeFileGroup& group, const fs::path& system) {
+        const auto ldd = system / "bin/ldd";
+        if (std::find(group.paths.begin(), group.paths.end(), ldd) == group.paths.end()) return;
+        std::ifstream input(ldd, std::ios::binary);
+        if (!input) runtime_error("Cannot read private ldd: " + ldd.string());
+        std::string contents((std::istreambuf_iterator<char>(input)), {});
+        const auto start = contents.find("\nRTLDLIST=");
+        if (start == std::string::npos)
+            runtime_error("Private ldd is missing its RTLDLIST assignment: " + ldd.string());
+        const auto end        = contents.find('\n', start + 1);
+        const auto assignment = "RTLDLIST=" + env_word(runtime_loader(system).string());
+        if (contents.substr(start + 1, end - start - 1) == assignment) return;
+        contents.replace(start + 1, end - start - 1, assignment);
+        struct stat status {};
+        if (stat(ldd.c_str(), &status) != 0) runtime_error("Cannot stat " + ldd.string());
+        const auto temporary = temporary_path(ldd);
+        {
+            std::ofstream output(temporary, std::ios::binary);
+            output << contents;
+            output.close();
+            if (!output) runtime_error("Cannot write private ldd: " + ldd.string());
+        }
+        if (chmod(temporary.c_str(), status.st_mode & 07777) != 0)
+            runtime_error("Cannot restore script mode: " + ldd.string());
+        std::error_code error;
+        fs::rename(temporary, ldd, error);
+        if (error) runtime_error("Cannot replace private ldd: " + error.message());
+        restore_aliases(group.paths);
+    }
+
     void normalize_script(const RuntimeFileGroup& group, const RuntimeOptions& options) {
         const auto& path = group.paths.front();
         struct stat status {};
@@ -766,7 +797,10 @@ std::size_t normalize_runtime(const RuntimeOptions& raw_options, bool interprete
         const auto& info = group.info;
         if (path.empty()) continue;
         if (!info.elf) {
-            if (!interpreters_only) normalize_script(group, options);
+            if (!interpreters_only) {
+                if (options.prefix == options.system) normalize_ldd(group, options.system);
+                normalize_script(group, options);
+            }
             continue;
         }
         if (!runtime_object(info) || !native(info)) continue;

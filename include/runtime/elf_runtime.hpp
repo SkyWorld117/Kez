@@ -90,7 +90,8 @@ RuntimeOptions prepare_runtime_options(RuntimeOptions options);
  * also load in host tools. Static executables and
  * device code are preserved. Vendor mode also preserves tool executables and
  * private tool assets outside exported library directories. Read-only modes
- * and hardlinked aliases survive.
+ * and hardlinked aliases survive. The system's ldd script selects the same
+ * native private loader used for ELF normalization.
  * @param options Kez-owned prefix, private system and declared dependency roots.
  * @param interpreters_only Patch only PT_INTERP (bootstrap/image relocation).
  * @return Number of patched ELF objects.

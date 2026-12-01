@@ -5,6 +5,7 @@ import os
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -111,6 +112,41 @@ class SystemRuntime(unittest.TestCase):
         elf_runtime.normalize(self.prefix, self.prefix, [self.prefix], [external])
         errors = elf_runtime.audit(self.prefix, self.prefix, [self.prefix], ['libforeign.so'])['violations']
         self.assertTrue(any('undeclared host dependency libhelper.so' in error for error in errors))
+
+    def test_private_ldd_uses_native_loader_before_and_after_relocation(self):
+        program = self.prefix / 'bin/probe'
+        self.compile('int main(void) { return 0; }\n', program)
+        ldd = self.prefix / 'bin/ldd'
+        # glibc's x86 loader list keeps lib64 even with --libdir=<prefix>/lib.
+        script = Path('/usr/bin/ldd').read_text()
+        script = re.sub(r'^RTLDLIST=.*$',
+                        'RTLDLIST="' + str(self.prefix / 'lib64/missing-loader') + '"',
+                        script, flags=re.MULTILINE)
+        ldd.write_text(script)
+        ldd.chmod(0o555)
+        os.link(ldd, self.prefix / 'bin/ldd-alias')
+        before = subprocess.run([ldd, program], capture_output=True, text=True)
+        self.assertNotEqual(before.returncode, 0)
+        self.assertIn('not a dynamic executable', before.stderr)
+
+        system_image.prepare(self.prefix, str(self.prefix) + '/.' * 80)
+        for prefix in (self.prefix, self.directory / 'relocated-system'):
+            if prefix != self.prefix:
+                shutil.move(self.prefix, prefix)
+                system_image.relocate(prefix)
+            ldd = prefix / 'bin/ldd'
+            result = subprocess.run([ldd, prefix / 'bin/probe'], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn('libc.so.6 =>', result.stdout)
+            self.assertNotIn('not found', result.stdout)
+            self.assertIn('RTLDLIST="' + str(elf_runtime.loader_path(prefix)) + '"',
+                          ldd.read_text())
+            self.assertEqual(ldd.stat().st_mode & 0o777, 0o555)
+            self.assertEqual(ldd.stat().st_ino, (prefix / 'bin/ldd-alias').stat().st_ino)
+
+        contents = ldd.read_bytes()
+        elf_runtime.normalize(prefix, prefix, [prefix])
+        self.assertEqual(ldd.read_bytes(), contents)
 
     def test_opaque_binary_assets_are_not_prefix_patched(self):
         opaque = self.prefix / 'opaque.dat'
