@@ -905,6 +905,44 @@ esac
         std::filesystem::remove_all(directory);
     }
 
+    TEST(CommandLineParser, BashExecutorStopsInsideCompoundCommands) {
+        const auto directory = std::filesystem::temp_directory_path() /
+                               ("kez-compound-failure-" + std::to_string(getpid()));
+        std::filesystem::remove_all(directory);
+        const std::vector<std::string> failures = {
+            "false\nprintf continued", "{ false; printf continued; }",
+            "fail_build() { false; printf continued; }; fail_build", "false | cat"};
+        for (std::size_t index = 0; index < failures.size(); ++index) {
+            const auto target = directory / std::to_string(index);
+            const auto plan   = directory / (std::to_string(index) + ".sh");
+            write_install_plan({{"bad", {failures[index], "printf unreachable"}, {}}}, plan);
+            const auto executor =
+                "KEZ_NJOBS=1 env -u KEZ_HOME -u KEZ_WORKDIR bash " +
+                shell_single_quote(std::string(KEZ_SOURCE_DIR) + "/scripts/install.sh") + " " +
+                shell_single_quote(target.string()) + " " + shell_single_quote(plan.string());
+            EXPECT_NE(std::system(executor.c_str()), 0) << failures[index];
+            EXPECT_EQ(read_file((target / "state.yaml").string()), "state:\n");
+            const auto log = read_file((target / "logs/bad.log").string());
+            EXPECT_EQ(log.find("\ncontinued"), std::string::npos);
+            EXPECT_NE(log.find("failed with exit status"), std::string::npos);
+            EXPECT_EQ(log.find("$ printf unreachable"), std::string::npos);
+        }
+        const auto target = directory / "success";
+        const auto plan   = directory / "success.sh";
+        write_install_plan({{"good",
+                             {"false || true\nmkdir source\ncd source\nexport VALUE=kept",
+                              "test \"$VALUE\" = kept; test \"${PWD##*/}\" = source"},
+                             {}}},
+                           plan);
+        const auto executor =
+            "KEZ_NJOBS=1 env -u KEZ_HOME -u KEZ_WORKDIR bash " +
+            shell_single_quote(std::string(KEZ_SOURCE_DIR) + "/scripts/install.sh") + " " +
+            shell_single_quote(target.string()) + " " + shell_single_quote(plan.string());
+        EXPECT_EQ(std::system(executor.c_str()), 0);
+        EXPECT_EQ(read_file((target / "state.yaml").string()), "state:\n  - good\n");
+        std::filesystem::remove_all(directory);
+    }
+
     TEST(ShellColoredIo, FormatsRedirectedMessagesWithoutAnsiCodes) {
         const std::filesystem::path directory = std::filesystem::temp_directory_path() /
                                                 ("kez-colored-io-test-" + std::to_string(getpid()));

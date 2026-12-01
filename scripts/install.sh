@@ -528,15 +528,14 @@ execute_package_command() {
         printf '$ %s\n' "$command"
     } >> "$log_file"
 
+    # Evaluate in the persistent, strict worker shell: preprocessing can change
+    # directories and variables needed by later commands. An ERR trap reports
+    # the failing command without putting eval in a conditional (which would
+    # disable errexit throughout compound commands and called functions).
+    trap 'status=$?; printf "[%s] failed with exit status %s\n" "$(date -Is)" "$status" >> "$log_file"; exit "$status"' ERR
     eval "$command" >> "$log_file" 2>&1
-    status=$?
-    if (( status == 0 )); then
-        printf '[%s] completed\n' "$(date -Is)" >> "$log_file"
-        return 0
-    fi
-
-    printf '[%s] failed with exit status %s\n' "$(date -Is)" "$status" >> "$log_file"
-    return "$status"
+    trap - ERR
+    printf '[%s] completed\n' "$(date -Is)" >> "$log_file"
 }
 
 run_package_body() {
@@ -630,7 +629,7 @@ start_package() {
     rm -f -- "$plan_runtime_dir/$index/exit-status"
     (
         trap - EXIT
-        set +e
+        set -e
         run_package_body "$index"
         status=$?
         printf '%s\n' "$status" > "$plan_runtime_dir/$index/exit-status"
