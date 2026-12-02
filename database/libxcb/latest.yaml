@@ -23,9 +23,9 @@ recipe:
         configurations:
             environment:
                 - name: PKG_CONFIG_PATH
-                  description: Path to look for pkg-config files
-                  default: 
-                      ${xcb-proto.prefix}/share/pkgconfig:${libxau.prefix}/share/pkgconfig:${libxdmcp.prefix}/share/pkgconfig:${xorgproto.prefix}/share/pkgconfig:${util-macros.prefix}/share/pkgconfig
+                  description: Paths to dependency pkg-config files
+                  default: |-
+                      ${xcb-proto.prefix}/share/pkgconfig:${libxau.prefix}/lib/pkgconfig:${libxdmcp.prefix}/lib/pkgconfig:${xorgproto.prefix}/share/pkgconfig:${util-macros.prefix}/share/pkgconfig
         stages:
             - target:
             - target: install

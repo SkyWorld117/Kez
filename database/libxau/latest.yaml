@@ -16,7 +16,11 @@ recipe:
         - util-macros
 
     build:
-        configurations: {}
+        configurations:
+            environment:
+                - name: PKG_CONFIG_PATH
+                  description: Paths to dependency pkg-config files
+                  default: ${xorgproto.prefix}/share/pkgconfig:${util-macros.prefix}/share/pkgconfig
         stages:
             - target:
             - target: install

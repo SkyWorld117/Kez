@@ -128,6 +128,22 @@ build:
               default: -O3
 ```
 
+Autotools recipes using `pkg-config` must provide dependency metadata paths
+explicitly. Kez's private `pkg-config` searches the private system prefix by
+default, so host files under `/usr` cannot satisfy missing recipe paths.
+Compiler include and linker flags do not change this search path.
+
+```yaml
+environment:
+    - name: PKG_CONFIG_PATH
+      description: Paths to dependency pkg-config files
+      default: ${libxau.prefix}/lib/pkgconfig:${xorgproto.prefix}/share/pkgconfig
+```
+
+Use the directories where dependencies install their `.pc` files, typically
+`lib/pkgconfig`, `lib64/pkgconfig`, or `share/pkgconfig`. Include transitive
+dependencies referenced by `Requires` or `Requires.private` in those files.
+
 ### Add properties
 
 ```yaml

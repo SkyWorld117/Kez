@@ -23,8 +23,9 @@ recipe:
                   description: aclocal search path
                   default: ${xorgproto.prefix}/share/aclocal
                 - name: PKG_CONFIG_PATH
-                  description: pkg-config search path
-                  default: ${xtrans.prefix}/share/pkgconfig
+                  description: Paths to dependency and transitive dependency pkg-config files
+                  default: |-
+                      ${xorgproto.prefix}/share/pkgconfig:${libxcb.prefix}/lib/pkgconfig:${libxau.prefix}/lib/pkgconfig:${libxdmcp.prefix}/lib/pkgconfig:${xtrans.prefix}/share/pkgconfig:${util-macros.prefix}/share/pkgconfig
 
         stages:
             - target:
