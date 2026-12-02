@@ -146,20 +146,60 @@ Computes the transitive closure of dependents for targeted rebuilds.
 |---|---|
 | `rebuild.cpp` | Loads installed packages, builds dependents map, computes rebuild sets, filters plans |
 
-### `src/ui/`
+### `src/cli/`
 
 Command-line interface, implemented with lightweight manual argument parsing.
 
 | File | Responsibility |
 |---|---|
-| `ui.cpp` | Command dispatcher |
+| `cli.cpp` | Command dispatcher, including `kez tui` |
 | `environment.cpp` | `env`, `compiler`, `mpi`, `vendor` commands |
 | `factory.cpp` | `factory` commands |
 | `init.cpp` | `init` and `update` commands |
 | `install.cpp` | `install` and `utilities` commands |
 | `packages.cpp` | `info`, `uconf`, `dbcheck` commands |
-| `ui_utils.cpp` | Shared utilities: path resolution, environment activation, etc. |
+| `cli_utils.cpp` | Shared utilities: path resolution, environment activation, etc. |
 | `bash_completion.cpp` | Bash completion logic (used by `kez_completion` binary) |
+
+### `src/tui/`
+
+The C++ terminal interface shares the configuration generator, resolver and CLI
+command handlers. `tui.cpp` renders the `:env`, `:pkg`, `:builds` and
+`:settings` workspaces. `model.cpp` provides command parsing, shared Vim alias
+resolution and completion, editable YAML fields,
+configuration field edits and Unicode cell measurement. It keeps one transient
+configuration for the current operation; changing targets or issuing a new
+package command clears it. Environment/package commands reread the filesystem
+and default compiler settings. There is no per-environment draft store or
+session persistence. `presentation.cpp` composes
+shaded surfaces, Unicode rules, selections and the command bar, then encodes
+trusted semantic styles for truecolor, 256-color, 16-color or monochrome output.
+`theme.cpp` provides the bundled light/dark palettes and atomic appearance
+preferences under `settings.tui` in the existing Kez configuration. `:settings`
+applies these independently of installation inputs. See [TUI themes](tui-themes.md).
+The help guide uses semantic text runs with boxed sections and word-wrapped,
+aligned key/description columns. Wide layouts stack each column independently;
+outer padding stays fixed as content scrolls. Only box titles use bold text.
+Border and title cells inherit the parent's surface, while interior cells carry
+the pane fill. This separates the styles of the frame, title and content, as in
+[Ratatui's block styling](https://docs.rs/ratatui/latest/ratatui/widgets/struct.Block.html#styling)
+and [Textual's inner/outer border styles](https://github.com/Textualize/textual/blob/main/src/textual/_border.py).
+Content is sanitized before encoding. `terminal.cpp` owns termios, the
+alternate screen, key decoding and signal-safe shutdown notifications.
+
+`jobs.cpp` isolates backend operations in child process groups with redirected
+output. Backend errors retain the normal fatal-error policy while the parent
+terminal remains usable. Builds use immutable operation inputs; review
+is invalidated when configuration changes or filesystem data is refreshed.
+Monotonic revision numbers prevent an old worker's result from populating a new
+configuration. Work remains attached to the TUI process and is cancelled on
+quit, hangup or termination. Internal files live in a private temporary directory
+and are removed on exit, including fatal exits; cleanup belongs to the parent
+PID so forked workers cannot remove its files. Only an explicit `:write` exports
+a configuration. There are no additional terminal-library dependencies.
+
+Explicit provider selections are passed to the resolver for each generation;
+they are validated against the abstract recipe and never rewrite architecture advice.
 
 ### `src/utils/`
 

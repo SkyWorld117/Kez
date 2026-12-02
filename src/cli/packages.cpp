@@ -1,6 +1,10 @@
 #include <yaml-cpp/yaml.h>
 
 #include <algorithm>
+#include <cli/argparse.hpp>
+#include <cli/cli_utils.hpp>
+#include <cli/commands.hpp>
+#include <cli/packages.hpp>
 #include <cstdlib>
 #include <database/config.hpp>
 #include <database/config_selector.hpp>
@@ -11,10 +15,6 @@
 #include <string>
 #include <uconf_generator/uconf_generator.hpp>
 #include <uconf_parser/user_config_parser.hpp>
-#include <ui/argparse.hpp>
-#include <ui/commands.hpp>
-#include <ui/packages.hpp>
-#include <ui/ui_utils.hpp>
 #include <utils/bash_utils.hpp>
 #include <utils/colored_io.hpp>
 #include <utils/file_utils.hpp>

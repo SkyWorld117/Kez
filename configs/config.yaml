@@ -5,6 +5,10 @@ settings:
 
     default_compiler: system
 
+    tui:
+        theme: kez # Kez Dark; use kez-light for the light variant.
+        background: true
+
     external:
         rdma-core:
             prefix:

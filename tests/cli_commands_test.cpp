@@ -1,12 +1,16 @@
 /**
- * @file ui_commands_test.cpp
- * @brief Unit tests for pure helpers kept beside their owning UI commands.
+ * @file cli_commands_test.cpp
+ * @brief Unit tests for pure helpers kept beside their owning CLI commands.
  */
 
 #include <gtest/gtest.h>
 #include <unistd.h>
 #include <yaml-cpp/yaml.h>
 
+#include <cli/commands.hpp>
+#include <cli/factory.hpp>
+#include <cli/install.hpp>
+#include <cli/packages.hpp>
 #include <cstdlib>
 #include <database/config.hpp>
 #include <database/database.hpp>
@@ -14,10 +18,6 @@
 #include <fstream>
 #include <regex>
 #include <string>
-#include <ui/commands.hpp>
-#include <ui/factory.hpp>
-#include <ui/install.hpp>
-#include <ui/packages.hpp>
 #include <vector>
 
 namespace {

@@ -1,34 +1,39 @@
 /**
- * @file ui_argparse_test.cpp
- * @brief Unit tests for non-terminating UI argument parsing.
+ * @file cli_argparse_test.cpp
+ * @brief Unit tests for non-terminating CLI argument parsing.
  */
 
 #include <gtest/gtest.h>
 
+#include <cli/argparse.hpp>
 #include <string>
-#include <ui/argparse.hpp>
 #include <vector>
 
 namespace {
 
-    TEST(UiArgparse, ParsesTopLevelCommands) {
-        EXPECT_EQ(parse_ui_arguments({}).command, UiCommand::Help);
-        EXPECT_EQ(parse_ui_arguments({"--help"}).command, UiCommand::Help);
-        EXPECT_EQ(parse_ui_arguments({"--version"}).command, UiCommand::Version);
+    TEST(CliArgparse, ParsesTopLevelCommands) {
+        EXPECT_EQ(parse_cli_arguments({}).command, CliCommand::Help);
+        EXPECT_EQ(parse_cli_arguments({"--help"}).command, CliCommand::Help);
+        EXPECT_EQ(parse_cli_arguments({"--version"}).command, CliCommand::Version);
 
-        const UiArgumentsParseResult install = parse_ui_arguments({"install", "hdf5", "--dry-run"});
+        const CliArgumentsParseResult install =
+            parse_cli_arguments({"install", "hdf5", "--dry-run"});
         EXPECT_TRUE(install.error.empty());
-        EXPECT_EQ(install.command, UiCommand::Install);
+        EXPECT_EQ(install.command, CliCommand::Install);
         EXPECT_EQ(install.arguments, (CommandArguments {"hdf5", "--dry-run"}));
-        EXPECT_EQ(parse_ui_arguments({"vendor", "list"}).command, UiCommand::Vendor);
-        const auto image = parse_ui_arguments({"image", "build", "--output", "/tmp/image.sh"});
-        EXPECT_EQ(image.command, UiCommand::Image);
+        EXPECT_EQ(parse_cli_arguments({"vendor", "list"}).command, CliCommand::Vendor);
+        const auto image = parse_cli_arguments({"image", "build", "--output", "/tmp/image.sh"});
+        EXPECT_EQ(image.command, CliCommand::Image);
         EXPECT_EQ(image.arguments, (CommandArguments {"build", "--output", "/tmp/image.sh"}));
-        EXPECT_EQ(parse_ui_arguments({"runtime", "audit", "/tmp/env"}).command, UiCommand::Runtime);
-        EXPECT_EQ(parse_ui_arguments({"unknown"}).error, "Unknown command: unknown");
+        EXPECT_EQ(parse_cli_arguments({"runtime", "audit", "/tmp/env"}).command,
+                  CliCommand::Runtime);
+        const auto tui = parse_cli_arguments({"tui", "--env", "simulation"});
+        EXPECT_EQ(tui.command, CliCommand::Tui);
+        EXPECT_EQ(tui.arguments, (CommandArguments {"--env", "simulation"}));
+        EXPECT_EQ(parse_cli_arguments({"unknown"}).error, "Unknown command: unknown");
     }
 
-    TEST(UiArgparse, ParsesImageActionsAndRejectsAmbiguousOutput) {
+    TEST(CliArgparse, ParsesImageActionsAndRejectsAmbiguousOutput) {
         EXPECT_EQ(parse_image_arguments({}).action, ImageAction::Help);
         EXPECT_EQ(parse_image_arguments({"deploy", "--help"}).action, ImageAction::Help);
         const auto build = parse_image_arguments({"build", "--output", "image with spaces.sh"});
@@ -49,7 +54,7 @@ namespace {
             EXPECT_FALSE(parse_image_arguments(arguments).error.empty());
     }
 
-    TEST(UiArgparse, ParsesInitAndUpdateOptions) {
+    TEST(CliArgparse, ParsesInitAndUpdateOptions) {
         const InitOptionsParseResult init =
             parse_init_options({"--force", "--use-distro-compiler"});
         EXPECT_TRUE(init.error.empty());
@@ -63,7 +68,7 @@ namespace {
         EXPECT_EQ(parse_update_options({"--bad"}).error, "Unknown update option: --bad");
     }
 
-    TEST(UiArgparse, ParsesInstallAndUtilitiesArguments) {
+    TEST(CliArgparse, ParsesInstallAndUtilitiesArguments) {
         const InstallOptionsParseResult install = parse_install_options(
             {"--read=config.yaml", "-d", "-f", "-S", "--silence", "-e", "research", "--rename",
              "nohcoll", "-c", "a=1", "b=2", "--", "--literal"},
@@ -99,7 +104,7 @@ namespace {
                   "Unknown utilities command: unknown");
     }
 
-    TEST(UiArgparse, ParsesPackageCommands) {
+    TEST(CliArgparse, ParsesPackageCommands) {
         const UconfOptionsParseResult uconf =
             parse_uconf_options({"hdf5", "--save", "config.yaml", "netcdf"});
         EXPECT_TRUE(uconf.error.empty());
@@ -125,7 +130,7 @@ namespace {
                   "--only requires at least one package name");
     }
 
-    TEST(UiArgparse, ParsesEnvironmentCommands) {
+    TEST(CliArgparse, ParsesEnvironmentCommands) {
         const EnvironmentArgumentsParseResult create =
             parse_environment_arguments({"create", "research"});
         EXPECT_TRUE(create.error.empty());
@@ -157,7 +162,7 @@ namespace {
                   "Unknown vendor command: load");
     }
 
-    TEST(UiArgparse, ParsesFactoryCommandsAndBuildOptions) {
+    TEST(CliArgparse, ParsesFactoryCommandsAndBuildOptions) {
         const FactoryArgumentsParseResult build =
             parse_factory_arguments({"build", "-d", "--force", "-S"});
         EXPECT_TRUE(build.error.empty());

@@ -1,9 +1,9 @@
 #include <cerrno>
+#include <cli/bash_completion.hpp>
 #include <climits>
 #include <cstdlib>
 #include <iostream>
 #include <string>
-#include <ui/bash_completion.hpp>
 #include <vector>
 
 /**

@@ -1,10 +1,10 @@
 /**
  * @file argparse.cpp
- * @brief Non-terminating argument parsing for all UI commands.
+ * @brief Non-terminating argument parsing for all CLI commands.
  */
 
+#include <cli/argparse.hpp>
 #include <string>
-#include <ui/argparse.hpp>
 #include <utility>
 
 namespace {
@@ -40,45 +40,47 @@ namespace {
 
 }  // namespace
 
-UiArgumentsParseResult parse_ui_arguments(const CommandArguments& arguments) {
-    UiArgumentsParseResult result;
+CliArgumentsParseResult parse_cli_arguments(const CommandArguments& arguments) {
+    CliArgumentsParseResult result;
     if (arguments.empty() || arguments.front() == "-h" || arguments.front() == "--help") {
         return result;
     }
 
     const std::string& command = arguments.front();
     if (command == "-V" || command == "--version") {
-        result.command = UiCommand::Version;
+        result.command = CliCommand::Version;
         return result;
     }
     if (command == "init") {
-        result.command = UiCommand::Init;
+        result.command = CliCommand::Init;
     } else if (command == "image") {
-        result.command = UiCommand::Image;
+        result.command = CliCommand::Image;
     } else if (command == "update") {
-        result.command = UiCommand::Update;
+        result.command = CliCommand::Update;
     } else if (command == "install") {
-        result.command = UiCommand::Install;
+        result.command = CliCommand::Install;
     } else if (command == "utilities") {
-        result.command = UiCommand::Utilities;
+        result.command = CliCommand::Utilities;
     } else if (command == "uconf") {
-        result.command = UiCommand::Uconf;
+        result.command = CliCommand::Uconf;
     } else if (command == "env") {
-        result.command = UiCommand::Environment;
+        result.command = CliCommand::Environment;
     } else if (command == "compiler") {
-        result.command = UiCommand::Compiler;
+        result.command = CliCommand::Compiler;
     } else if (command == "mpi") {
-        result.command = UiCommand::MPI;
+        result.command = CliCommand::MPI;
     } else if (command == "vendor") {
-        result.command = UiCommand::Vendor;
+        result.command = CliCommand::Vendor;
     } else if (command == "factory") {
-        result.command = UiCommand::Factory;
+        result.command = CliCommand::Factory;
     } else if (command == "info") {
-        result.command = UiCommand::Info;
+        result.command = CliCommand::Info;
     } else if (command == "dbcheck") {
-        result.command = UiCommand::DbCheck;
+        result.command = CliCommand::DbCheck;
     } else if (command == "runtime") {
-        result.command = UiCommand::Runtime;
+        result.command = CliCommand::Runtime;
+    } else if (command == "tui") {
+        result.command = CliCommand::Tui;
     } else {
         result.error = "Unknown command: " + command;
         return result;

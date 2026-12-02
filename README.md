@@ -10,6 +10,11 @@ Everything is at its very early stage, use with caution.
 
 You can find more information in the [documentation](docs/README.md).
 
+Browse packages, configure builds, and manage environments with `kez tui`.
+See the [terminal interface guide](docs/user/tui.md) for commands and key bindings.
+
+![Kez Dark terminal interface showing HDF5 build options and package browsing](docs/assets/kez-dark-large.png)
+
 ## Why Kez?
 
 Traditional package managers often struggle with the complexities of HPC environments, where multiple versions of libraries and tools must coexist. Cluster administrators often leave users to manage these complexities themselves, creating the need for a user-site package manager designed for this task.

@@ -158,3 +158,13 @@ YAML::Node gen_user_config(const std::vector<std::string>& package_names, bool i
 YAML::Node gen_user_config(const std::vector<std::string>& package_names, bool interactive,
                            const std::string& default_compiler,
                            const std::unordered_map<std::string, std::string>& version_overrides);
+
+/**
+ * @brief Generate a configuration with explicit version and provider selections.
+ * Intended for the TUI's non-interactive dependency choices. Implementations are
+ * validated by the resolver and do not alter the user's advisor configuration.
+ */
+YAML::Node gen_user_config(const std::vector<std::string>& package_names, bool interactive,
+                           const std::string& default_compiler,
+                           const std::unordered_map<std::string, std::string>& version_overrides,
+                           const std::unordered_map<std::string, std::string>& implementations);

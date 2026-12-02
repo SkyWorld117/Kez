@@ -11,12 +11,12 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cli/bash_completion.hpp>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <optional>
 #include <string>
-#include <ui/bash_completion.hpp>
 #include <vector>
 
 namespace {
@@ -116,6 +116,9 @@ paths:
     };
 
     TEST_F(TemporaryCompletionEnvironment, FiltersTopLevelAndSuggestsPackagesAndOptions) {
+        EXPECT_EQ(completion_suggestions(1, {"kez", "tu"}), std::vector<std::string>({"tui"}));
+        EXPECT_EQ(completion_suggestions(3, {"kez", "tui", "--env", "res"}),
+                  std::vector<std::string>({"research"}));
         EXPECT_EQ(completion_suggestions(1, {"kez", "in"}),
                   std::vector<std::string>({"info", "init", "install"}));
         EXPECT_EQ(completion_suggestions(1, {"kez", "run"}), std::vector<std::string>({"runtime"}));

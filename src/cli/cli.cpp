@@ -1,9 +1,10 @@
+#include <cli/argparse.hpp>
+#include <cli/cli.hpp>
+#include <cli/commands.hpp>
 #include <cstdlib>
 #include <runtime/elf_runtime.hpp>
 #include <string>
-#include <ui/argparse.hpp>
-#include <ui/commands.hpp>
-#include <ui/ui.hpp>
+#include <tui/tui.hpp>
 #include <utils/bash_utils.hpp>
 #include <utils/colored_io.hpp>
 #include <utils/yaml_utils.hpp>
@@ -37,18 +38,19 @@ namespace {
              "  info        Show package metadata\n"
              "  dbcheck     Parse and validate the package database\n"
              "  runtime     Patch and audit ELF runtime dependencies\n\n"
+             "  tui         Open the terminal workspace interface\n\n"
              "Run 'kez <command> --help' for command-specific help.");
     }
 }  // namespace
 
-void run_ui(int argc, char* argv[]) {
+void run_cli(int argc, char* argv[]) {
     CommandArguments arguments;
     arguments.reserve(static_cast<std::size_t>(argc - 1));
     for (int index = 1; index < argc; ++index) {
         arguments.emplace_back(argv[index]);
     }
 
-    const UiArgumentsParseResult parsed = parse_ui_arguments(arguments);
+    const CliArgumentsParseResult parsed = parse_cli_arguments(arguments);
     if (!parsed.error.empty()) {
         ERROR(parsed.error);
         print_help();
@@ -56,27 +58,28 @@ void run_ui(int argc, char* argv[]) {
     }
 
     switch (parsed.command) {
-        case UiCommand::Help: print_help(); return;
-        case UiCommand::Version: {
+        case CliCommand::Help: print_help(); return;
+        case CliCommand::Version: {
             const std::filesystem::path kez_home = get_env_var("KEZ_HOME");
             const YAML::Node manifest            = cached_yaml_load(kez_home / "manifest.yaml");
             const std::string version            = manifest["project"]["version"].as<std::string>();
             INFO("Kez version: " + version);
             return;
         }
-        case UiCommand::Init: execute_init(parsed.arguments); return;
-        case UiCommand::Image: execute_image(parsed.arguments); return;
-        case UiCommand::Update: execute_update(parsed.arguments); return;
-        case UiCommand::Install: execute_install(parsed.arguments); return;
-        case UiCommand::Utilities: execute_utilities(parsed.arguments); return;
-        case UiCommand::Uconf: execute_uconf(parsed.arguments); return;
-        case UiCommand::Environment: execute_environment(parsed.arguments); return;
-        case UiCommand::Compiler: execute_compiler(parsed.arguments); return;
-        case UiCommand::MPI: execute_mpi(parsed.arguments); return;
-        case UiCommand::Vendor: execute_vendor(parsed.arguments); return;
-        case UiCommand::Factory: execute_factory(parsed.arguments); return;
-        case UiCommand::Info: execute_info(parsed.arguments); return;
-        case UiCommand::DbCheck: execute_dbcheck(parsed.arguments); return;
-        case UiCommand::Runtime: exit(run_runtime_cli(parsed.arguments));
+        case CliCommand::Init: execute_init(parsed.arguments); return;
+        case CliCommand::Image: execute_image(parsed.arguments); return;
+        case CliCommand::Update: execute_update(parsed.arguments); return;
+        case CliCommand::Install: execute_install(parsed.arguments); return;
+        case CliCommand::Utilities: execute_utilities(parsed.arguments); return;
+        case CliCommand::Uconf: execute_uconf(parsed.arguments); return;
+        case CliCommand::Environment: execute_environment(parsed.arguments); return;
+        case CliCommand::Compiler: execute_compiler(parsed.arguments); return;
+        case CliCommand::MPI: execute_mpi(parsed.arguments); return;
+        case CliCommand::Vendor: execute_vendor(parsed.arguments); return;
+        case CliCommand::Factory: execute_factory(parsed.arguments); return;
+        case CliCommand::Info: execute_info(parsed.arguments); return;
+        case CliCommand::DbCheck: execute_dbcheck(parsed.arguments); return;
+        case CliCommand::Runtime: exit(run_runtime_cli(parsed.arguments));
+        case CliCommand::Tui: run_tui(parsed.arguments); return;
     }
 }

@@ -1,6 +1,7 @@
 #include <yaml-cpp/yaml.h>
 
 #include <algorithm>
+#include <cli/cli_utils.hpp>
 #include <cstdlib>
 #include <database/config.hpp>
 #include <database/database.hpp>
@@ -14,7 +15,6 @@
 #include <uconf_generator/stages_filter.hpp>
 #include <uconf_generator/uconf_generator.hpp>
 #include <uconf_parser/user_config_parser.hpp>
-#include <ui/ui_utils.hpp>
 #include <unordered_set>
 #include <utils/bash_utils.hpp>
 #include <utils/colored_io.hpp>
@@ -235,6 +235,13 @@ YAML::Node gen_user_config(const std::vector<std::string>& package_names, bool i
 YAML::Node gen_user_config(const std::vector<std::string>& package_names, bool interactive,
                            const std::string& default_compiler,
                            const std::unordered_map<std::string, std::string>& version_overrides) {
+    return gen_user_config(package_names, interactive, default_compiler, version_overrides, {});
+}
+
+YAML::Node gen_user_config(const std::vector<std::string>& package_names, bool interactive,
+                           const std::string& default_compiler,
+                           const std::unordered_map<std::string, std::string>& version_overrides,
+                           const std::unordered_map<std::string, std::string>& implementations) {
     // A requested submodule is replaced by its parent package, so that asking
     // for e.g. `intel-oneapi-compilers` installs `intel-oneapi` at the parent's
     // version.  Any version override named after the submodule follows the
@@ -261,7 +268,7 @@ YAML::Node gen_user_config(const std::vector<std::string>& package_names, bool i
 
     InteractiveOptionSelections option_selections;
     DependencyResolution resolution =
-        resolve_dependencies(roots, interactive, &option_selections, overrides);
+        resolve_dependencies(roots, interactive, &option_selections, overrides, implementations);
     const std::vector<std::string>& all_dependencies   = resolution.all_packages;
     const std::vector<std::string>& dependencies       = resolution.buildable_packages;
     const AbstractPackageSelections& abstract_packages = resolution.abstract_packages;

@@ -20,6 +20,10 @@
 #include <yaml-cpp/yaml.h>
 
 #include <algorithm>
+#include <cli/argparse.hpp>
+#include <cli/cli_utils.hpp>
+#include <cli/commands.hpp>
+#include <cli/install.hpp>
 #include <cmdline_parser/cmdline_parser.hpp>
 #include <cstdlib>
 #include <filesystem>
@@ -28,10 +32,6 @@
 #include <system_error>
 #include <uconf_generator/uconf_generator.hpp>
 #include <uconf_parser/user_config_parser.hpp>
-#include <ui/argparse.hpp>
-#include <ui/commands.hpp>
-#include <ui/install.hpp>
-#include <ui/ui_utils.hpp>
 #include <unordered_map>
 #include <utils/bash_utils.hpp>
 #include <utils/colored_io.hpp>

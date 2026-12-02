@@ -1,11 +1,11 @@
 #pragma once
 
+#include <cli/commands.hpp>
 #include <string>
-#include <ui/commands.hpp>
 #include <vector>
 
 /** @brief Top-level command selected from the process argument list. */
-enum class UiCommand {
+enum class CliCommand {
     Help,
     Version,
     Init,
@@ -22,17 +22,18 @@ enum class UiCommand {
     Info,
     DbCheck,
     Runtime,
+    Tui,
 };
 
 /** @brief Non-terminating result of top-level command parsing. */
-struct UiArgumentsParseResult {
-    UiCommand command = UiCommand::Help;
+struct CliArgumentsParseResult {
+    CliCommand command = CliCommand::Help;
     CommandArguments arguments;
     std::string error;
 };
 
 /** @brief Parse all process arguments following the executable name. */
-UiArgumentsParseResult parse_ui_arguments(const CommandArguments& arguments);
+CliArgumentsParseResult parse_cli_arguments(const CommandArguments& arguments);
 
 /** @brief Options accepted by @c kez @c init. */
 struct InitOptions {

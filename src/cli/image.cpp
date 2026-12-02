@@ -1,8 +1,8 @@
+#include <cli/argparse.hpp>
+#include <cli/cli_utils.hpp>
+#include <cli/commands.hpp>
 #include <filesystem>
 #include <image/builder.hpp>
-#include <ui/argparse.hpp>
-#include <ui/commands.hpp>
-#include <ui/ui_utils.hpp>
 #include <utils/bash_utils.hpp>
 #include <utils/colored_io.hpp>
 

@@ -1,25 +1,25 @@
 /**
- * @file ui_utils_test.cpp
- * @brief Unit tests for UI path, argument, and shell-environment helpers.
+ * @file cli_utils_test.cpp
+ * @brief Unit tests for CLI path, argument, and shell-environment helpers.
  */
 
 #include <gtest/gtest.h>
 #include <unistd.h>
 #include <yaml-cpp/yaml.h>
 
+#include <cli/cli_utils.hpp>
+#include <cli/commands.hpp>
 #include <cstdlib>
 #include <database/database.hpp>
 #include <filesystem>
 #include <fstream>
 #include <optional>
 #include <string>
-#include <ui/commands.hpp>
-#include <ui/ui_utils.hpp>
 #include <vector>
 
 namespace {
 
-    class TemporaryUiEnvironment : public ::testing::Test {
+    class TemporaryCliEnvironment : public ::testing::Test {
        protected:
         void SetUp() override {
             remember("KEZ_HOME", previous_home_);
@@ -95,7 +95,7 @@ namespace {
         std::optional<std::string> previous_active_environment_;
     };
 
-    TEST(UiUtils, NamesEveryPackageType) {
+    TEST(CliUtils, NamesEveryPackageType) {
         EXPECT_EQ(package_type_name(PackageType::Package), "package");
         EXPECT_EQ(package_type_name(PackageType::System), "system");
         EXPECT_EQ(package_type_name(PackageType::Compiler), "compiler");
@@ -106,7 +106,7 @@ namespace {
         EXPECT_EQ(package_type_name(static_cast<PackageType>(999)), "unknown");
     }
 
-    TEST(UiUtils, ExtractsTargetsAndValidatesPathComponents) {
+    TEST(CliUtils, ExtractsTargetsAndValidatesPathComponents) {
         const YAML::Node config = YAML::Load("recipe: {targets: [hdf5, openmpi]}\n");
         EXPECT_EQ(user_config_targets(config), (std::vector<std::string> {"hdf5", "openmpi"}));
         EXPECT_NO_FATAL_FAILURE(validate_path_component("gcc-13.4", "compiler name"));
@@ -115,7 +115,7 @@ namespace {
                     ::testing::ExitedWithCode(EXIT_FAILURE), "Invalid environment name");
     }
 
-    TEST(UiUtils, RejectsMalformedTargetLists) {
+    TEST(CliUtils, RejectsMalformedTargetLists) {
         EXPECT_EXIT(static_cast<void>(user_config_targets(YAML::Load("recipe: {}\n"))),
                     ::testing::ExitedWithCode(EXIT_FAILURE), "recipe.targets must be a sequence");
         EXPECT_EXIT(static_cast<void>(user_config_targets(YAML::Load("recipe: {targets: []}\n"))),
@@ -125,14 +125,14 @@ namespace {
             ::testing::ExitedWithCode(EXIT_FAILURE), "target package must be a scalar");
     }
 
-    TEST_F(TemporaryUiEnvironment, ResolvesRelativeAndAbsoluteManifestPaths) {
+    TEST_F(TemporaryCliEnvironment, ResolvesRelativeAndAbsoluteManifestPaths) {
         EXPECT_EQ(configured_work_path("applications"), root_ / "work" / "env/applications");
         EXPECT_EQ(configured_work_path("absolute"), root_ / "absolute");
         EXPECT_EXIT(static_cast<void>(configured_work_path("missing")),
                     ::testing::ExitedWithCode(EXIT_FAILURE), "paths.missing is missing");
     }
 
-    TEST_F(TemporaryUiEnvironment, ComputesPrefixesForEachInstallablePackageType) {
+    TEST_F(TemporaryCliEnvironment, ComputesPrefixesForEachInstallablePackageType) {
         write_package("application", "package");
         write_package("second-app", "package");
         write_package("gcc", "compiler");
@@ -188,7 +188,7 @@ kez:
         EXPECT_EQ(installation_prefix(system, "", false), root_ / "work/env/system");
     }
 
-    TEST_F(TemporaryUiEnvironment, RejectsInvalidInstallationCombinations) {
+    TEST_F(TemporaryCliEnvironment, RejectsInvalidInstallationCombinations) {
         write_package("application", "package");
         write_package("gcc", "compiler");
 
@@ -216,7 +216,7 @@ kez:
                     ::testing::ExitedWithCode(EXIT_FAILURE), "Invalid renamed version");
     }
 
-    TEST_F(TemporaryUiEnvironment, RedirectsSubmoduleTargetsToTheirParent) {
+    TEST_F(TemporaryCliEnvironment, RedirectsSubmoduleTargetsToTheirParent) {
         write(root_ / "database" / "toolkit" / "latest.yaml",
               "recipe: {name: toolkit, type: vendor}\n");
         write(root_ / "database" / "toolkit-compilers" / "latest.yaml",
@@ -246,7 +246,7 @@ kez:
         EXPECT_EQ(installation_prefix(parent, "", false), root_ / "work/env/vendors/toolkit-1.0");
     }
 
-    TEST_F(TemporaryUiEnvironment, ListsOnlyDirectoriesInSortedOrder) {
+    TEST_F(TemporaryCliEnvironment, ListsOnlyDirectoriesInSortedOrder) {
         const std::filesystem::path environments = root_ / "environments";
         std::filesystem::create_directories(environments / "zeta");
         std::filesystem::create_directories(environments / "alpha");
@@ -267,7 +267,7 @@ kez:
                   std::string::npos);
     }
 
-    TEST_F(TemporaryUiEnvironment, ListsAndRemovesInstalledVendors) {
+    TEST_F(TemporaryCliEnvironment, ListsAndRemovesInstalledVendors) {
         const std::filesystem::path vendors    = root_ / "work/env/vendors";
         const std::filesystem::path modulefile = root_ / "work/modulefiles/cuda-12.8";
         std::filesystem::create_directories(vendors / "cuda-12.8");
@@ -287,7 +287,7 @@ kez:
         EXPECT_FALSE(std::filesystem::exists(modulefile));
     }
 
-    TEST_F(TemporaryUiEnvironment, EmitsActivationAndDeactivationCommandsForExistingPaths) {
+    TEST_F(TemporaryCliEnvironment, EmitsActivationAndDeactivationCommandsForExistingPaths) {
         const std::filesystem::path prefix  = root_ / "environment";
         const std::filesystem::path package = prefix / "package with spaces";
         std::filesystem::create_directories(package / "bin");
@@ -324,7 +324,7 @@ kez:
         EXPECT_EQ(deactivation.find(".hidden"), std::string::npos);
     }
 
-    TEST(UiUtils, RunsExternalCommandsAndPropagatesFailures) {
+    TEST(CliUtils, RunsExternalCommandsAndPropagatesFailures) {
         EXPECT_NO_FATAL_FAILURE(run_external_command("exit 0"));
         EXPECT_EXIT(run_external_command("exit 7"), ::testing::ExitedWithCode(EXIT_FAILURE),
                     "Command failed");

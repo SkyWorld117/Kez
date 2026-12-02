@@ -149,6 +149,24 @@ namespace {
                std::find(values.begin(), values.end(), second);
     }
 
+    TEST_F(TemporaryResolverDatabase, ExplicitProvidersAreValidatedAndDoNotChangeAdvice) {
+        write_package("application",
+                      "recipe: {name: application, type: package, dependencies: [mpi]}\n");
+        write_package("mpi",
+                      "recipe: {name: mpi, type: abstract, implementations: [first, second]}\n");
+        write_package("first", "recipe: {name: first, type: mpi}\n");
+        write_package("second", "recipe: {name: second, type: mpi}\n");
+        write_advice("advice: {mpi: {x86_64: first}}\n");
+        EXPECT_EQ(resolve_dependencies({"application"}, false, nullptr, {}, {{"mpi", "second"}})
+                      .abstract_packages.at("mpi"),
+                  "second");
+        EXPECT_EQ(resolve_dependencies({"application"}, false).abstract_packages.at("mpi"),
+                  "first");
+        EXPECT_EXIT(static_cast<void>(resolve_dependencies({"application"}, false, nullptr, {},
+                                                           {{"mpi", "application"}})),
+                    ::testing::ExitedWithCode(EXIT_FAILURE), "does not implement");
+    }
+
     TEST_F(TemporaryResolverDatabase, ExtractsDependenciesFromTypedDatabaseFields) {
         write_package("root", R"(
 recipe:

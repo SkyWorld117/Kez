@@ -8,6 +8,28 @@ Usage: kez <command> [options]
 
 ## Global Commands
 
+### `kez tui`
+
+Open the C++ terminal interface:
+
+```bash
+kez tui
+kez tui --env my-simulation
+```
+
+Use `:env`, `:pkg`, `:builds`, `:settings` and `:help` to switch workspaces. `:use NAME`
+selects a build target; `:plan` reviews the current configuration and `:install`
+asks for confirmation before starting a local build. The TUI reads Kez's normal
+filesystem state and saves installation configurations through an explicit `:write`.
+`:settings` selects bundled themes and toggles backgrounds, saving display preferences
+in the existing Kez configuration file.
+See [Terminal Interface](tui.md).
+
+The command requires terminal input and output. `kez tui --help` also works
+in scripts and redirected output. The existing CLI remains available unchanged.
+
+---
+
 ### `kez init`
 
 Initialize or refresh the Kez toolchain.

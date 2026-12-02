@@ -1,10 +1,10 @@
+#include <cli/argparse.hpp>
+#include <cli/cli_utils.hpp>
+#include <cli/commands.hpp>
 #include <cstdlib>
 #include <filesystem>
 #include <string>
 #include <system_error>
-#include <ui/argparse.hpp>
-#include <ui/commands.hpp>
-#include <ui/ui_utils.hpp>
 #include <utils/bash_utils.hpp>
 #include <utils/colored_io.hpp>
 #include <utils/file_utils.hpp>

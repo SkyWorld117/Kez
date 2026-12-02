@@ -1,8 +1,8 @@
 #include <algorithm>
+#include <cli/bash_completion.hpp>
+#include <cli/cli_utils.hpp>
 #include <filesystem>
 #include <string>
-#include <ui/bash_completion.hpp>
-#include <ui/ui_utils.hpp>
 #include <utility>
 #include <utils/bash_utils.hpp>
 #include <vector>
@@ -329,12 +329,17 @@ namespace {
     std::vector<std::string> command_suggestions(int current_word_index,
                                                  const std::vector<std::string>& words) {
         if (current_word_index == 1) {
-            return {"init",    "image",    "update", "install", "uconf",   "utilities",
-                    "env",     "compiler", "mpi",    "vendor",  "factory", "info",
-                    "dbcheck", "runtime",  "-h",     "--help",  "-V",      "--version"};
+            return {"init",     "image", "update", "install", "uconf",    "utilities", "env",
+                    "compiler", "mpi",   "vendor", "factory", "info",     "dbcheck",   "runtime",
+                    "tui",      "-h",    "--help", "-V",      "--version"};
         }
 
         const std::string command = word_at(words, 1);
+        if (command == "tui") {
+            if (word_at(words, current_word_index - 1) == "--env")
+                return configured_directories("applications");
+            return {"--env", "-h", "--help"};
+        }
         if (command == "init") {
             return init_suggestions(words);
         }

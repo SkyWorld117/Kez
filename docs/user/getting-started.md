@@ -60,6 +60,10 @@ settings:
 
   default_compiler: system
 
+  tui:
+    theme: kez
+    background: true
+
   external:
     rdma-core:
       prefix:
@@ -77,6 +81,11 @@ settings:
 `max_n_jobs_for_build` specifies the maximum number of packages to build **in parallel** during installation. For example, with `n_proc_for_build: 32` and `max_n_jobs_for_build: 8`, up to eight packages are dispatched concurrently, each using up to 32 processors. These settings are exported as `KEZ_NPROC` and `KEZ_NJOBS` respectively after sourcing `setup-env.sh`.
 
 `default_compiler` specifies the default compiler to use when building packages. It can be set to `system` or a specific compiler in the `compilers` environment in the format of `<vendor>@<version>`. For example, if you have a GCC 11.4.0 installed in the `compilers` environment, you can set it to `gcc@11.4.0`.
+
+`tui` controls the [terminal interface](tui.md). The default `kez` theme is Kez Dark
+with yellow highlights; `kez-light` uses light backgrounds and red highlights.
+Set `background: false` to use the terminal's own background. These preferences can
+also be changed through `:settings` in the TUI.
 
 `external` contains a list of external dependencies that Kez is supposed to use. These are usually libraries that are not supposed to be built by the users of a cluster, as they may cause ABI incompatibilities if the package versions mismatch the driver versions. Kez will not use them if the entries are left empty (null).
 

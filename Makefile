@@ -61,15 +61,21 @@ LIB_SOURCES := \
 	$(SRC_DIR)/uconf_generator/options_filter.cpp \
 	$(SRC_DIR)/uconf_generator/stages_filter.cpp \
 	$(SRC_DIR)/uconf_generator/uconf_generator.cpp \
-	$(SRC_DIR)/ui/argparse.cpp \
-	$(SRC_DIR)/ui/bash_completion.cpp \
-	$(SRC_DIR)/ui/environment.cpp \
-	$(SRC_DIR)/ui/factory.cpp \
-	$(SRC_DIR)/ui/init.cpp \
-	$(SRC_DIR)/ui/image.cpp \
-	$(SRC_DIR)/ui/install.cpp \
-	$(SRC_DIR)/ui/packages.cpp \
-	$(SRC_DIR)/ui/ui_utils.cpp \
+	$(SRC_DIR)/cli/argparse.cpp \
+	$(SRC_DIR)/cli/bash_completion.cpp \
+	$(SRC_DIR)/cli/environment.cpp \
+	$(SRC_DIR)/cli/factory.cpp \
+	$(SRC_DIR)/cli/init.cpp \
+	$(SRC_DIR)/cli/image.cpp \
+	$(SRC_DIR)/cli/install.cpp \
+	$(SRC_DIR)/cli/packages.cpp \
+	$(SRC_DIR)/cli/cli_utils.cpp \
+	$(SRC_DIR)/tui/model.cpp \
+	$(SRC_DIR)/tui/theme.cpp \
+	$(SRC_DIR)/tui/presentation.cpp \
+	$(SRC_DIR)/tui/terminal.cpp \
+	$(SRC_DIR)/tui/jobs.cpp \
+	$(SRC_DIR)/tui/tui.cpp \
 	$(SRC_DIR)/utils/bash_utils.cpp \
 	$(SRC_DIR)/utils/file_utils.cpp \
 	$(SRC_DIR)/utils/os_release.cpp \
@@ -80,7 +86,7 @@ LIB_SOURCES := \
 LIB_OBJECTS := $(LIB_SOURCES:$(SRC_DIR)/%.cpp=$(OBJ_DIR)/%.o)
 CLI_SOURCES := \
 	$(SRC_DIR)/main.cpp \
-	$(SRC_DIR)/ui/ui.cpp
+	$(SRC_DIR)/cli/cli.cpp
 CLI_OBJECTS := $(CLI_SOURCES:$(SRC_DIR)/%.cpp=$(OBJ_DIR)/%.o)
 COMPLETION_SOURCE := $(SRC_DIR)/bash_completion_main.cpp
 COMPLETION_OBJECT := $(OBJ_DIR)/bash_completion_main.o
@@ -95,9 +101,10 @@ TEST_SOURCES := \
 	tests/dependency_resolver_test.cpp \
 	tests/factory_test.cpp \
 	tests/rebuild_test.cpp \
-	tests/ui_argparse_test.cpp \
-	tests/ui_commands_test.cpp \
-	tests/ui_utils_test.cpp \
+	tests/cli_argparse_test.cpp \
+	tests/cli_commands_test.cpp \
+	tests/cli_utils_test.cpp \
+	tests/tui_test.cpp \
 	tests/unpack_test.cpp \
 	tests/utils_test.cpp \
 	tests/setup_env_test.cpp \

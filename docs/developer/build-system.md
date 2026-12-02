@@ -82,9 +82,10 @@ make test
 | `rebuild_test.cpp` | Rebuild set computation and plan filtering |
 | `factory_test.cpp` | Factory config parsing |
 | `utils_test.cpp` | Utility functions |
-| `ui_argparse_test.cpp` | Argument parsing for UI commands |
-| `ui_commands_test.cpp` | Install, factory, and packages command logic |
-| `ui_utils_test.cpp` | UI utility functions |
+| `cli_argparse_test.cpp` | Argument parsing for CLI commands |
+| `cli_commands_test.cpp` | Install, factory, and packages command logic |
+| `cli_utils_test.cpp` | CLI utility functions |
+| `tui_test.cpp` | Commands, transient configuration, scratch cleanup, and pseudoterminal workflows |
 | `runtime_test.cpp` | ELF metadata, runtime policy and environment identity |
 | `runtime_integration_test.cpp` | Runtime closure enforcement and vendor ABI boundaries |
 | `image_test.cpp` | System preparation and relocation with the static helper |

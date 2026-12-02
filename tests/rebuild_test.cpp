@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include <unistd.h>
 
+#include <cli/commands.hpp>
 #include <cstdlib>
 #include <database/database.hpp>
 #include <filesystem>
@@ -9,7 +10,6 @@
 #include <rebuild/rebuild.hpp>
 #include <string>
 #include <uconf_generator/uconf_generator.hpp>
-#include <ui/commands.hpp>
 #include <unordered_map>
 #include <utils/file_utils.hpp>
 #include <vector>

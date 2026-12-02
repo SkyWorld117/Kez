@@ -75,6 +75,7 @@ namespace {
         state.encountered_abstract_packages.insert(abstract_package);
         const auto selected = state.abstract_packages.find(abstract_package);
         if (selected != state.abstract_packages.end()) {
+            validate_implementation(abstract_package, config, selected->second);
             return selected->second;
         }
 
@@ -612,6 +613,15 @@ DependencyResolution resolve_dependencies(
     const std::vector<std::string>& package_names, bool interactive,
     InteractiveOptionSelections* option_selections,
     const std::unordered_map<std::string, std::string>& version_overrides) {
+    return resolve_dependencies(package_names, interactive, option_selections, version_overrides,
+                                {});
+}
+
+DependencyResolution resolve_dependencies(
+    const std::vector<std::string>& package_names, bool interactive,
+    InteractiveOptionSelections* option_selections,
+    const std::unordered_map<std::string, std::string>& version_overrides,
+    const AbstractPackageSelections& implementations) {
     if (option_selections != nullptr) {
         option_selections->clear();
     }
@@ -620,6 +630,7 @@ DependencyResolution resolve_dependencies(
     }
 
     ResolutionState state;
+    state.abstract_packages = implementations;
     state.target_packages.insert(package_names.begin(), package_names.end());
     state.interactive   = interactive;
     state.database_root = get_env_var("KEZ_DB");

@@ -27,4 +27,4 @@
  * @note  This function does **not** return when an unknown command is given;
  *        it calls ERROR() and exit(EXIT_FAILURE) instead.
  */
-void run_ui(int argc, char* argv[]);
+void run_cli(int argc, char* argv[]);

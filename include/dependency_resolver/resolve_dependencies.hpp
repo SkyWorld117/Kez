@@ -217,3 +217,13 @@ DependencyResolution resolve_dependencies(
     const std::vector<std::string>& package_names, bool interactive,
     InteractiveOptionSelections* option_selections,
     const std::unordered_map<std::string, std::string>& version_overrides);
+
+/**
+ * @brief Resolve with explicit abstract implementations, validated against each interface.
+ * Selections are local to this resolution; architecture advice remains unchanged.
+ */
+DependencyResolution resolve_dependencies(
+    const std::vector<std::string>& package_names, bool interactive,
+    InteractiveOptionSelections* option_selections,
+    const std::unordered_map<std::string, std::string>& version_overrides,
+    const AbstractPackageSelections& implementations);

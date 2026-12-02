@@ -1,0 +1,972 @@
+#include <fcntl.h>
+#include <gtest/gtest.h>
+#include <poll.h>
+#include <signal.h>
+#include <sys/ioctl.h>
+#include <sys/wait.h>
+#include <termios.h>
+#include <unistd.h>
+
+#include <chrono>
+#include <clocale>
+#include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <tui/jobs.hpp>
+#include <tui/model.hpp>
+#include <tui/presentation.hpp>
+#include <tui/theme.hpp>
+#include <utility>
+#include <utils/file_utils.hpp>
+#include <utils/process.hpp>
+
+namespace {
+    TEST(TuiModel, ParsesQuotedCommandsWithoutShellExpansion) {
+        std::vector<std::string> words;
+        std::string error;
+        ASSERT_TRUE(tui::split_command(":write 'a file.yaml'", words, error));
+        EXPECT_EQ(words, std::vector<std::string>({"write", "a file.yaml"}));
+        ASSERT_TRUE(tui::split_command("pkg $(touch marker);", words, error));
+        EXPECT_EQ(words, std::vector<std::string>({"pkg", "$(touch", "marker);"}));
+        EXPECT_FALSE(tui::split_command("write 'unfinished", words, error));
+        EXPECT_FALSE(error.empty());
+        ASSERT_TRUE(tui::split_command("\"\"", words, error));
+        EXPECT_EQ(words, std::vector<std::string>({""}));
+    }
+
+    TEST(TuiModel, ValidatesTargetsAndCompletesCommands) {
+        for (const std::string name : {"..", ".", "../escape", "a/b", "a b", "", ".hidden"})
+            EXPECT_FALSE(tui::valid_environment_name(name)) << name;
+        EXPECT_TRUE(tui::valid_environment_name("test-hdf5.1"));
+        EXPECT_EQ(tui::completions("use s", {"simulation", "test"}, {}),
+                  std::vector<std::string>({"use simulation"}));
+        EXPECT_EQ(tui::completions("pkg hd", {}, {"hdf5", "zlib"}),
+                  std::vector<std::string>({"pkg hdf5"}));
+    }
+
+    TEST(TuiModel, ResolvesVimAliasesAndIncludesThemInCompletion) {
+        for (const auto& alias :
+             std::vector<std::pair<std::string, std::string>> {{"quit", "q"},
+                                                               {"quit!", "q!"},
+                                                               {"qa", "q"},
+                                                               {"qall!", "q!"},
+                                                               {"w", "write"},
+                                                               {"w!", "write!"},
+                                                               {"r", "read"},
+                                                               {"e", "read"},
+                                                               {"edit", "read"},
+                                                               {"h", "help"},
+                                                               {"wq", "wq"},
+                                                               {"wq!", "wq!"},
+                                                               {"write!", "write!"},
+                                                               {"unknown", "unknown"}})
+            EXPECT_EQ(tui::canonical_command(alias.first), alias.second);
+        EXPECT_EQ(tui::completions("qu", {}, {}), std::vector<std::string>({"quit", "quit!"}));
+        EXPECT_EQ(tui::completions("w", {}, {}),
+                  std::vector<std::string>({"w ", "w! ", "wq ", "wq! ", "write ", "write! "}));
+        EXPECT_EQ(tui::completions("ed", {}, {}), std::vector<std::string>({"edit "}));
+        EXPECT_EQ(tui::canonical_command("set"), "settings");
+        EXPECT_EQ(tui::completions("settings theme kez", {}, {}),
+                  std::vector<std::string>({"settings theme kez", "settings theme kez-light"}));
+        EXPECT_EQ(tui::completions("settings theme github-d", {}, {}),
+                  std::vector<std::string>({"settings theme github-dark",
+                                            "settings theme github-dark-dimmed",
+                                            "settings theme github-dark-high-contrast"}));
+        EXPECT_EQ(tui::completions("set background o", {}, {}),
+                  std::vector<std::string>({"set background off", "set background on"}));
+    }
+
+    TEST(TuiThemes, CatalogHasDistinctStableIdsAndReadableLightAndDarkPalettes) {
+        std::set<std::string> ids;
+        std::size_t light = 0, dark = 0;
+        auto luminance = [](std::uint32_t color) {
+            double result          = 0;
+            const double weights[] = {0.0722, 0.7152, 0.2126};
+            for (int i = 0; i < 3; ++i) {
+                const double channel = ((color >> (8 * i)) & 255) / 255.0;
+                result +=
+                    weights[i] * (channel <= 0.04045 ? channel / 12.92
+                                                     : std::pow((channel + 0.055) / 1.055, 2.4));
+            }
+            return result;
+        };
+        for (const auto& theme : tui::themes()) {
+            EXPECT_TRUE(ids.insert(theme.id).second);
+            EXPECT_EQ(tui::find_theme(theme.id), &theme);
+            theme.light ? ++light : ++dark;
+            const auto foreground = luminance(theme.inks[static_cast<int>(tui::Ink::Text)]);
+            for (const auto surface : theme.surfaces) {
+                const auto background = luminance(surface);
+                EXPECT_GE((std::max(foreground, background) + .05) /
+                              (std::min(foreground, background) + .05),
+                          4.5)
+                    << theme.id;
+            }
+        }
+        EXPECT_EQ(ids.size(), 16U);
+        EXPECT_GE(light, 5U);
+        EXPECT_GE(dark, 10U);
+        EXPECT_EQ(tui::find_theme("not-a-theme"), nullptr);
+        for (const std::string id :
+             {"kez", "kez-light", "github-dark-dimmed", "github-light-high-contrast",
+              "catppuccin-latte", "catppuccin-frappe", "catppuccin-macchiato", "catppuccin-mocha",
+              "dracula", "tokyo-night", "tokyo-night-storm", "tokyo-night-moon", "tokyo-night-day"})
+            EXPECT_NE(tui::find_theme(id), nullptr);
+    }
+
+    class TuiAppearance : public ::testing::Test {
+       protected:
+        void SetUp() override {
+            root = std::filesystem::temp_directory_path() /
+                   ("kez-tui-appearance-" + std::to_string(getpid()) + "-" +
+                    ::testing::UnitTest::GetInstance()->current_test_info()->name());
+            std::filesystem::create_directories(root);
+            config = root / "config.yaml";
+        }
+        void TearDown() override { std::filesystem::remove_all(root); }
+        std::filesystem::path root, config;
+    };
+
+    TEST_F(TuiAppearance, MissingPreferencesUseDefaultsWithoutWritingFiles) {
+        const auto missing = tui::load_appearance(config);
+        EXPECT_EQ(missing.theme, "kez");
+        EXPECT_TRUE(missing.background);
+        EXPECT_FALSE(std::filesystem::exists(config));
+        write_file(config, "settings: {default_compiler: system}\n");
+        const auto before   = read_file(config.string());
+        const auto defaults = tui::load_appearance(config);
+        EXPECT_EQ(defaults.theme, "kez");
+        EXPECT_TRUE(defaults.background);
+        EXPECT_EQ(read_file(config.string()), before);
+    }
+
+    TEST_F(TuiAppearance, SavePreservesLatestCompilerExternalAndUnknownSettings) {
+        write_file(config, "future: keep\nsettings:\n  default_compiler: system\n"
+                           "  external: {mpi: {prefix: /opt/mpi}}\n  tui: {future: retained}\n");
+        tui::save_appearance({"catppuccin-mocha", false}, config);
+        auto appearance = tui::load_appearance(config);
+        EXPECT_EQ(appearance.theme, "catppuccin-mocha");
+        EXPECT_FALSE(appearance.background);
+        auto document                            = YAML::LoadFile(config.string());
+        document["settings"]["default_compiler"] = "gcc@13.4.0";
+        write_yaml(document, config.string());
+        tui::save_appearance({"github-light", true}, config);
+        document = YAML::LoadFile(config.string());
+        EXPECT_EQ(document["future"].Scalar(), "keep");
+        EXPECT_EQ(document["settings"]["default_compiler"].Scalar(), "gcc@13.4.0");
+        EXPECT_EQ(document["settings"]["external"]["mpi"]["prefix"].Scalar(), "/opt/mpi");
+        EXPECT_EQ(document["settings"]["tui"]["future"].Scalar(), "retained");
+        EXPECT_EQ(tui::load_appearance(config).theme, "github-light");
+    }
+
+    TEST_F(TuiAppearance, RejectsInvalidPreferencesAndLeavesConfigurationIntact) {
+        write_file(config, "settings: {tui: {theme: missing-theme}}\n");
+        EXPECT_EXIT(tui::load_appearance(config), ::testing::ExitedWithCode(EXIT_FAILURE),
+                    "Unknown TUI theme");
+        write_file(config, "settings: {tui: {background: invalid}}\n");
+        EXPECT_EXIT(tui::load_appearance(config), ::testing::ExitedWithCode(EXIT_FAILURE),
+                    "settings.tui.background");
+        write_file(config, "settings: {tui: []}\n");
+        const auto before = read_file(config.string());
+        EXPECT_EXIT(tui::load_appearance(config), ::testing::ExitedWithCode(EXIT_FAILURE),
+                    "must be a mapping");
+        EXPECT_EXIT(tui::save_appearance({}, config), ::testing::ExitedWithCode(EXIT_FAILURE),
+                    "must be mappings");
+        EXPECT_EQ(read_file(config.string()), before);
+    }
+
+    TEST(TuiModel, PreservesNamedEditsAcrossVersionsAndStageScopes) {
+        YAML::Node before = YAML::Load(R"(
+kez:
+  hdf5:
+    version: '1.13.0'
+    compiler: gcc@13.4.0
+    build:
+      configurations:
+        options: [{name: fortran, enabled: true, enabled_value: ~}]
+      stages:
+        - target: install
+          configurations:
+            options: [{name: fortran, enabled: false}]
+)");
+        YAML::Node after  = YAML::Load(R"(
+kez:
+  hdf5:
+    version: '2.1.1'
+    compiler: system
+    build:
+      configurations:
+        options: [{name: shared, enabled: true}, {name: fortran, enabled: false, enabled_value: ON}]
+      stages:
+        - target: install
+          configurations:
+            options: [{name: fortran, enabled: true}]
+)");
+        tui::preserve_values(after, before);
+        EXPECT_EQ(after["kez"]["hdf5"]["version"].Scalar(), "2.1.1");
+        EXPECT_EQ(after["kez"]["hdf5"]["compiler"].Scalar(), "gcc@13.4.0");
+        const auto entries = tui::fields(after, "hdf5");
+        ASSERT_EQ(entries.size(), 5U);
+        EXPECT_TRUE(entries[3].node["enabled"].as<bool>());
+        EXPECT_EQ(entries[3].node["enabled_value"].Scalar(), "ON");
+        EXPECT_EQ(entries[4].name, "install/fortran");
+        EXPECT_FALSE(entries[4].node["enabled"].as<bool>());
+        tui::Configuration configuration;
+        configuration.config           = after;
+        configuration.roots            = {"hdf5"};
+        configuration.planned_revision = configuration.revision;
+        tui::changed(configuration);
+        EXPECT_EQ(configuration.planned_revision, 0U);
+        configuration.versions["hdf5"] = "2.1.1";
+        configuration.providers["mpi"] = "openmpi";
+        const auto previous_revision   = configuration.revision;
+        tui::reset_configuration(configuration);
+        EXPECT_GT(configuration.revision, previous_revision);
+        EXPECT_FALSE(configuration.config.IsMap());
+        EXPECT_TRUE(configuration.roots.empty());
+        EXPECT_TRUE(configuration.versions.empty());
+        EXPECT_TRUE(configuration.providers.empty());
+        EXPECT_TRUE(configuration.needs_generation);
+        EXPECT_FALSE(configuration.busy);
+    }
+
+    TEST(TuiModel, BoundsAndSanitizesTerminalOutput) {
+        EXPECT_EQ(tui::display_text("\033[31merror\033[0m", 20), "error");
+        EXPECT_EQ(tui::display_text("\033]0;hostile title\ahello", 3), "hel");
+        EXPECT_EQ(tui::display_text("abc\rdef", 5), "abcde");
+    }
+
+    TEST(TuiPresentation, ClipsAndWrapsUnicodeByTerminalCells) {
+        const std::string previous = std::setlocale(LC_CTYPE, nullptr);
+        ASSERT_NE(std::setlocale(LC_CTYPE, "C.UTF-8"), nullptr);
+        EXPECT_EQ(tui::text_width("╭─│✓"), 4U);
+        EXPECT_EQ(tui::text_width("界é"), 3U);
+        EXPECT_EQ(tui::display_text("界界x", 3), "界");
+        EXPECT_EQ(tui::display_text("éx", 1), "é");
+        EXPECT_EQ(tui::display_text(std::string("x\xffy"), 5), "x?y");
+        EXPECT_EQ(tui::wrap_text("界界xy", 3), std::vector<std::string>({"界", "界x", "y"}));
+        EXPECT_EQ(tui::input_tail("界界abcd", 5), "…abcd");
+        EXPECT_EQ(tui::input_tail("long", 1), "…");
+        std::setlocale(LC_CTYPE, previous.c_str());
+    }
+
+    TEST(TuiPresentation, KeepsPanesAndInputInsideResizedFrames) {
+        const std::string previous = std::setlocale(LC_CTYPE, nullptr);
+        ASSERT_NE(std::setlocale(LC_CTYPE, "C.UTF-8"), nullptr);
+        tui::Screen screen;
+        screen.workspace      = "pkg";
+        screen.left_title     = "Packages";
+        screen.right_title    = "CONFIG / hdf5";
+        screen.left           = {"hdf5", "zlib"};
+        screen.right          = {"界界", "", "✓ shared = ON"};
+        screen.left_selected  = 0;
+        screen.right_selected = 2;
+        screen.editing        = true;
+        screen.prompt         = ":write /a/very/long/path/" + std::string(140, 'x');
+        for (const int columns : {40, 52, 76, 110, 160}) {
+            for (const int rows : {12, 18, 32}) {
+                for (const bool focused : {false, true}) {
+                    screen.focus_details = focused;
+                    const auto frame     = tui::compose_screen(screen, rows, columns);
+                    EXPECT_EQ(frame.lines.size(), rows);
+                    for (const auto& line : frame.lines) {
+                        std::size_t width = 0;
+                        for (const auto& span : line.spans) width += tui::text_width(span.text);
+                        EXPECT_LE(width, columns - 1) << columns << "x" << rows;
+                    }
+                    EXPECT_GE(frame.cursor_row, 0);
+                    EXPECT_LT(frame.cursor_row, rows);
+                    EXPECT_LT(frame.cursor_column, columns - 1);
+                    EXPECT_EQ(frame.lines[frame.cursor_row].surface, tui::Surface::Raised);
+                }
+            }
+        }
+        screen.help = true;
+        screen.right.clear();
+        screen.right_selected = std::string::npos;
+        const auto layout     = tui::geometry(24, 110, true);
+        const auto content    = tui::compose_help(layout.right_box - 4 - 2 * layout.help_padding_x);
+        screen.help_content.assign(
+            content.begin(),
+            content.begin() + std::min<std::size_t>(
+                                  content.size(), layout.body_height - 2 * layout.help_padding_y));
+        const auto help = tui::compose_screen(screen, 24, 110);
+        EXPECT_FALSE(tui::geometry(24, 110, true).split);
+        EXPECT_EQ(help.lines.size(), 24U);
+        // Padding belongs to the viewport, so it remains clear while the guide scrolls.
+        for (const auto row : {4U, static_cast<unsigned>(4 + layout.body_height - 1)}) {
+            std::string text;
+            for (const auto& span : help.lines[row].spans) text += span.text;
+            EXPECT_EQ(text.find("╭"), std::string::npos);
+            EXPECT_EQ(text.find("Navigation"), std::string::npos);
+        }
+        for (const auto row : {3U, static_cast<unsigned>(4 + layout.body_height)})
+            for (const auto& span : help.lines[row].spans)
+                EXPECT_EQ(span.surface, tui::Surface::Canvas);
+        const auto small = tui::compose_screen(screen, 5, 20);
+        EXPECT_LT(small.lines.size(), 5U);
+        std::setlocale(LC_CTYPE, previous.c_str());
+    }
+
+    TEST(TuiPresentation, EmitsTrustedStylesAndSanitizesContentForEveryPalette) {
+        tui::Frame frame;
+        frame.columns = 30;
+        frame.lines   = {
+            {{{"\033[2J\033]0;hostile\aHello", tui::Ink::Accent, tui::Surface::Selected, true}},
+             tui::Surface::Panel}};
+        frame.cursor_row    = 0;
+        frame.cursor_column = 99;
+        for (const auto depth : {tui::ColorDepth::None, tui::ColorDepth::Ansi16,
+                                 tui::ColorDepth::Ansi256, tui::ColorDepth::TrueColor}) {
+            const auto output = tui::encode_frame(frame, depth, 2, 20);
+            EXPECT_EQ(output.find("\033[2J"), std::string::npos);
+            EXPECT_EQ(output.find("hostile"), std::string::npos);
+            EXPECT_NE(output.find("Hello"), std::string::npos);
+            EXPECT_NE(output.find("\033[1;19H\033[?25h"), std::string::npos);
+            EXPECT_EQ(output.find("38;2;") != std::string::npos,
+                      depth == tui::ColorDepth::TrueColor);
+            EXPECT_EQ(output.find("38;5;") != std::string::npos, depth == tui::ColorDepth::Ansi256);
+            if (depth == tui::ColorDepth::None) {
+                EXPECT_NE(output.find(";7m"), std::string::npos);
+                EXPECT_EQ(output.find("48;"), std::string::npos);
+            }
+        }
+    }
+
+    TEST(TuiPresentation, ThemesChangeTextAndSurfacesAndBackgroundOffRetainsSelectionBars) {
+        tui::Frame frame;
+        frame.columns = 30;
+        frame.lines   = {
+            {{{"selected", tui::Ink::Text, tui::Surface::Selected}}, tui::Surface::Canvas}};
+        for (const auto& theme : tui::themes()) {
+            frame.appearance.theme = theme.id;
+            auto channels          = [](std::uint32_t color) {
+                return std::to_string((color >> 16) & 255) + ";" +
+                       std::to_string((color >> 8) & 255) + ";" + std::to_string(color & 255);
+            };
+            const auto output = tui::encode_frame(frame, tui::ColorDepth::TrueColor);
+            EXPECT_NE(output.find("38;2;" + channels(theme.inks[0])), std::string::npos);
+            EXPECT_NE(output.find("48;2;" + channels(theme.surfaces[0])), std::string::npos);
+        }
+        for (const auto depth : {tui::ColorDepth::None, tui::ColorDepth::Ansi16,
+                                 tui::ColorDepth::Ansi256, tui::ColorDepth::TrueColor}) {
+            auto has_fill = [depth](const std::string& encoded) {
+                if (depth != tui::ColorDepth::Ansi16)
+                    return encoded.find(";48;") != std::string::npos;
+                for (const int bg :
+                     {40, 41, 42, 43, 44, 45, 46, 47, 100, 101, 102, 103, 104, 105, 106, 107})
+                    if (encoded.find(";" + std::to_string(bg) + "m") != std::string::npos)
+                        return true;
+                return false;
+            };
+            for (const auto surface :
+                 {tui::Surface::Canvas, tui::Surface::Sidebar, tui::Surface::Panel,
+                  tui::Surface::Raised, tui::Surface::Selected, tui::Surface::Inactive}) {
+                frame.lines = {
+                    {{{"  row with padding  ", tui::Ink::Text, surface}}, tui::Surface::Canvas}};
+                frame.appearance.background = true;
+                const auto opaque           = tui::encode_frame(frame, depth);
+                frame.appearance.background = false;
+                const auto transparent      = tui::encode_frame(frame, depth);
+                const bool selection =
+                    surface == tui::Surface::Selected || surface == tui::Surface::Inactive;
+                EXPECT_EQ(has_fill(transparent), selection && depth != tui::ColorDepth::None);
+                EXPECT_EQ(transparent.find(";7m") != std::string::npos,
+                          surface == tui::Surface::Selected && depth == tui::ColorDepth::None);
+                EXPECT_EQ(transparent.find("\033[0;4"), std::string::npos);
+                if (selection) {
+                    EXPECT_EQ(transparent.substr(0, transparent.find("  row")),
+                              opaque.substr(0, opaque.find("  row")));
+                }
+                const auto erase = transparent.rfind("\033[K");
+                const auto reset = transparent.rfind("\033[0", erase);
+                EXPECT_FALSE(has_fill(transparent.substr(reset, erase - reset)));
+            }
+        }
+    }
+
+    TEST(TuiPresentation, HelpBoxesKeepAlignedColumnsAndAllContentAtEveryWidth) {
+        const std::string previous = std::setlocale(LC_CTYPE, nullptr);
+        ASSERT_NE(std::setlocale(LC_CTYPE, "C.UTF-8"), nullptr);
+        for (const int width : {33, 45, 67, 101, 151}) {
+            const auto help = tui::compose_help(width);
+            std::string text;
+            std::size_t headings   = 0;
+            std::size_t workspaces = std::string::npos, configuration = std::string::npos;
+            std::size_t files = std::string::npos, last_right_border = std::string::npos;
+            for (std::size_t row = 0; row < help.size(); ++row) {
+                const auto& line  = help[row];
+                std::size_t cells = 0;
+                for (const auto& span : line.spans) {
+                    text += span.text;
+                    if (span.text == "╰─" && cells > static_cast<std::size_t>(width / 2))
+                        last_right_border = row;
+                    if (span.text == " Workspaces ") workspaces = row;
+                    if (span.text == " Configuration ") configuration = row;
+                    if (span.text == " Files & commands ") {
+                        files = row;
+                        if (width >= 96) {
+                            // Keep one blank row between boxes in this column, independent of its neighbor.
+                            EXPECT_EQ(files, last_right_border + 2);
+                        }
+                    }
+                    cells += tui::text_width(span.text);
+                    const bool title = span.text == " Navigation " || span.text == " Workspaces " ||
+                                       span.text == " Configuration " ||
+                                       span.text == " Files & commands " ||
+                                       span.text == " Operations " || span.text == " Lifecycle ";
+                    EXPECT_EQ(span.bold, title);
+                    if (title) {
+                        EXPECT_EQ(span.ink, tui::Ink::Accent);
+                        EXPECT_EQ(span.surface, tui::Surface::Panel);
+                        ++headings;
+                    }
+                    if (span.ink == tui::Ink::Border) {
+                        EXPECT_EQ(span.surface, tui::Surface::Panel);
+                    }
+                }
+                EXPECT_EQ(cells, width);
+            }
+            EXPECT_EQ(headings, 6U);
+            if (width >= 96) {
+                EXPECT_EQ(workspaces, 0U);
+                EXPECT_LT(files, configuration);
+            }
+            for (const std::string token : {":quit", ":wq[!]", "Ctrl-d", "gg", "--with-slurm"})
+                EXPECT_NE(text.find(token), std::string::npos) << width << ": " << token;
+            if (width >= 67) {
+                std::size_t aligned      = std::string::npos;
+                std::size_t descriptions = 0;
+                for (const auto& line : help) {
+                    std::size_t column = 0;
+                    for (const auto& span : line.spans) {
+                        if (span.text.find("Move / scroll") == 0 ||
+                            span.text.find("Focus list") == 0 ||
+                            span.text.find("Switch panes") == 0) {
+                            if (aligned == std::string::npos) aligned = column;
+                            EXPECT_EQ(column, aligned);
+                            ++descriptions;
+                        }
+                        column += tui::text_width(span.text);
+                    }
+                }
+                EXPECT_EQ(descriptions, 3U);
+            }
+        }
+        std::setlocale(LC_CTYPE, previous.c_str());
+    }
+
+    TEST(TuiJobs, CapturesFatalFailuresAndCancelsProcessGroups) {
+        const auto root =
+            std::filesystem::temp_directory_path() / ("kez-tui-jobs-" + std::to_string(getpid()));
+        std::filesystem::create_directories(root);
+        tui::Job failed;
+        failed.log = root / "failed.log";
+        tui::start_job(failed, [] {
+            std::cout << "backend error\n";
+            exit(7);
+        });
+        for (int i = 0; i < 2000 && !tui::poll_job(failed); ++i) usleep(1000);
+        ASSERT_EQ(failed.status, 7);
+        EXPECT_NE(tui::tail_file(failed.log).find("backend error"), std::string::npos);
+        tui::Job cancelled;
+        cancelled.log = root / "cancelled.log";
+        tui::start_job(cancelled, [] {
+            while (true) pause();
+        });
+        tui::finish_job(cancelled);
+        EXPECT_TRUE(cancelled.cancelled);
+        EXPECT_GE(cancelled.status, 128);
+        tui::Job stubborn;
+        stubborn.log = root / "stubborn.log";
+        tui::start_job(stubborn, [] {
+            signal(SIGTERM, SIG_IGN);
+            std::cout << "ready" << std::flush;
+            while (true) pause();
+        });
+        for (int i = 0; i < 1000 && tui::tail_file(stubborn.log).empty(); ++i) usleep(1000);
+        tui::stop_job(stubborn);
+        for (int i = 0; i < 1500 && !tui::poll_job(stubborn); ++i) usleep(1000);
+        EXPECT_EQ(stubborn.status, 128 + SIGKILL);
+        tui::finish_job(stubborn);
+        std::filesystem::remove_all(root);
+    }
+
+    TEST(TuiJobs, ScratchFilesAreRemovedAtExitAndOwnedByTheCreatingProcess) {
+        const auto root = std::filesystem::temp_directory_path() /
+                          ("kez-tui-scratch-" + std::to_string(getpid()));
+        std::filesystem::create_directories(root / "tmp");
+        const auto pid = fork();
+        ASSERT_GE(pid, 0);
+        if (pid == 0) {
+            setenv("TMPDIR", (root / "tmp").c_str(), 1);
+            const auto scratch = tui::create_job_directory();
+            write_file(scratch / "snapshot.yaml", "temporary\n");
+            const auto worker = fork();
+            if (worker < 0) _exit(2);
+            if (worker == 0) exit(EXIT_SUCCESS);
+            int status = 0;
+            if (waitpid(worker, &status, 0) != worker || status != 0 ||
+                !std::filesystem::exists(scratch / "snapshot.yaml"))
+                _exit(3);
+            write_file(root / "owned", "yes");
+            // Fatal-error exits must perform the same cleanup as successful exits.
+            exit(7);
+        }
+        int status = 0;
+        ASSERT_EQ(waitpid(pid, &status, 0), pid);
+        ASSERT_TRUE(WIFEXITED(status));
+        EXPECT_EQ(WEXITSTATUS(status), 7);
+        EXPECT_TRUE(std::filesystem::exists(root / "owned"));
+        EXPECT_TRUE(std::filesystem::is_empty(root / "tmp"));
+        std::filesystem::remove_all(root);
+    }
+
+    TEST(TuiEntry, HelpWorksWithoutATerminalAndPipesAreRejected) {
+        const auto binary = std::filesystem::path(KEZ_SOURCE_DIR) / "bin/kez";
+        const auto help   = run_process({binary.string(), "tui", "--help"});
+        EXPECT_EQ(help.status, 0);
+        EXPECT_NE(help.output.find(":pkg"), std::string::npos);
+        const auto pipe = run_process({binary.string(), "tui"});
+        EXPECT_NE(pipe.status, 0);
+        EXPECT_NE(pipe.output.find("requires terminal"), std::string::npos);
+    }
+
+    /** @brief Exercise real termios, command dispatch and asynchronous jobs through a pseudoterminal. */
+    class TuiTerminal : public ::testing::Test {
+       protected:
+        void SetUp() override {
+            root = std::filesystem::temp_directory_path() /
+                   ("kez-tui-terminal-" + std::to_string(getpid()) + "-" +
+                    ::testing::UnitTest::GetInstance()->current_test_info()->name());
+            std::filesystem::remove_all(root);
+            std::filesystem::create_directories(root / "work/applications/alpha");
+            std::filesystem::create_directories(root / "work/applications/beta");
+            std::filesystem::create_directories(root / "scripts");
+            std::filesystem::create_directories(root / "tmp");
+            std::filesystem::create_directories(root / "database/toy");
+            std::filesystem::create_directories(root / "database/gcc");
+            std::filesystem::create_directories(root / "database/broken");
+            YAML::Node manifest = YAML::LoadFile(std::string(KEZ_SOURCE_DIR) + "/manifest.yaml");
+            for (const std::string key : {"applications", "compilers", "mpis", "vendors",
+                                          "utilities", "modulefiles", "cache"})
+                manifest["paths"][key] = key;
+            const char* system          = std::getenv("KEZ_SYSTEM");
+            manifest["paths"]["system"] = system ? system : (root / "work/system").string();
+            write_yaml(manifest, (root / "manifest.yaml").string());
+            write_file(root / "work/config.yaml", "settings: {default_compiler: system}\n");
+            write_file(root / "database/gcc/latest.yaml", R"(
+recipe:
+  name: gcc
+  type: compiler
+  properties: {c: /usr/bin/gcc, cxx: /usr/bin/g++, fort: /usr/bin/gfortran}
+)");
+            write_file(root / "database/toy/latest.yaml", R"(
+recipe:
+  name: toy
+  description: Terminal integration fixture
+  type: package
+  source:
+    type: tarball
+    releases: [{version: '1.0', url: 'https://example.invalid/toy.tar.gz'}]
+  build:
+    configurations:
+      command: configure
+      options:
+        - name: feature
+          enabled_format: FEATURE
+          user_configurable: true
+          enabled: {default: false}
+          enabled_value: {default: '1'}
+)");
+            write_file(root / "database/broken/latest.yaml",
+                       "recipe: {name: broken, type: package, dependencies: [missing]}\n");
+            // The executor boundary is already tested separately; this fixture tests
+            // TUI snapshot routing, progress capture and workspace independence.
+            write_file(root / "scripts/install.sh",
+                       "#!/usr/bin/env bash\n"
+                       "echo 'backend starting'\nsleep 1\nprintf done > \"$1/tui-installed\"\necho "
+                       "'backend finished'\n");
+            master = posix_openpt(O_RDWR | O_NOCTTY | O_CLOEXEC);
+            ASSERT_GE(master, 0);
+            ASSERT_EQ(grantpt(master), 0);
+            ASSERT_EQ(unlockpt(master), 0);
+            slave = open(ptsname(master), O_RDWR | O_NOCTTY);
+            ASSERT_GE(slave, 0);
+            ASSERT_EQ(tcgetattr(slave, &original), 0);
+            winsize size {32, 110, 0, 0};
+            ASSERT_EQ(ioctl(slave, TIOCSWINSZ, &size), 0);
+            launch();
+        }
+        void launch() {
+            output.clear();
+            pid = fork();
+            ASSERT_GE(pid, 0);
+            if (pid == 0) {
+                setsid();
+                ioctl(slave, TIOCSCTTY, 0);
+                dup2(slave, STDIN_FILENO);
+                dup2(slave, STDOUT_FILENO);
+                dup2(slave, STDERR_FILENO);
+                close(master);
+                close(slave);
+                setenv("KEZ_HOME", root.c_str(), 1);
+                setenv("KEZ_WORKDIR", (root / "work").c_str(), 1);
+                setenv("KEZ_DB", (root / "database").c_str(), 1);
+                setenv("KEZ_NPROC", "2", 1);
+                setenv("KEZ_NJOBS", "2", 1);
+                setenv("TERM", "xterm-256color", 1);
+                setenv("LC_ALL", "C.UTF-8", 1);
+                setenv("COLORTERM", "truecolor", 1);
+                unsetenv("NO_COLOR");
+                unsetenv("KEZ_ACTIVE_ENV");
+                setenv("TMPDIR", (root / "tmp").c_str(), 1);
+                const auto binary = std::string(KEZ_SOURCE_DIR) + "/bin/kez";
+                execl(binary.c_str(), binary.c_str(), "tui", "--env", "alpha", nullptr);
+                _exit(127);
+            }
+            ASSERT_TRUE(until("KEZ")) << output;
+        }
+        void TearDown() override {
+            if (pid > 0) {
+                kill(pid, SIGTERM);
+                for (int i = 0; i < 200 && waitpid(pid, nullptr, WNOHANG) == 0; ++i) usleep(10000);
+                if (waitpid(pid, nullptr, WNOHANG) == 0) {
+                    kill(pid, SIGKILL);
+                    waitpid(pid, nullptr, 0);
+                }
+            }
+            if (slave >= 0) close(slave);
+            if (master >= 0) close(master);
+            std::filesystem::remove_all(root);
+        }
+        void send(const std::string& value) {
+            output.clear();
+            ASSERT_EQ(write(master, value.data(), value.size()),
+                      static_cast<ssize_t>(value.size()));
+        }
+        bool until(const std::string& text) {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+            while (std::chrono::steady_clock::now() < deadline) {
+                const auto found = output.find(text);
+                if (found != std::string::npos) {
+                    output.erase(0, found + text.size());
+                    return true;
+                }
+                pollfd fd {master, POLLIN, 0};
+                if (poll(&fd, 1, 50) <= 0) continue;
+                char buffer[16384];
+                const auto count = read(master, buffer, sizeof(buffer));
+                if (count > 0) output.append(buffer, count);
+            }
+            return false;
+        }
+        bool saved(const std::string& file) {
+            send(":write '" + (root / file).string() + "'\r");
+            for (int i = 0; i < 800 && !std::filesystem::exists(root / file); ++i) {
+                // Drain frames so a busy PTY cannot block the controller.
+                pollfd fd {master, POLLIN, 0};
+                if (poll(&fd, 1, 10) > 0) {
+                    char data[16384];
+                    const auto count = read(master, data, sizeof(data));
+                    if (count > 0) output.append(data, count);
+                }
+            }
+            return std::filesystem::exists(root / file);
+        }
+        void exited(int expected_status = EXIT_SUCCESS) {
+            ASSERT_TRUE(until("\033[?1049l")) << output;
+            int status = 0;
+            ASSERT_EQ(waitpid(pid, &status, 0), pid);
+            pid = -1;
+            ASSERT_TRUE(WIFEXITED(status));
+            EXPECT_EQ(WEXITSTATUS(status), expected_status);
+            EXPECT_TRUE(std::filesystem::is_empty(root / "tmp"));
+            EXPECT_FALSE(std::filesystem::exists(root / "work/.tui"));
+            termios restored {};
+            ASSERT_EQ(tcgetattr(slave, &restored), 0);
+            EXPECT_EQ(restored.c_lflag, original.c_lflag);
+            EXPECT_EQ(restored.c_iflag, original.c_iflag);
+        }
+        void quit() {
+            send(":q\r");
+            exited();
+        }
+        std::filesystem::path root;
+        pid_t pid  = -1;
+        int master = -1, slave = -1;
+        termios original {};
+        std::string output;
+    };
+
+    TEST_F(TuiTerminal, UsesFreshConfigurationPerTargetAndBuildsWhileSwitchingViews) {
+        send(":pkg toy\r");
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        send("ljjx");
+        ASSERT_TRUE(until("✓ feature")) << output;
+        ASSERT_TRUE(saved("alpha config.yaml")) << output;
+        auto config = YAML::LoadFile((root / "alpha config.yaml").string());
+        EXPECT_TRUE(
+            config["kez"]["toy"]["build"]["configurations"]["options"][0]["enabled"].as<bool>());
+        send(":use beta\r:pkg toy\r");
+        ASSERT_TRUE(until("Target: beta")) << output;
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        ASSERT_TRUE(saved("beta.yaml")) << output;
+        config = YAML::LoadFile((root / "beta.yaml").string());
+        EXPECT_FALSE(
+            config["kez"]["toy"]["build"]["configurations"]["options"][0]["enabled"].as<bool>());
+        send(":use alpha\r:write '" + (root / "stale.yaml").string() + "'\r");
+        ASSERT_TRUE(until("Generate this configuration before saving it")) << output;
+        EXPECT_FALSE(std::filesystem::exists(root / "stale.yaml"));
+        send(":pkg toy\r");
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        send(":plan\r");
+        ASSERT_TRUE(until("Plan ready")) << output;
+        send(":refresh\r:install\r");
+        ASSERT_TRUE(until("Review a current :plan")) << output;
+        send(":plan\r");
+        ASSERT_TRUE(until("Plan ready")) << output;
+        send(":install\r");
+        ASSERT_TRUE(until("Enter to confirm")) << output;
+        send("\033");
+        ASSERT_FALSE(std::filesystem::exists(root / "work/applications/alpha/tui-installed"));
+        send(":install\r");
+        ASSERT_TRUE(until("Enter to confirm")) << output;
+        send("\r:env beta\r");
+        ASSERT_TRUE(until("ENVIRONMENT / beta")) << output;
+        send(":builds\r");
+        ASSERT_TRUE(until("backend finished")) << output;
+        EXPECT_TRUE(std::filesystem::exists(root / "work/applications/alpha/tui-installed"));
+        EXPECT_FALSE(std::filesystem::exists(root / "work/applications/beta/tui-installed"));
+        ASSERT_TRUE(saved("alpha after.yaml")) << output;
+        config = YAML::LoadFile((root / "alpha after.yaml").string());
+        EXPECT_FALSE(
+            config["kez"]["toy"]["build"]["configurations"]["options"][0]["enabled"].as<bool>());
+        quit();
+    }
+
+    TEST_F(TuiTerminal, BackendFailureLeavesTheTerminalAndOtherWorkspacesUsable) {
+        send(":builds\rjjj:pkg broken\r");
+        ASSERT_TRUE(until("failed; see :builds")) << output;
+        send(":builds\r");
+        ASSERT_TRUE(until("FAIL")) << output;
+        send(":reset\r");
+        ASSERT_TRUE(until("Configuration cleared")) << output;
+        send(":pkg toy\r");
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        send(":env\r");
+        ASSERT_TRUE(until("ENVIRONMENT / alpha")) << output;
+        winsize size {18, 52, 0, 0};
+        ioctl(slave, TIOCSWINSZ, &size);
+        kill(pid, SIGWINCH);
+        send(":help\r");
+        ASSERT_TRUE(until("Keyboard & commands")) << output;
+        quit();
+    }
+
+    TEST_F(TuiTerminal, NewPackageCommandsStartFreshAndReadExplicitFilesOnDemand) {
+        send(":pkg toy\r");
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        send("ljjx");
+        ASSERT_TRUE(until("✓ feature")) << output;
+        ASSERT_TRUE(saved("explicit.yaml")) << output;
+        send(":pkg toy\r");
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        ASSERT_TRUE(saved("fresh.yaml")) << output;
+        const auto fresh = YAML::LoadFile((root / "fresh.yaml").string());
+        EXPECT_FALSE(
+            fresh["kez"]["toy"]["build"]["configurations"]["options"][0]["enabled"].as<bool>());
+        // Replace the active input without any unsaved-state prompt.
+        send(":read '" + (root / "explicit.yaml").string() + "'\r");
+        ASSERT_TRUE(until("completed.")) << output;
+        ASSERT_TRUE(saved("read-back.yaml")) << output;
+        const auto loaded = YAML::LoadFile((root / "read-back.yaml").string());
+        EXPECT_TRUE(
+            loaded["kez"]["toy"]["build"]["configurations"]["options"][0]["enabled"].as<bool>());
+        quit();
+        EXPECT_TRUE(std::filesystem::exists(root / "explicit.yaml"));
+    }
+
+    TEST_F(TuiTerminal, OpeningViewsReadsExternalEnvironmentAndDatabaseChanges) {
+        std::filesystem::create_directories(root / "work/applications/gamma");
+        write_file(root / "work/applications/gamma/state.yaml", "state: [externally-installed]\n");
+        write_file(root / "work/config.yaml", "settings: {default_compiler: gcc@13.4.0}\n");
+        send(":env gamma\r");
+        ASSERT_TRUE(until("gcc@13.4.0")) << output;
+        ASSERT_TRUE(until("ENVIRONMENT / gamma")) << output;
+        ASSERT_TRUE(until("externally-installed")) << output;
+        write_file(root / "database/fresh/latest.yaml",
+                   "recipe: {name: fresh, type: package, description: Externally added package}\n");
+        send(":pkg\r/fresh\r");
+        ASSERT_TRUE(until("Externally added package")) << output;
+        quit();
+    }
+
+    TEST_F(TuiTerminal, QuitCancelsUnfinishedOperationsAndRemovesScratchFiles) {
+        write_file(root / "scripts/install.sh",
+                   "#!/usr/bin/env bash\n"
+                   "echo 'backend starting'\nsleep 30\nprintf done > \"$1/tui-installed\"\n");
+        send(":pkg toy\r");
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        send(":plan\r");
+        ASSERT_TRUE(until("Plan ready")) << output;
+        send(":install\r");
+        ASSERT_TRUE(until("Enter to confirm")) << output;
+        send("\r:builds\r");
+        ASSERT_TRUE(until("backend starting")) << output;
+        quit();
+        EXPECT_FALSE(std::filesystem::exists(root / "work/applications/alpha/tui-installed"));
+    }
+
+    TEST_F(TuiTerminal, TerminationRemovesScratchFilesAndKeepsExplicitOutput) {
+        send(":pkg toy\r");
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        ASSERT_TRUE(saved("explicit.yaml")) << output;
+        ASSERT_EQ(kill(pid, SIGTERM), 0);
+        exited();
+        EXPECT_TRUE(std::filesystem::exists(root / "explicit.yaml"));
+    }
+
+    TEST_F(TuiTerminal, FatalFrontendErrorsCancelWorkBeforeCleaningTemporaryFiles) {
+        write_file(root / "scripts/install.sh",
+                   "#!/usr/bin/env bash\n"
+                   "echo 'backend starting'\nsleep 30\nprintf done > \"$1/tui-installed\"\n");
+        send(":pkg toy\r");
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        send(":plan\r");
+        ASSERT_TRUE(until("Plan ready")) << output;
+        send(":install\r");
+        ASSERT_TRUE(until("Enter to confirm")) << output;
+        send("\r:builds\r");
+        ASSERT_TRUE(until("backend starting")) << output;
+        write_file(root / "not-a-directory", "fixture\n");
+        send(":write '" + (root / "not-a-directory/config.yaml").string() + "'\r");
+        exited(EXIT_FAILURE);
+        EXPECT_FALSE(std::filesystem::exists(root / "work/applications/alpha/tui-installed"));
+    }
+
+    TEST_F(TuiTerminal, ArrowVariantsAndVimMotionsNavigateEnvironmentsAndOptions) {
+        send("\033[B\r");
+        ASSERT_TRUE(until("Target: beta")) << output;
+        send("\033OA\r");
+        ASSERT_TRUE(until("Target: alpha")) << output;
+        send(":pkg toy\r");
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        send("\033[C\033[B\033[Bx");
+        ASSERT_TRUE(until("✓ feature")) << output;
+        send("\033OA\033OBx");
+        ASSERT_TRUE(until("○ feature")) << output;
+        send("\033[1;5A\033[1;5Bx");
+        ASSERT_TRUE(until("✓ feature")) << output;
+        send("ggGx");
+        ASSERT_TRUE(until("○ feature")) << output;
+        send("\033[H\033[Fx");
+        ASSERT_TRUE(until("✓ feature")) << output;
+        // Left must focus the package list, where x removes the root rather than toggling an option.
+        send("\033[Dx:w '" + (root / "incomplete.yaml").string() + "'\r");
+        ASSERT_TRUE(until("Generate this configuration before saving it")) << output;
+        EXPECT_FALSE(std::filesystem::exists(root / "incomplete.yaml"));
+        send(":quit\r");
+        exited();
+    }
+
+    TEST_F(TuiTerminal, FileAliasesRespectOverwriteAndWriteQuitOnlyAfterSaving) {
+        send(":pkg toy\r");
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        send(":w '" + (root / "alias config.yaml").string() + "'\r");
+        ASSERT_TRUE(until("Configuration written to")) << output;
+        ASSERT_TRUE(std::filesystem::exists(root / "alias config.yaml"));
+        send("ljjx:wq '" + (root / "alias config.yaml").string() + "'\r");
+        ASSERT_TRUE(until("File exists")) << output;
+        auto config = YAML::LoadFile((root / "alias config.yaml").string());
+        EXPECT_FALSE(
+            config["kez"]["toy"]["build"]["configurations"]["options"][0]["enabled"].as<bool>());
+        send(":w! '" + (root / "alias config.yaml").string() + "'\r");
+        ASSERT_TRUE(until("Configuration written to")) << output;
+        send(":reset\r:r '" + (root / "alias config.yaml").string() + "'\r");
+        ASSERT_TRUE(until("completed.")) << output;
+        send(":wq\r");
+        ASSERT_TRUE(until("Usage: :wq PATH")) << output;
+        send(":wq! '" + (root / "alias config.yaml").string() + "'\r");
+        exited();
+        config = YAML::LoadFile((root / "alias config.yaml").string());
+        EXPECT_TRUE(
+            config["kez"]["toy"]["build"]["configurations"]["options"][0]["enabled"].as<bool>());
+    }
+
+    TEST_F(TuiTerminal, HelpScrollsWithArrowsPagesAndFirstLastMotions) {
+        send(":h\r");
+        ASSERT_TRUE(until("Navigation")) << output;
+        send("\033[F");
+        ASSERT_TRUE(until("Lifecycle")) << output;
+        send("gg");
+        ASSERT_TRUE(until("Navigation")) << output;
+        send("\033[6~");
+        ASSERT_TRUE(until("Lifecycle")) << output;
+        send("\033[5~");
+        ASSERT_TRUE(until("Navigation")) << output;
+        send("G\033[A\033[B");
+        ASSERT_TRUE(until("Lifecycle")) << output;
+        send(":quit!\r");
+        exited();
+    }
+
+    TEST_F(TuiTerminal, AppearanceSettingsApplyImmediatelyAndPersistAcrossInvocations) {
+        send(":settings\r");
+        ASSERT_TRUE(until("Background & themes")) << output;
+        send("\033[H\r");
+        ASSERT_TRUE(until("background off.")) << output;
+        auto preferences = tui::load_appearance(root / "work/config.yaml");
+        EXPECT_FALSE(preferences.background);
+        send("jjj\r");
+        ASSERT_TRUE(until("Appearance saved: GitHub Dark;")) << output;
+        send("x");
+        ASSERT_TRUE(until("background on.")) << output;
+        send(":set theme kez-light\r");
+        ASSERT_TRUE(until("Appearance saved: Kez Light; background on.")) << output;
+        EXPECT_EQ(tui::load_appearance(root / "work/config.yaml").theme, "kez-light");
+        send(":set theme catppuccin-mocha\r:settings background off\r");
+        ASSERT_TRUE(until("Appearance saved: Catppuccin Mocha; background off.")) << output;
+        preferences = tui::load_appearance(root / "work/config.yaml");
+        EXPECT_EQ(preferences.theme, "catppuccin-mocha");
+        EXPECT_FALSE(preferences.background);
+        EXPECT_EQ(
+            YAML::LoadFile((root / "work/config.yaml").string())["settings"]["default_compiler"]
+                .Scalar(),
+            "system");
+        quit();
+        launch();
+        send(":set\r");
+        ASSERT_TRUE(until("Current theme: Catppuccin Mocha")) << output;
+        ASSERT_TRUE(until("Background: off")) << output;
+        send(":settings reset\r");
+        ASSERT_TRUE(until("Appearance saved: Kez Dark; background on.")) << output;
+        quit();
+    }
+
+    TEST_F(TuiTerminal, InvalidAppearanceCommandsPreservePreferencesAndActiveConfiguration) {
+        send(":pkg toy\r");
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        send("ljjx");
+        ASSERT_TRUE(until("✓ feature")) << output;
+        send(":settings theme dracula\r");
+        ASSERT_TRUE(until("Appearance saved: Dracula;")) << output;
+        const auto before = read_file((root / "work/config.yaml").string());
+        send(":settings theme missing\r");
+        ASSERT_TRUE(until("Unknown theme")) << output;
+        send(":settings background maybe\r");
+        ASSERT_TRUE(until("Usage: :settings")) << output;
+        EXPECT_EQ(read_file((root / "work/config.yaml").string()), before);
+        send(":settings\r");
+        ASSERT_TRUE(until("Background & themes")) << output;
+        send(":pkg\r");
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        ASSERT_TRUE(saved("preserved.yaml")) << output;
+        const auto config = YAML::LoadFile((root / "preserved.yaml").string());
+        EXPECT_TRUE(
+            config["kez"]["toy"]["build"]["configurations"]["options"][0]["enabled"].as<bool>());
+        quit();
+    }
+}  // namespace

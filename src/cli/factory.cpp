@@ -2,6 +2,11 @@
 #include <yaml-cpp/yaml.h>
 
 #include <algorithm>
+#include <cli/argparse.hpp>
+#include <cli/cli_utils.hpp>
+#include <cli/commands.hpp>
+#include <cli/factory.hpp>
+#include <cli/install.hpp>
 #include <cmdline_parser/cmdline_parser.hpp>
 #include <factory/factory.hpp>
 #include <filesystem>
@@ -10,11 +15,6 @@
 #include <regex>
 #include <string>
 #include <system_error>
-#include <ui/argparse.hpp>
-#include <ui/commands.hpp>
-#include <ui/factory.hpp>
-#include <ui/install.hpp>
-#include <ui/ui_utils.hpp>
 #include <utils/bash_utils.hpp>
 #include <utils/colored_io.hpp>
 #include <utils/file_utils.hpp>

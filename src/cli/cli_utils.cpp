@@ -1,6 +1,7 @@
 #include <sys/wait.h>
 
 #include <algorithm>
+#include <cli/cli_utils.hpp>
 #include <cstdlib>
 #include <database/config.hpp>
 #include <database/database.hpp>
@@ -8,7 +9,6 @@
 #include <iostream>
 #include <string>
 #include <uconf_parser/user_config_parser.hpp>
-#include <ui/ui_utils.hpp>
 #include <utils/bash_utils.hpp>
 #include <utils/colored_io.hpp>
 #include <utils/yaml_utils.hpp>
