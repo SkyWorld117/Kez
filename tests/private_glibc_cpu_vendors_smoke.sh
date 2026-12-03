@@ -19,7 +19,7 @@ tbb=$(realpath "$oneapi/tbb/latest")
 mkdir -p "${3:-.cache/cpu-vendors/results}"
 output=$(realpath "${3:-.cache/cpu-vendors/results}")
 sources="$output/sources"
-mkdir -p "$sources" "$output/host" "$output/kez" "$output/toolchains"
+mkdir -p "$sources" "$output/host" "$output/kez"
 cxx_runtime=${KEZ_TEST_CXX_RUNTIME:-$KEZ_SYSTEM}
 export KEZ_TEST_CXX_RUNTIME=$cxx_runtime
 unset LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT LIBRARY_PATH CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH
@@ -108,39 +108,25 @@ for suite in nvhpc oneapi; do
         nvhpc)
             cc="$nv/bin/nvc"; cxx="$nv/bin/nvc++"; fc="$nv/bin/nvfortran"
             omp=(-mp=multicore); fort_extra=(-Bdynamic)
-            kind=nvhpc; compiler_prefix=$nv
             runtime_lib="$nv/lib"
             ;;
         oneapi)
             cc="$ic/bin/icx"; cxx="$ic/bin/icpx"; fc="$ic/bin/ifx"
             omp=(-qopenmp); fort_extra=(-shared-intel)
-            kind=intel; compiler_prefix=$ic
             runtime_lib="$ic/lib"
             ;;
     esac
-    host_cc=$cc; host_cxx=$cxx; host_fc=$fc
-    "$KEZ_HOME/bin/kez_runtime" create-toolchain "$output/toolchains/$suite" \
-        --system "$KEZ_SYSTEM" --compiler-kind "$kind" --compiler-prefix "$compiler_prefix" \
-        --cxx-runtime-root "$cxx_runtime"
-    mkdir -p "$output/host/$suite" "$output/kez/$suite"
-    for mode in host kez; do
-        cc=$host_cc; cxx=$host_cxx; fc=$host_fc
-        unset NVLOCALRC
-        export PATH=/usr/bin:/bin
-        if [[ $mode == kez ]]; then
-            export PATH=$private_path
-            cc="$output/toolchains/$suite/bin/cc"
-            cxx="$output/toolchains/$suite/bin/c++"
-            fc="$output/toolchains/$suite/bin/fc"
-        fi
-        info "Building $suite $mode C, C++ and Fortran programs"
-        "$cc" -O2 "${omp[@]}" "$sources/c.c" "$output/$mode/runtime.o" \
-            -Wl,-rpath,"$runtime_lib" -o "$output/$mode/$suite/c"
-        "$cxx" -O2 -std=c++17 -pthread "${omp[@]}" "$sources/cxx.cpp" \
-            "$output/$mode/runtime.o" -Wl,-rpath,"$runtime_lib" -o "$output/$mode/$suite/cxx"
-        "$fc" -O2 "${omp[@]}" "${fort_extra[@]}" "$sources/fortran.f90" \
-            "$output/$mode/runtime.o" -Wl,-rpath,"$runtime_lib" -o "$output/$mode/$suite/fortran"
-    done
+    mkdir -p "$output/kez/$suite"
+    # Kez-owned SDK compilers always use their installed native defaults.
+    unset NVLOCALRC
+    export PATH=/usr/bin:/bin
+    info "Building $suite C, C++ and Fortran programs with native defaults"
+    "$cc" -O2 "${omp[@]}" "$sources/c.c" "$output/kez/runtime.o" \
+        -Wl,-rpath,"$runtime_lib" -o "$output/kez/$suite/c"
+    "$cxx" -O2 -std=c++17 -pthread "${omp[@]}" "$sources/cxx.cpp" \
+        "$output/kez/runtime.o" -Wl,-rpath,"$runtime_lib" -o "$output/kez/$suite/cxx"
+    "$fc" -O2 "${omp[@]}" "${fort_extra[@]}" "$sources/fortran.f90" \
+        "$output/kez/runtime.o" -Wl,-rpath,"$runtime_lib" -o "$output/kez/$suite/fortran"
     export PATH=$private_path
     unset NVLOCALRC
     "$cxx" -O2 -std=c++17 -shared -fPIC "$sources/abi.cpp" \
@@ -162,11 +148,9 @@ for suite in nvhpc oneapi; do
     "$KEZ_HOME/bin/kez_runtime" finalize "$output/kez/$suite" --system "$KEZ_SYSTEM" \
         --allow-root "$KEZ_WORKDIR/env" --import-root "$KEZ_WORKDIR/env/vendors" \
         --library-directory "$runtime_lib" --cxx-runtime-root "$cxx_runtime" --report "$output/$suite-audit.json"
-    for mode in host kez; do
-        for language in c cxx fortran; do
-            info "Running $suite $mode $language"
-            "$output/$mode/$suite/$language"
-        done
+    for language in c cxx fortran; do
+        info "Running $suite $language"
+        "$output/kez/$suite/$language"
     done
     for consumer in "$output/kez/$suite/"gcc-*-consumer; do "$consumer"; done
 done

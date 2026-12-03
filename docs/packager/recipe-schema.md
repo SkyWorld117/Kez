@@ -462,10 +462,13 @@ properties:
   cxx: <cxx_compiler>                   # For compiler or mpi types
   fort: <fortran_compiler>              # For compiler or mpi types
   family: openmpi | mpich               # For mpi types
+  mod: ${package.prefix}/lib            # MPI Fortran module directory; provider-specific
   runtime_kind: gnu | clang | nvhpc | intel  # Compiler providers; enables private wrappers
   runtime_policy: vendor               # Prebuilt compilers can retain host tools like vendor SDKs
   runtime_skip_foreign: true            # Vendor policy only; report/preserve optional foreign assets
   runtime_libraries: ${dependency.lib}/libexample.so.1  # Vendor-owned copies; semicolon-separated
+  build_compiler: nvhpc-compilers       # Required compiler, also declared in dependencies
+  fortran_modules: ${dependency.include}/example.mod  # Required module files; semicolon-separated
   omp_flags: <omp_flags>                # For compiler or mpi types
   include: ${package.prefix}/include
   lib: ${package.prefix}/lib
@@ -481,6 +484,19 @@ lives inside the parent's tree and which carries no source of its own (for
 example `intel-oneapi-compilers`, whose prefix is `${intel-oneapi.prefix}/compiler/latest`).
 A submodule is never installed on its own: requesting it with `kez install`
 installs the parent package instead, at the parent's version.
+
+`build_compiler` selects a required compiler dependency instead of the global
+default. The generated `compiler` field uses that dependency's resolved release
+(or its vendor parent's release). Edited configurations must retain the required
+compiler family. SPUMA uses this to require NVHPC for its NVIDIA backend.
+
+`fortran_modules` declares the dependency module files a configuration consumes.
+Before its build command, Kez compiles an import of each file with that
+configuration's `fortran-compiler` option, including an MPI wrapper when selected.
+The check runs after dependencies complete and reports missing or unreadable
+modules. Conditional properties can disable it with an empty value. Custom build
+commands can declare a hidden `fortran-compiler` option with `enabled_format: ''`.
+Module checks do not prove calling conventions, integer sizes, or every ABI flag.
 
 `runtime_kind: clang` supports LLVM and AOCC's `clang`, `clang++` and `flang`
 drivers with bootstrap GCC support, the private sysroot and Kez's GNU linker.
@@ -524,7 +540,13 @@ package needing newer GNU shared libraries should depend on `gcc` with a version
 constraint, for example `gcc@>=13.2.0`. The full compiler and its build dependencies
 install in the `compilers` environment. Existing compiler installations are reused;
 otherwise GCC is built with the bootstrap toolchain before its consumers run.
-Consumers use that compiler's runtime libraries without global runtime overrides.
+Consumers use that compiler's runtime libraries by default. The generated user
+configuration exposes `gcc_runtime: auto` alongside `compiler`; users can select
+`system`, `gcc@VERSION`, or an absolute installed GCC prefix for compilation.
+This does not change SDK installation dependencies or install another compiler.
+One application environment must use a single GNU runtime provider. The renderer
+exports the resolved choice to installed compiler launchers without modifying
+shared compiler configurations.
 
 Version references support `${pkg.version}`, `${pkg.version.major}` and
 `${pkg.version.minor}`. The latter two select the first and second dot-separated

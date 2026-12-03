@@ -17,7 +17,7 @@ namespace runtime_tests {
             put(home / "manifest.yaml", "paths:\n  system: env/system\n");
             put(home / "Makefile", "all:\n\t@true\n");
             fs::create_directories(home / "scripts");
-            for (const auto name : {"image_deploy.sh", "colored_io.sh"})
+            for (const auto name : {"image_deploy.sh", "colored_io.sh", "external_compilers.sh"})
                 fs::create_symlink(fs::path(KEZ_SOURCE_DIR) / "scripts" / name,
                                    home / "scripts" / name);
             put(home / "setup-env.sh", "touch \"$KEZ_HOME/refreshed\"\n");

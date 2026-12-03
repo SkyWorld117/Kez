@@ -7,6 +7,12 @@ with actual values at build time.
 
 Template variables use `${variable_name}` syntax (brackets are mandatory, unlike bash).
 
+`${compiler.name}` gives the selected compiler package name, such as `gcc` or
+`nvhpc-compilers`. Use this identity for compiler-specific choices; compiler
+executables retain their original driver names. `${compiler.c}`, `${compiler.cxx}`
+and `${compiler.fort}` name those drivers directly. `${compiler.bindir}` gives
+their directory for build tools that select compilers through `PATH`.
+
 ```yaml
 some_option: ${zlib.prefix}/lib
 ```

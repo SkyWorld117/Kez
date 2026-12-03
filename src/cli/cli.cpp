@@ -33,7 +33,7 @@ namespace {
              "  env         Manage application environments\n"
              "  compiler    Manage installed compiler environments\n"
              "  mpi         Manage installed MPI environments\n"
-             "  vendor      List or remove installed vendor environments\n"
+             "  vendor      Manage installed vendor environments\n"
              "  factory     Manage batch build and profiling factories\n"
              "  info        Show package metadata\n"
              "  dbcheck     Parse and validate the package database\n"

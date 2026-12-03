@@ -1,5 +1,6 @@
 #include <sys/wait.h>
 
+#include <algorithm>
 #include <future>
 #include <utils/bash_utils.hpp>
 
@@ -7,6 +8,62 @@
 
 namespace runtime_tests {
     using RuntimeIntegration = RuntimeFixture;
+
+    TEST_F(RuntimeIntegration, InstallationRemovesBuildAndCudaStubSearchPaths) {
+        fs::create_directories(prefix / "lib/stubs");
+        fs::create_directories(prefix / ".tmp/build");
+        compile("int main(void) { return 0; }\n", prefix / "bin/probe",
+                {"-Wl,-rpath," + (prefix / "lib/stubs").string(),
+                 "-Wl,-rpath," + (prefix / ".tmp/build").string()});
+        EXPECT_NE(read_runtime_elf(prefix / "bin/probe").rpath.find("stubs"), std::string::npos);
+        normalize_runtime(options());
+        const auto info = read_runtime_elf(prefix / "bin/probe");
+        EXPECT_EQ(info.rpath.find("stubs"), std::string::npos);
+        EXPECT_EQ(info.rpath.find(".tmp"), std::string::npos);
+        EXPECT_TRUE(audit_runtime(options()).violations.empty());
+    }
+
+    TEST_F(RuntimeIntegration, RejectsDistinctOpenMpRuntimesInTransitiveClosures) {
+        compile("int gnu_thread(void) { return 1; }\n", prefix / "lib/libgomp.so.1",
+                {"-shared", "-fPIC", "-Wl,-soname,libgomp.so.1"});
+        compile("int llvm_thread(void) { return 2; }\n", prefix / "lib/libomp.so",
+                {"-shared", "-fPIC", "-Wl,-soname,libomp.so"});
+        compile("extern int gnu_thread(void), llvm_thread(void); "
+                "int mixed(void) { return gnu_thread() + llvm_thread(); }\n",
+                prefix / "lib/libmixed.so",
+                {"-shared", "-fPIC", "-L" + (prefix / "lib").string(), "-l:libgomp.so.1", "-lomp",
+                 "-Wl,-soname,libmixed.so"});
+        compile("extern int mixed(void); int main(void) { return mixed(); }\n",
+                prefix / "bin/mixed",
+                {"-L" + (prefix / "lib").string(), "-lmixed",
+                 "-Wl,-rpath-link," + (prefix / "lib").string()});
+        auto settings = options();
+        normalize_runtime(settings);
+        const auto report = audit_runtime(settings);
+        EXPECT_TRUE(std::any_of(
+            report.violations.begin(), report.violations.end(), [](const auto& message) {
+                return message.find("multiple OpenMP runtimes") != std::string::npos;
+            }));
+        for (const auto name : {"lib/libmixed.so", "lib/libomp.so", "bin/mixed"})
+            fs::remove(prefix / name);
+        EXPECT_TRUE(audit_runtime(settings).violations.empty());
+    }
+
+    TEST_F(RuntimeIntegration, AcceptsOpenMpSonamesThatAliasTheSameRuntime) {
+        compile("int thread_count(void) { return 1; }\n", prefix / "lib/libcommon.so",
+                {"-shared", "-fPIC"});
+        fs::create_symlink("libcommon.so", prefix / "lib/libgomp.so.1");
+        fs::create_hard_link(prefix / "lib/libcommon.so", prefix / "lib/libomp.so");
+        compile(
+            "extern int thread_count(void); int main(void) { return thread_count(); }\n",
+            prefix / "bin/aliases",
+            {"-L" + (prefix / "lib").string(), "-Wl,--no-as-needed", "-l:libgomp.so.1", "-lomp"});
+        auto settings = options();
+        normalize_runtime(settings);
+        const auto report = audit_runtime(settings);
+        EXPECT_TRUE(report.violations.empty())
+            << (report.violations.empty() ? "" : report.violations.front());
+    }
 
     TEST_F(RuntimeIntegration, DeclaredExternalClosureDoesNotAllowDirectHostLeaks) {
         const auto external = directory / "host-libraries";

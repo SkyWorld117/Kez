@@ -148,7 +148,7 @@ recipe:
     properties:
         runtime_kind: clang
         runtime_flags: >-
-            --gcc-toolchain=$KEZ_SYSTEM --sysroot=$(dirname $(dirname ${compiler.c}))/sysroot
+            --gcc-toolchain=$KEZ_SYSTEM --sysroot=$KEZ_SYSTEM/share/kez/sysroot
             -idirafter /usr/include -B$KEZ_SYSTEM/bin -fuse-ld=bfd
         runtime_ldflags: >-
             -Wl,--dynamic-linker,$KEZ_SYSTEM/lib/$(basename $KEZ_SYSTEM/lib/ld-linux-*.so.*)

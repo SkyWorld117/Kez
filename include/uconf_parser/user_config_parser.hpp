@@ -255,6 +255,14 @@ using BashCommandPlan = std::vector<PackageCommands>;
 UserConfigParserSettings load_user_config_parser_settings(
     const std::filesystem::path& install_prefix);
 
+/** @brief Resolve an installed compiler's transitive GNU runtime requirement.
+ * Returns an empty path when the compiler declares no GNU dependency. Uses the
+ * same version constraints and complete-installation checks as managed builds.
+ */
+std::filesystem::path installed_compiler_runtime(const std::string& package,
+                                                 const std::string& version,
+                                                 const UserConfigParserSettings& settings);
+
 /**
  * @brief Resolve conditional patch defaults in a newly generated configuration.
  *

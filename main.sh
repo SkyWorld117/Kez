@@ -8,6 +8,8 @@
 # - `compiler unload`
 # - `mpi load <mpi>`
 # - `mpi unload`
+# - `vendor load <vendor>`
+# - `vendor unload`
 # - `factory enter <factory>`
 # - `factory exit`
 # These commands return bash instructions that this wrapper evaluates in the current shell.
@@ -42,6 +44,9 @@ kez () {
             bash "${KEZ_HOME}/scripts/init.sh" "${@:2}" || init_status=$?
 
             unset -f colored_print info warning error success
+            if (( init_status == 0 )) && [[ ${2:-} != --help && ${2:-} != -h ]]; then
+                source "${KEZ_HOME}/setup-env.sh" || init_status=$?
+            fi
             return "${init_status}"
         fi
 
@@ -58,6 +63,8 @@ kez () {
         intercept=1
     elif [[ "${1:-}" == "mpi" && ( "${2:-}" == "load" || "${2:-}" == "unload" ) ]]; then
         intercept=1
+    elif [[ ${1:-} == vendor && ( ${2:-} == load || ${2:-} == unload ) ]]; then
+        intercept=1
     elif [[ "${1:-}" == "factory" && ( "${2:-}" == "enter" || "${2:-}" == "exit" ) ]]; then
         intercept=1
     fi
@@ -69,6 +76,13 @@ kez () {
             return $ret
         fi
         eval "${shell_commands}"
+    elif [[ ${1:-} == init ]]; then
+        local init_status=0
+        "${KEZ_HOME}/bin/kez" "$@" || init_status=$?
+        if (( init_status == 0 )) && [[ ${2:-} != --help && ${2:-} != -h ]]; then
+            source "${KEZ_HOME}/setup-env.sh" || init_status=$?
+        fi
+        return "$init_status"
     elif [[ "${1:-}" == "install" ]]; then
         "${KEZ_HOME}/bin/kez" "$@"
         local ret=$?

@@ -276,6 +276,44 @@ kez:
     cuda:
         description: NVIDIA CUDA Toolkit
         version: 13.3
+    level-zero:
+        version: 1.36.0
+        compiler: system
+        build:
+            configurations:
+                options:
+                    - {name: tests, enabled: false}
+                    - {name: install-prefix, enabled: true}
+                    - {name: build-type, enabled: true}
+                    - {name: c-compiler, enabled: true}
+                    - {name: cxx-compiler, enabled: true}
+                    - {name: fortran-compiler, enabled: true}
+                    - {name: c-flags, enabled: true}
+                    - {name: cxx-flags, enabled: true}
+                    - {name: fortran-flags, enabled: true}
+                    - {name: cuda-flags, enabled: true}
+                    - {name: executable-linker-flags, enabled: true}
+                    - {name: shared-linker-flags, enabled: true}
+                    - {name: module-linker-flags, enabled: true}
+                    - {name: build-rpath, enabled: true}
+                    - {name: install-rpath, enabled: true}
+    gcc:
+        version: 16.2.0
+        compiler: system
+        build:
+            configurations:
+                options:
+                    - {name: languages, enabled: true}
+                    - {name: bootstrap, enabled: true}
+                    - {name: install-prefix, enabled: true}
+                    - {name: c-compiler, enabled: true}
+                    - {name: cxx-compiler, enabled: true}
+                    - {name: fortran-compiler, enabled: true}
+                    - {name: cpp-flags, enabled: true}
+                    - {name: c-flags, enabled: true}
+                    - {name: cxx-flags, enabled: true}
+                    - {name: fortran-flags, enabled: true}
+                    - {name: linker-flags, enabled: true}
 recipe:
     abstract_packages:
         blas: intel-oneapi-mkl
@@ -291,5 +329,12 @@ recipe:
         - intel-oneapi
         - openmpi
         - cuda
+        - level-zero
+        - gcc
+        - zstd
+        - mpc
+        - mpfr
+        - gmp
+        - isl
     targets:
         - dftbplus

@@ -69,9 +69,11 @@ struct RuntimeAudit {
 };
 
 /** @brief Read checked ELF32/ELF64 little-endian headers without executing the file.
- * @warning Malformed ELF files terminate through ERROR().
+ * @param path Object to inspect.
+ * @param header_only Read only architecture and object type, skipping dynamic tables and notes.
+ * @warning Malformed metadata requested by this mode terminates through ERROR().
  */
-RuntimeElfInfo read_runtime_elf(const std::filesystem::path& path);
+RuntimeElfInfo read_runtime_elf(const std::filesystem::path& path, bool header_only = false);
 
 /** @brief Scan regular files and preserve hardlink groups, excluding build scratch.
  * Directory symlinks are not followed. The result is deterministic.
@@ -102,6 +104,8 @@ std::size_t normalize_runtime(const RuntimeOptions& options, bool interpreters_o
  * Inherited LD_LIBRARY_PATH/LD_PRELOAD/LD_AUDIT are removed in child processes.
  * External sonames and vendor import roots permit only their own transitive
  * host dependency closure. Every glibc component must remain private.
+ * Distinct host OpenMP runtime objects in the same closure are rejected; several
+ * sonames resolving to the same runtime object are accepted.
  */
 RuntimeAudit audit_runtime(const RuntimeOptions& options);
 

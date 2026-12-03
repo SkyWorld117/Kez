@@ -649,6 +649,45 @@ execute_package_command() {
     printf '[%s] completed\n' "$(date -Is)" >> "$log_file"
 }
 
+# Keep interactive compiler/MPI/SDK selections out of recipe workers. The
+# parent scheduler and caller retain their environment; recipe exports below
+# establish the tools for each package and persist across its commands.
+clear_interactive_toolchain() {
+    local entry directory filtered= variable remove_entry previous_ifs=$IFS
+    local -a remove_paths=()
+    for directory in "${KEZ_COMPILER_PREFIX:-}" "${KEZ_MPI_PREFIX:-}" "${KEZ_VENDOR_PREFIX:-}" "${CUDA_HOME:-}"; do
+        [[ -n $directory && $directory != "${KEZ_SYSTEM:-}" ]] && remove_paths+=("$directory/bin")
+    done
+    IFS=:
+    for entry in $PATH; do
+        remove_entry=false
+        for directory in "${remove_paths[@]}"; do
+            if [[ $entry == "$directory" ]]; then remove_entry=true; break; fi
+        done
+        if [[ $remove_entry == false ]]; then filtered+="${filtered:+:}$entry"; fi
+    done
+    IFS=$previous_ifs
+    export PATH=$filtered
+    hash -r
+    unset CC CXX FC F77 F90 CPP MPICC MPICXX MPIFC MPIF77 MPIF90
+    unset OMPI_CC OMPI_CXX OMPI_FC OMPI_F77 OMPI_F90
+    unset MPICH_CC MPICH_CXX MPICH_FC MPICH_F77 MPICH_F90
+    unset I_MPI_CC I_MPI_CXX I_MPI_FC I_MPI_F77 I_MPI_F90
+    unset CUDACXX CUDAHOSTCXX CUDA_HOME CUDA_PATH CUDAToolkit_ROOT
+    unset NVCC_PREPEND_FLAGS NVCC_APPEND_FLAGS NVCC_CCBIN GCC_EXEC_PREFIX COMPILER_PATH
+    unset NVHPC_CUDA_HOME NVCOMPILER_CUDA_HOME NVLOCALRC
+    unset ICXCFG ICPXCFG IFXCFG __INTEL_PRE_CFLAGS __INTEL_POST_CFLAGS
+    unset __INTEL_PRE_FFLAGS __INTEL_POST_FFLAGS
+    unset KEZ_CXX_RUNTIME KEZ_COMPILER KEZ_MPI KEZ_VENDOR
+    for variable in ${!KEZ_COMPILER_@} ${!KEZ_MPI_@} ${!KEZ_VENDOR_@}; do unset "$variable"; done
+    # Discovery starts from the private base. Recipes add their dependencies.
+    unset CMAKE_PREFIX_PATH CMAKE_LIBRARY_PATH CMAKE_INCLUDE_PATH PKG_CONFIG_PATH PKG_CONFIG_LIBDIR
+    if [[ -n ${KEZ_SYSTEM:-} && -d $KEZ_SYSTEM ]]; then
+        export CMAKE_PREFIX_PATH=$KEZ_SYSTEM
+        export PKG_CONFIG_PATH="$KEZ_SYSTEM/lib/pkgconfig:$KEZ_SYSTEM/lib64/pkgconfig:$KEZ_SYSTEM/share/pkgconfig"
+    fi
+}
+
 run_package_body() {
     local index=$1
     local package=${plan_packages[$index]}
@@ -741,6 +780,7 @@ start_package() {
     (
         trap - EXIT
         set -e
+        clear_interactive_toolchain
         run_package_body "$index"
         status=$?
         printf '%s\n' "$status" > "$plan_runtime_dir/$index/exit-status"

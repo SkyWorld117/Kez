@@ -26,6 +26,7 @@
 #include <utility>
 #include <utils/bash_utils.hpp>
 #include <utils/file_utils.hpp>
+#include <utils/process.hpp>
 #include <utils/string_utils.hpp>
 #include <vector>
 
@@ -492,7 +493,7 @@ recipe:
                       (path_ / "database" / "application" / "patches" / "fix.patch").string() +
                       "'; fi");
         EXPECT_EQ(commands[7], "prepare /opt/env/.tmp/application/source");
-        EXPECT_EQ(commands[8], "export CFLAGS=\"-O2 ${PATH}\"");
+        EXPECT_NE(commands[8].find("export CFLAGS=\"-O2 ${PATH}\""), std::string::npos);
         EXPECT_EQ(commands[9], "cmake -B build -DFEATURE=ON "
                                "-DLINK_FLAGS=\"-lbase -lfeature -loverride\" "
                                "-DCMAKE_INSTALL_PREFIX=\"/opt/env/application\" "
@@ -507,7 +508,8 @@ recipe:
                                "-DCMAKE_SHARED_LINKER_FLAGS=\"-lbase -lfeature -loverride\" "
                                "-DCMAKE_MODULE_LINKER_FLAGS=\"-lbase -lfeature -loverride\" "
                                "-DCMAKE_PREFIX_PATH=\"/opt/env/library\"");
-        EXPECT_EQ(commands[10], "export CFLAGS='host flags'");
+        EXPECT_NE(commands[10].find("else unset CFLAGS"), std::string::npos);
+        EXPECT_EQ(commands[10].find("host flags"), std::string::npos);
         EXPECT_EQ(commands[11], "cmake --build build --parallel 8 --target build");
         EXPECT_EQ(commands[12], "cmake --install build");
         EXPECT_EQ(commands[13], "finish /opt/env/application");
@@ -883,6 +885,49 @@ recipe:
         EXPECT_EQ(finalize.find("--external 'gdrcopy'"), std::string::npos);
     }
 
+    TEST_F(TemporaryUserConfigParserDatabase, ConfiguresNativeCudaForNewAndReusedInstallations) {
+        write_package("cuda", R"(
+recipe:
+  name: cuda
+  type: vendor
+  source:
+    type: script
+    releases: [{version: '12.9'}]
+  build:
+    postprocessing: echo install-cuda
+)");
+        write_package("application", R"(
+recipe:
+  name: application
+  type: package
+  dependencies: [cuda]
+  build:
+    postprocessing: echo application
+)");
+        auto options             = settings();
+        options.finalize_runtime = true;
+        options.vendors_prefix   = path_ / "vendors";
+        const auto config        = gen_user_config({"application"}, false, "system");
+        for (const bool installed : {false, true}) {
+            if (installed)
+                std::filesystem::create_directories(options.vendors_prefix / "cuda-12.9");
+            const auto plan = parse_user_config(config, options);
+            const auto cuda = std::find_if(plan.begin(), plan.end(),
+                                           [](const auto& p) { return p.package == "cuda"; });
+            ASSERT_NE(cuda, plan.end());
+            const auto prepare =
+                std::find_if(cuda->commands.begin(), cuda->commands.end(),
+                             [](const auto& c) { return c.find(" configure-cuda ") != c.npos; });
+            ASSERT_NE(prepare, cuda->commands.end());
+            EXPECT_NE(prepare->find("--system '/opt/system'"), std::string::npos);
+            EXPECT_LT(prepare, cuda->commands.end() - 1);
+            EXPECT_NE(cuda->commands.back().find(" finalize "), std::string::npos);
+            EXPECT_EQ(std::find(cuda->commands.begin(), cuda->commands.end(),
+                                "echo install-cuda") == cuda->commands.end(),
+                      installed);
+        }
+    }
+
     TEST_F(TemporaryUserConfigParserDatabase, ResolvesPythonEnvironmentTemplatesAndPlanMetadata) {
         write_package("python", R"(
 recipe:
@@ -1027,13 +1072,18 @@ recipe:
         const BashCommandPlan plan = parse_user_config(user_config, settings());
 
         ASSERT_EQ(plan.size(), 1U);
-        EXPECT_EQ(plan[0].commands,
-                  std::vector<std::string>(
-                      {"export KEZ_INDEX_TOP_A=\"user-a\"", "export KEZ_INDEX_TOP_B=\"user-b\"",
-                       "top-configure TOP_A=\"user-a\" TOP_B=\"user-b\"", "unset KEZ_INDEX_TOP_A",
-                       "unset KEZ_INDEX_TOP_B", "build-stage BUILD_VALUE=\"user-build\"",
-                       "export KEZ_INDEX_STAGE_ENV=\"user-stage\"", "default-stage",
-                       "unset KEZ_INDEX_STAGE_ENV", drop_libtool_archives("application")}));
+        const auto& commands = plan[0].commands;
+        ASSERT_EQ(commands.size(), 10U);
+        EXPECT_NE(commands[0].find("export KEZ_INDEX_TOP_A=\"user-a\""), std::string::npos);
+        EXPECT_NE(commands[1].find("export KEZ_INDEX_TOP_B=\"user-b\""), std::string::npos);
+        EXPECT_EQ(commands[2], "top-configure TOP_A=\"user-a\" TOP_B=\"user-b\"");
+        EXPECT_NE(commands[3].find("else unset KEZ_INDEX_TOP_A"), std::string::npos);
+        EXPECT_NE(commands[4].find("else unset KEZ_INDEX_TOP_B"), std::string::npos);
+        EXPECT_EQ(commands[5], "build-stage BUILD_VALUE=\"user-build\"");
+        EXPECT_NE(commands[6].find("export KEZ_INDEX_STAGE_ENV=\"user-stage\""), std::string::npos);
+        EXPECT_EQ(commands[7], "default-stage");
+        EXPECT_NE(commands[8].find("else unset KEZ_INDEX_STAGE_ENV"), std::string::npos);
+        EXPECT_EQ(commands[9], drop_libtool_archives("application"));
     }
 
     TEST_F(TemporaryUserConfigParserDatabase, ResolvesAbstractPropertiesAndSelectionConditions) {
@@ -1113,6 +1163,9 @@ recipe:
         - name: MPI_FAMILY
           enabled_value:
             default: ${mpi.family}
+        - name: MODULE_DIR
+          enabled_value:
+            default: ${mpi.mod}
 )");
 
         const std::filesystem::path database = std::filesystem::path(KEZ_SOURCE_DIR) / "database";
@@ -1144,9 +1197,14 @@ recipe:
                                                    "https://example.invalid/application-1.0-" +
                                                    family + ".tar.gz") != std::string::npos;
                                     }));
-            EXPECT_NE(std::find(plan[0].commands.begin(), plan[0].commands.end(),
-                                "configure MPI_FAMILY=\"" + family + "\""),
-                      plan[0].commands.end());
+            const auto directory = implementation == "openmpi" ? "lib" : "include";
+            EXPECT_TRUE(std::any_of(
+                plan[0].commands.begin(), plan[0].commands.end(), [&](const auto& command) {
+                    return command.find("configure MPI_FAMILY=\"" + family + "\" MODULE_DIR=") ==
+                               0 &&
+                           command.find("/" + implementation + "/" + directory + "\"") !=
+                               std::string::npos;
+                }));
         }
     }
 
@@ -1430,6 +1488,11 @@ recipe:
     libs: -ldependency
 )");
                 stub["recipe"]["name"] = name;
+                if (name == "nvhpc-compilers") {
+                    stub["recipe"]["type"]               = "compiler";
+                    stub["recipe"]["properties"]["cxx"]  = "/opt/nvhpc/bin/nvc++";
+                    stub["recipe"]["properties"]["fort"] = "/opt/nvhpc/bin/nvfortran";
+                }
                 write_package(name, YAML::Dump(stub));
             }
             write_repository_package(package);
@@ -1446,9 +1509,12 @@ recipe:
                     implementation == "openmpi" ? "SYSTEMOPENMPI" : "SYSTEMMPI";
                 const std::string mpi_directory =
                     implementation == "openmpi" ? "sys-openmpi" : "sys-mpi";
-                EXPECT_NE(std::find(target->commands.begin(), target->commands.end(),
-                                    "export WM_MPLIB=\"" + mpi_configuration + "\""),
-                          target->commands.end());
+                EXPECT_TRUE(std::any_of(target->commands.begin(), target->commands.end(),
+                                        [&mpi_configuration](const auto& command) {
+                                            return command.find("export WM_MPLIB=\"" +
+                                                                mpi_configuration + "\"") !=
+                                                   std::string::npos;
+                                        }));
                 EXPECT_TRUE(std::any_of(target->commands.begin(), target->commands.end(),
                                         [&mpi_directory](const std::string& command) {
                                             return command.find("/lib/" + mpi_directory) !=
@@ -1517,12 +1583,45 @@ recipe:
         const BashCommandPlan plan   = parse_user_config(user_config, settings());
 
         ASSERT_EQ(plan.size(), 1U);
-        EXPECT_EQ(plan[0].commands,
-                  std::vector<std::string>({"export KEZ_DUPLICATE_SCOPE=\"build-value\"",
-                                            "configure", "unset KEZ_DUPLICATE_SCOPE",
-                                            "export KEZ_DUPLICATE_SCOPE=\"stage-value\"",
-                                            "build-stage", "unset KEZ_DUPLICATE_SCOPE",
-                                            drop_libtool_archives("application")}));
+        const auto& commands = plan[0].commands;
+        ASSERT_EQ(commands.size(), 7U);
+        EXPECT_NE(commands[0].find("export KEZ_DUPLICATE_SCOPE=\"build-value\""),
+                  std::string::npos);
+        EXPECT_EQ(commands[1], "configure");
+        EXPECT_NE(commands[2].find("else unset KEZ_DUPLICATE_SCOPE"), std::string::npos);
+        EXPECT_NE(commands[3].find("export KEZ_DUPLICATE_SCOPE=\"stage-value\""),
+                  std::string::npos);
+        EXPECT_EQ(commands[4], "build-stage");
+        EXPECT_NE(commands[5].find("else unset KEZ_DUPLICATE_SCOPE"), std::string::npos);
+        EXPECT_EQ(commands[6], drop_libtool_archives("application"));
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, RestoresWorkerEnvironmentAfterConfiguration) {
+        write_package("application", R"(
+recipe:
+  name: application
+  type: package
+  build:
+    preprocessing: export CFLAGS=preprocessing
+    configurations:
+      command: '[[ $CFLAGS == stage && $CUDACXX == stage-cuda ]]'
+      environment:
+        - name: CFLAGS
+          default: stage
+        - name: CUDACXX
+          default: stage-cuda
+    postprocessing: '[[ $CFLAGS == preprocessing && ! ${CUDACXX+x} ]]'
+)");
+        const auto config = gen_user_config({"application"}, false, "system");
+        const auto plan   = parse_user_config(config, settings());
+        ASSERT_EQ(plan.size(), 1U);
+        std::string script = "set -Eeuo pipefail\nunset CFLAGS CUDACXX\n";
+        for (const auto& command : plan[0].commands) {
+            if (command == drop_libtool_archives("application")) continue;
+            script += command + '\n';
+        }
+        const auto result = run_process({"/bin/bash", "--noprofile", "--norc", "-c", script});
+        EXPECT_EQ(result.status, 0) << result.output;
     }
 
     TEST_F(TemporaryUserConfigParserDatabase,
@@ -2306,11 +2405,13 @@ recipe:
         const BashCommandPlan plan = parse_user_config(user_config, settings());
 
         ASSERT_EQ(plan.size(), 1U);
-        EXPECT_EQ(plan[0].commands,
-                  std::vector<std::string>(
-                      {"export KEZ_CONDITION_MARK=\"present\"",
-                       "configure FLAGS=\"base environment version logical required\"",
-                       "unset KEZ_CONDITION_MARK", drop_libtool_archives("application")}));
+        ASSERT_EQ(plan[0].commands.size(), 4U);
+        EXPECT_NE(plan[0].commands[0].find("export KEZ_CONDITION_MARK=\"present\""),
+                  std::string::npos);
+        EXPECT_EQ(plan[0].commands[1],
+                  "configure FLAGS=\"base environment version logical required\"");
+        EXPECT_NE(plan[0].commands[2].find("else unset KEZ_CONDITION_MARK"), std::string::npos);
+        EXPECT_EQ(plan[0].commands[3], drop_libtool_archives("application"));
     }
 
     TEST_F(TemporaryUserConfigParserDatabase, RejectsInvalidConfigOptionConditionNames) {
@@ -2653,8 +2754,7 @@ recipe:
                   plan[0].commands.end());
     }
 
-    TEST_F(TemporaryUserConfigParserDatabase,
-           RendersPrivateVendorCompilerWrappersAndRuntimePolicy) {
+    TEST_F(TemporaryUserConfigParserDatabase, RendersNativeVendorCompilerDefaultsAndRuntimePolicy) {
         write_package("vendor", R"(
 recipe:
   name: vendor
@@ -2680,11 +2780,9 @@ recipe:
         ASSERT_EQ(plan.size(), 1U);
         std::string all;
         for (const auto& command : plan[0].commands) all += command + "\n";
-        EXPECT_NE(all.find("create-toolchain '/opt/env/.kez/toolchains/vendor-1.0'"),
-                  std::string::npos);
-        EXPECT_NE(all.find("--compiler-kind 'nvhpc'"), std::string::npos);
-        EXPECT_NE(all.find("/opt/env/.kez/toolchains/vendor-1.0/bin/cc source.c"),
-                  std::string::npos);
+        EXPECT_EQ(all.find(" configure-compiler "), std::string::npos);
+        EXPECT_NE(all.find("export KEZ_CXX_RUNTIME='/opt/system'"), std::string::npos);
+        EXPECT_NE(all.find("/opt/vendors/vendor-1.0/bin/nvc source.c"), std::string::npos);
         EXPECT_NE(all.find("--cxx-runtime-root '/opt/system'"), std::string::npos);
         EXPECT_NE(all.find("--profile-root '/opt/env'"), std::string::npos);
     }
@@ -2704,6 +2802,9 @@ recipe:
     runtime_kind: clang
     runtime_policy: vendor
     runtime_skip_foreign: true
+    c: ${aocc.prefix}/bin/clang
+    cxx: ${aocc.prefix}/bin/clang++
+    fort: ${aocc.prefix}/bin/flang
 )");
         auto selected             = settings();
         selected.finalize_runtime = true;
@@ -2725,7 +2826,7 @@ recipe:
         config["kez"]["probe"]["compiler"] = "aocc@6.0";
         const auto consumer                = parse_user_config(config, selected);
         ASSERT_EQ(consumer.size(), 1U);
-        EXPECT_NE(consumer[0].commands[1].find("--compiler-kind 'clang'"), std::string::npos);
+        EXPECT_EQ(consumer[0].commands[1], "export KEZ_CXX_RUNTIME='/opt/system'");
     }
 
     TEST_F(TemporaryUserConfigParserDatabase, ForeignAssetOptOutRequiresVendorPolicy) {
@@ -2848,10 +2949,46 @@ recipe:
         const auto compiler = std::find_if(reused.begin(), reused.end(),
                                            [](const auto& item) { return item.package == "gcc"; });
         ASSERT_NE(compiler, reused.end());
-        ASSERT_EQ(compiler->commands.size(), 1U);
-        EXPECT_NE(compiler->commands.front().find("bin/kez_runtime' finalize"), std::string::npos);
+        ASSERT_EQ(compiler->commands.size(), 2U);
+        EXPECT_NE(compiler->commands.front().find(" configure-compiler "), std::string::npos);
+        EXPECT_NE(compiler->commands.back().find("bin/kez_runtime' finalize"), std::string::npos);
         EXPECT_EXIT(gen_user_config({"probe", "gcc"}, false, "system", {{"gcc", "12.4.0"}}),
                     testing::ExitedWithCode(EXIT_FAILURE), ".*");
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, ExplicitGccRuntimeIsAnInvocationSetting) {
+        for (const auto name : {"first", "second"})
+            write_package(name,
+                          "recipe:\n  name: " + std::string(name) +
+                              "\n  type: package\n  build:\n    postprocessing: echo build\n");
+        auto config = gen_user_config({"first", "second"}, false, "system");
+        EXPECT_EQ(config["kez"]["first"]["gcc_runtime"].Scalar(), "auto");
+        auto selected             = settings();
+        selected.finalize_runtime = true;
+        for (const auto choice : {"system", "gcc@16.2.0", "/custom/gcc"}) {
+            config["kez"]["first"]["gcc_runtime"] = choice;
+            const auto expected = std::string(choice) == "system" ? selected.system_prefix
+                                  : std::string(choice) == "gcc@16.2.0"
+                                      ? selected.compilers_prefix / "gcc-16.2.0/gcc"
+                                      : std::filesystem::path(choice);
+            const auto plan     = parse_user_config(config, selected);
+            ASSERT_EQ(plan.size(), 2U);
+            for (const auto& package : plan) {
+                const auto command =
+                    "export KEZ_CXX_RUNTIME=" + shell_single_quote(expected.string());
+                EXPECT_NE(std::find(package.commands.begin(), package.commands.end(), command),
+                          package.commands.end());
+                for (const auto& step : package.commands)
+                    EXPECT_EQ(step.find(" configure-compiler "), std::string::npos);
+            }
+        }
+        config["kez"]["second"]["gcc_runtime"] = "system";
+        EXPECT_EXIT(parse_user_config(config, selected), testing::ExitedWithCode(EXIT_FAILURE),
+                    "Conflicting gcc_runtime");
+        config["kez"]["second"]["gcc_runtime"] = "auto";
+        config["kez"]["first"]["gcc_runtime"]  = "bad-relative-path";
+        EXPECT_EXIT(parse_user_config(config, selected), testing::ExitedWithCode(EXIT_FAILURE),
+                    "GCC runtime must be");
     }
 
     TEST_F(TemporaryUserConfigParserDatabase, IncrementalBuildRetainsRecordedRuntime) {
@@ -2874,6 +3011,11 @@ recipe:
         for (const auto& command : plan[0].commands) commands += command + "\n";
         EXPECT_NE(commands.find("--cxx-runtime-root '/opt/compilers/gcc-16.2.0/gcc'"),
                   std::string::npos);
+        write_file(selected.install_prefix / ".kez-runtime-identity",
+                   "cxx_runtime=/opt/compilers/gcc-16.2.0/gcc\n"
+                   "cxx_runtime=/opt/compilers/gcc-14.3.0/gcc\n");
+        EXPECT_EXIT(parse_user_config(gen_user_config({"probe"}, false, "system"), selected),
+                    testing::ExitedWithCode(EXIT_FAILURE), "Invalid compatibility contract");
     }
 
     TEST_F(TemporaryUserConfigParserDatabase, ReusedCompilerCombinesTransitiveGccConstraints) {
@@ -3184,9 +3326,10 @@ recipe:
         values["environment"][1]["value"] = "${root.config.feature}";
         const auto plan                   = parse_user_config(chain, settings());
         ASSERT_EQ(plan.size(), 1U);
-        EXPECT_NE(
-            std::find(plan[0].commands.begin(), plan[0].commands.end(), "export A=\"resolved\""),
-            plan[0].commands.end());
+        EXPECT_TRUE(
+            std::any_of(plan[0].commands.begin(), plan[0].commands.end(), [](const auto& command) {
+                return command.find("export A=\"resolved\"") != std::string::npos;
+            }));
     }
 
     TEST_F(TemporaryUserConfigParserDatabase, RejectsMissingMinorVersionComponent) {
@@ -3238,6 +3381,154 @@ recipe:
         ASSERT_EQ(plan.size(), 1U);
         EXPECT_NE(std::find(plan[0].commands.begin(), plan[0].commands.end(), "echo latest"),
                   plan[0].commands.end());
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, RequiredBuildCompilerOverridesTheDefaultSuite) {
+        write_package("vendor-compiler", R"(
+recipe:
+  name: vendor-compiler
+  type: compiler
+  source:
+    type: script
+    releases: [{version: '2.0'}]
+  properties:
+    c: /opt/vendor/bin/cc
+    cxx: /opt/vendor/bin/c++
+    fort: /opt/vendor/bin/fc
+)");
+        write_package("application", R"(
+recipe:
+  name: application
+  dependencies: [vendor-compiler]
+  type: package
+  properties:
+    build_compiler: vendor-compiler
+  build:
+    postprocessing: echo ${compiler.name} ${compiler.cxx}
+)");
+        auto config = gen_user_config({"application"}, false, "system");
+        EXPECT_EQ(config["kez"]["application"]["compiler"].as<std::string>(),
+                  "vendor-compiler@2.0");
+        const auto plan = parse_user_config(config, settings());
+        ASSERT_EQ(plan.size(), 1U);
+        EXPECT_EQ(plan[0].commands[0], "echo vendor-compiler /opt/vendor/bin/c++");
+        config["kez"]["application"]["compiler"] = "system";
+        EXPECT_EXIT(parse_user_config(config, settings()), testing::ExitedWithCode(EXIT_FAILURE),
+                    "requires build compiler 'vendor-compiler'");
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, ChecksFortranModulesWithTheConfiguredMpiDriver) {
+        write_package("provider", R"(
+recipe:
+  name: provider
+  type: package
+  build:
+    postprocessing: echo provider
+  properties:
+    include: /opt/module files
+)");
+        write_package("application", R"(
+recipe:
+  name: application
+  dependencies: [provider]
+  type: package
+  properties:
+    fortran_modules:
+      default: ${provider.include}/provider.mod
+      conditions:
+        - condition: ${application.config.fortran-compiler} false
+          value: ''
+  build:
+    configurations:
+      options:
+        - name: fortran-compiler
+          enabled_format: ''
+          user_configurable: true
+          enabled_value:
+            default: /opt/mpi/bin/mpifort
+      command: echo build
+)");
+        auto config       = gen_user_config({"application"}, false, "system");
+        auto plan         = parse_user_config(config, settings());
+        const auto target = std::find_if(plan.begin(), plan.end(),
+                                         [](const auto& p) { return p.package == "application"; });
+        ASSERT_NE(target, plan.end());
+        ASSERT_GE(target->commands.size(), 2U);
+        EXPECT_NE(target->commands[0].find("check-fortran '/opt/mpi/bin/mpifort'"),
+                  std::string::npos);
+        EXPECT_NE(target->commands[0].find("--module '/opt/module files/provider.mod'"),
+                  std::string::npos);
+        EXPECT_EQ(target->commands[1], "echo build");
+        EXPECT_EQ(target->dependencies, std::vector<std::string> {"provider"});
+        config["kez"]["application"]["build"]["configurations"]["options"][0]["enabled"] = false;
+        plan = parse_user_config(config, settings());
+        EXPECT_TRUE(std::none_of(plan.front().commands.begin(), plan.front().commands.end(),
+                                 [](const auto& c) { return c.find("check-fortran") != c.npos; }));
+        write_package("no-driver", R"(
+recipe:
+  name: no-driver
+  type: package
+  properties:
+    fortran_modules: /opt/dependency/provider.mod
+  build:
+    configurations:
+      command: echo build
+)");
+        const auto invalid = gen_user_config({"no-driver"}, false, "system");
+        EXPECT_EXIT(parse_user_config(invalid, settings()), testing::ExitedWithCode(EXIT_FAILURE),
+                    "fortran_modules requires a nonempty fortran-compiler");
+    }
+
+    TEST_F(TemporaryUserConfigParserDatabase, WrfSelectsItsStanzaFromMetadataWithOriginalDrivers) {
+        write_repository_package("wrf");
+        for (const auto name : {"netcdf", "hdf5", "pnetcdf", "mpi", "zlib"}) {
+            write_package(name, "recipe:\n  name: " + std::string(name) + R"(
+  type: package
+  source:
+    type: script
+    releases: [{version: '1.0'}]
+  properties:
+    lib: /opt/dependency/lib
+    include: /opt/dependency/include
+    libs: -ldependency
+    fort: /opt/mpi/bin/mpifort
+    c: /opt/mpi/bin/mpicc
+)");
+        }
+        const std::vector<std::pair<std::string, int>> suites = {{"gcc", 35},
+                                                                 {"intel-oneapi-compilers", 79},
+                                                                 {"aocc", 75},
+                                                                 {"llvm", 75},
+                                                                 {"nvhpc-compilers", 4}};
+        for (const auto& [compiler, selection] : suites) {
+            write_package(compiler, "recipe:\n  name: " + compiler + R"(
+  type: compiler
+  properties:
+    runtime_kind: gnu
+    fort: /opt/compiler/bin/real-fortran
+    c: /opt/compiler/bin/real-c
+    lib: /opt/compiler/lib
+)");
+            clear_db_cache();
+            const auto config        = gen_user_config({"wrf"}, false, compiler + "@1.0");
+            auto options             = settings();
+            options.finalize_runtime = true;
+            const auto plan          = parse_user_config(config, options);
+            const auto wrf = std::find_if(plan.begin(), plan.end(),
+                                          [](const auto& p) { return p.package == "wrf"; });
+            ASSERT_NE(wrf, plan.end());
+            const auto command = std::find_if(
+                wrf->commands.begin(), wrf->commands.end(),
+                [](const auto& c) { return c.find("# Compiler-appropriate") != c.npos; });
+            ASSERT_NE(command, wrf->commands.end());
+            const auto end    = command->find("# Compiler-appropriate");
+            const auto script = path_ / "wrf-selection.sh";
+            write_file(script, command->substr(0, end) +
+                                   "test \"$selection\" = " + std::to_string(selection));
+            const auto result = run_process({"/bin/bash", script.string()});
+            EXPECT_EQ(result.status, 0) << compiler << ": " << result.output;
+            EXPECT_NE(command->find("/opt/compiler/bin/real-fortran"), std::string::npos);
+        }
     }
 
 }  // namespace

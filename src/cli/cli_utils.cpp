@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cli/cli_utils.hpp>
+#include <cli/compiler.hpp>
 #include <cstdlib>
 #include <database/config.hpp>
 #include <database/database.hpp>
@@ -286,13 +287,12 @@ namespace {
             result.virtual_environment = virtual_environment.string();
             result.path_dirs.push_back((virtual_environment / "bin").string());
         }
+        std::vector<std::filesystem::path> directories = {prefix};
         for (const auto& entry : std::filesystem::directory_iterator(prefix)) {
-            if (!entry.is_directory()) continue;
-            const std::string name = entry.path().filename().string();
-            if (name.empty() || name[0] == '.') continue;
-
-            const auto pkg_dir = entry.path();
-
+            if (entry.is_directory() && entry.path().filename().string()[0] != '.')
+                directories.push_back(entry.path());
+        }
+        for (const auto& pkg_dir : directories) {
             const auto bin_dir = pkg_dir / "bin";
             if (std::filesystem::is_directory(bin_dir)) {
                 result.path_dirs.push_back(bin_dir.string());
@@ -315,7 +315,7 @@ namespace {
 }  // namespace
 
 void emit_environment_activation(const std::filesystem::path& prefix, const std::string& variable,
-                                 const std::string& value) {
+                                 const std::string& value, const std::string& gcc_runtime) {
     const EnvironmentPaths paths = collect_environment_paths(prefix);
 
     if (!paths.virtual_environment.empty()) {
@@ -334,13 +334,19 @@ void emit_environment_activation(const std::filesystem::path& prefix, const std:
     }
     if (!paths.man_dirs.empty()) {
         std::cout << "export MANPATH=" << shell_single_quote(join(paths.man_dirs, ":"))
-                  << ":\"${MANPATH}\"; ";
+                  << ":\"${MANPATH:-}\"; ";
     }
     if (!paths.pkgcfg_dirs.empty()) {
         std::cout << "export PKG_CONFIG_PATH=" << shell_single_quote(join(paths.pkgcfg_dirs, ":"))
-                  << ":\"${PKG_CONFIG_PATH}\"; ";
+                  << ":\"${PKG_CONFIG_PATH:-}\"; ";
     }
+    if (variable == "KEZ_VENDOR")
+        std::cout << "export CMAKE_PREFIX_PATH=" << shell_single_quote(prefix.string())
+                  << ":\"${CMAKE_PREFIX_PATH:-}\"; ";
     std::cout << "export " << variable << '=' << shell_single_quote(value) << '\n';
+    if (variable == "KEZ_COMPILER") emit_compiler_activation(prefix, value, gcc_runtime);
+    if (variable == "KEZ_VENDOR") emit_vendor_activation(prefix);
+    if (variable == "KEZ_MPI") emit_mpi_activation(prefix);
 }
 
 void emit_environment_deactivation(const std::filesystem::path& prefix,
@@ -378,6 +384,7 @@ void emit_environment_deactivation(const std::filesystem::path& prefix,
     emit_remove("PATH", paths.path_dirs);
     emit_remove("MANPATH", paths.man_dirs);
     emit_remove("PKG_CONFIG_PATH", paths.pkgcfg_dirs);
+    if (variable == "KEZ_VENDOR") emit_remove("CMAKE_PREFIX_PATH", {prefix.string()});
 
     {
         const std::string previous = variable + "_PREVIOUS_VIRTUAL_ENV";
@@ -389,6 +396,9 @@ void emit_environment_deactivation(const std::filesystem::path& prefix,
                   << "; ";
     }
 
+    if (variable == "KEZ_COMPILER") emit_compiler_deactivation();
+    if (variable == "KEZ_VENDOR") emit_vendor_deactivation();
+    if (variable == "KEZ_MPI") emit_mpi_deactivation();
     std::cout << "unset " << variable << '\n';
 }
 

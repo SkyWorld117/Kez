@@ -52,4 +52,11 @@ if [[ -f $gcc_prefix/bin/mold ]]; then
 fi
 chmod 644 "$spec_temp"
 mv -f -- "$spec_temp" "$spec_file"
+if [[ -n ${KEZ_SYSTEM:-} ]]; then
+    runtime_helper=${KEZ_COMPILER_HELPER:-$KEZ_HOME/bin/kez_runtime}
+    [[ -x $runtime_helper ]] || runtime_helper="$KEZ_SYSTEM/.bootstrap/kez_runtime"
+    if [[ -x $runtime_helper ]]; then
+        "$runtime_helper" configure-gnu "$gcc_prefix" --system "$KEZ_SYSTEM"
+    fi
+fi
 info "Updated GNU compiler specs: $spec_file"

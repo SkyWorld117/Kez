@@ -157,6 +157,11 @@ kez:
         build:
             configurations:
                 options:
+                    - name: zlib
+                      enabled: true
+                      enabled_value: ON
+                      requires:
+                          - zlib
                     - name: shared
                       description: Build shared libraries
                       enabled: true

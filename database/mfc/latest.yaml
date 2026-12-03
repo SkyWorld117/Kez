@@ -396,4 +396,9 @@ recipe:
             )
 
     properties:
+        fortran_modules:
+            default: ''
+            conditions:
+                - condition: ${mfc.config.mpi} true ON
+                  value: ${mpi.mod}/mpi.mod
         bin: ${mfc.prefix}/bin

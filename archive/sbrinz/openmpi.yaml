@@ -77,12 +77,6 @@ kez:
                       enabled_value: ${cuda.prefix}
                       requires:
                           - cuda
-                    - name: gdrcopy
-                      description: Specify gdrcopy installation path
-                      enabled: true
-                      enabled_value: ${gdrcopy.prefix}
-                      requires:
-                          - gdrcopy
                     - name: install-prefix
                       enabled: true
                       enabled_value: ${ucx.prefix}
@@ -97,19 +91,19 @@ kez:
                       enabled_value: ${compiler.fort}
                     - name: cpp-flags
                       enabled: true
-                      enabled_value: ${rdma-core.incflags} ${cuda.incflags} ${gdrcopy.incflags}
+                      enabled_value: ${rdma-core.incflags} ${cuda.incflags}
                     - name: c-flags
                       enabled: true
-                      enabled_value: -O3 -march=native -mtune=native ${rdma-core.incflags} ${cuda.incflags} ${gdrcopy.incflags}
+                      enabled_value: -O3 -march=native -mtune=native ${rdma-core.incflags} ${cuda.incflags}
                     - name: cxx-flags
                       enabled: true
-                      enabled_value: -O3 -march=native -mtune=native ${rdma-core.incflags} ${cuda.incflags} ${gdrcopy.incflags}
+                      enabled_value: -O3 -march=native -mtune=native ${rdma-core.incflags} ${cuda.incflags}
                     - name: fortran-flags
                       enabled: true
-                      enabled_value: -O3 -march=native -mtune=native ${rdma-core.incflags} ${cuda.incflags} ${gdrcopy.incflags}
+                      enabled_value: -O3 -march=native -mtune=native ${rdma-core.incflags} ${cuda.incflags}
                     - name: linker-flags
                       enabled: true
-                      enabled_value: ${compiler.ldflags} ${rdma-core.ldflags} ${cuda.ldflags} ${gdrcopy.ldflags} ${ucx.ldflags}
+                      enabled_value: ${compiler.ldflags} ${rdma-core.ldflags} ${cuda.ldflags} ${ucx.ldflags}
     rdma-core:
         description: RDMA core userspace libraries and daemons
     prrte:
@@ -388,8 +382,6 @@ kez:
                       description: HPC-X distribution archive (detected automatically from the host)
                       enabled: true
                       enabled_value: ${kez.distro.hpcx}
-    gdrcopy:
-        description: GDRCopy userspace library
     cuda:
         description: NVIDIA CUDA Toolkit
         version: 13.3
@@ -412,7 +404,6 @@ recipe:
         - zlib
         - hpcx-hcoll
         - hpcx
-        - gdrcopy
         - cuda
     targets:
         - openmpi

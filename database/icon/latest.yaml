@@ -147,5 +147,6 @@ recipe:
             - target: install
 
     properties:
+        fortran_modules: ${mpi.mod}/mpi.mod;${netcdf-fortran.include}/netcdf.mod
         lib: ${icon.prefix}/lib
         include: ${icon.prefix}/include

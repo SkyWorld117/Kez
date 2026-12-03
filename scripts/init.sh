@@ -894,6 +894,7 @@ configure_package_environment() {
 
     # All package workers get an executor-owned private scratch directory.
     export KEZ_SYSTEM_TMP=$PWD
+    export KEZ_COMPILER_HELPER="${KEZ_SYSTEM}/.bootstrap/kez_runtime"
     export PATH="${KEZ_SYSTEM}/bin:${PATH}"
     mkdir -p "${KEZ_SYSTEM}" "${KEZ_SYSTEM}/bin" "${KEZ_UTILITIES}" "${KEZ_SYSTEM_TMP}"
 
@@ -999,6 +1000,7 @@ run_package_mode() {
     export KEZ_INIT_USE_DISTRO_COMPILER
 
     unset CFLAGS CXXFLAGS LDFLAGS CPPFLAGS
+    unset CC CXX FC CUDACXX CUDAHOSTCXX
     unset LIBRARY_PATH LD_LIBRARY_PATH PKG_CONFIG_PATH
     unset CMAKE_PREFIX_PATH CMAKE_LIBRARY_PATH CMAKE_INCLUDE_PATH
     set_init_paths
@@ -1013,7 +1015,9 @@ build_bootstrap_runtime_tool() {
     mkdir -p "${KEZ_SYSTEM}/.bootstrap"
     /usr/bin/g++ -std=c++17 -O2 -static-libstdc++ -static-libgcc -DKEZ_RUNTIME_BOOTSTRAP \
         -I"${KEZ_HOME}/include" "${KEZ_HOME}/src/runtime/elf_runtime.cpp" \
-        "${KEZ_HOME}/src/runtime/compatibility.cpp" "${KEZ_HOME}/src/utils/process.cpp" \
+        "${KEZ_HOME}/src/runtime/compatibility.cpp" "${KEZ_HOME}/src/runtime/compiler.cpp" \
+        "${KEZ_HOME}/src/runtime/native_compiler.cpp" "${KEZ_HOME}/src/utils/process.cpp" \
+        "${KEZ_HOME}/src/runtime/compiler_wrapper.cpp" \
         "${KEZ_HOME}/src/runtime_main.cpp" -o "${KEZ_SYSTEM}/.bootstrap/kez_runtime"
 }
 
@@ -1044,6 +1048,7 @@ main() {
     fi
 
     unset CFLAGS CXXFLAGS LDFLAGS CPPFLAGS
+    unset CC CXX FC CUDACXX CUDAHOSTCXX
     unset LIBRARY_PATH LD_LIBRARY_PATH PKG_CONFIG_PATH
     unset CMAKE_PREFIX_PATH CMAKE_LIBRARY_PATH CMAKE_INCLUDE_PATH
     set_init_paths
@@ -1060,6 +1065,7 @@ main() {
         printf 'state:\n' > "${KEZ_SYSTEM}/state.yaml"
     fi
     build_bootstrap_runtime_tool
+    export KEZ_COMPILER_HELPER="${KEZ_SYSTEM}/.bootstrap/kez_runtime"
     # Refresh wrappers when resuming a completed glibc stage after a failure.
     if yq -e '.state | has("glibc")' "${KEZ_SYSTEM}/state.yaml" >/dev/null 2>&1; then
         configure_bootstrap_compilers
@@ -1075,7 +1081,12 @@ main() {
 
     make -C "${KEZ_HOME}" -j"${KEZ_NPROC}" KEZ_SYSTEM="${KEZ_SYSTEM}" \
         CXX="${KEZ_SYSTEM}/bin/g++" runtime-tool
-    cp "${KEZ_HOME}/bin/kez_runtime" "${KEZ_SYSTEM}/bin/kez_runtime"
+    cp "${KEZ_HOME}/bin/kez_runtime" "${KEZ_SYSTEM}/bin/.kez_runtime.tmp"
+    mv -f "${KEZ_SYSTEM}/bin/.kez_runtime.tmp" "${KEZ_SYSTEM}/bin/kez_runtime"
+    unset KEZ_COMPILER_HELPER
+    if (( use_distro_compiler == 0 )); then
+        "${KEZ_SYSTEM}/bin/kez_runtime" configure-gnu "${KEZ_SYSTEM}" --system "${KEZ_SYSTEM}"
+    fi
     "${KEZ_SYSTEM}/bin/kez_runtime" cache "${KEZ_SYSTEM}" --system "${KEZ_SYSTEM}"
     "${KEZ_SYSTEM}/bin/kez_runtime" image-prepare \
         "${KEZ_SYSTEM_ROOT}" --build-prefix "${KEZ_SYSTEM}" \

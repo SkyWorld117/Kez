@@ -16,6 +16,7 @@ recipe:
               tag: 0.2-v2412
 
     dependencies:
+        - nvhpc-compilers
         - mpi
         - boost
         - gmp
@@ -130,7 +131,7 @@ recipe:
 
                 - name: PATH
                   description: PATH environment variable for OpenFOAM
-                  default: ${compiler.prefix}/bin:${mpi.prefix}/bin:${cuda.prefix}/bin:$PATH
+                  default: ${compiler.bindir}:${mpi.prefix}/bin:${cuda.prefix}/bin:$PATH
 
                 - name: LIBRARY_PATH
                   description: LIBRARY_PATH environment variable for OpenFOAM
@@ -165,6 +166,8 @@ recipe:
             cp -r ${source}/tutorials ${spuma.prefix}/
 
     properties:
+        # CUDA builds require NVHPC; loading an interactive compiler is insufficient.
+        build_compiler: nvhpc-compilers
         mpi_libdir:
             default: sys-mpi
             conditions:

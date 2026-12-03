@@ -128,12 +128,6 @@ kez:
                       enabled_value: ${rocm.prefix}
                       requires:
                           - rocm
-                    - name: gdrcopy
-                      description: Specify gdrcopy installation path
-                      enabled: false
-                      enabled_value: ${gdrcopy.prefix}
-                      requires:
-                          - gdrcopy
                     - name: install-prefix
                       enabled: true
                       enabled_value: ${ucx.prefix}
@@ -148,19 +142,19 @@ kez:
                       enabled_value: ${compiler.fort}
                     - name: cpp-flags
                       enabled: true
-                      enabled_value: ${rdma-core.incflags} ${cuda.incflags} ${gdrcopy.incflags}
+                      enabled_value: ${rdma-core.incflags} ${cuda.incflags}
                     - name: c-flags
                       enabled: true
-                      enabled_value: -O3 -march=native -mtune=native ${rdma-core.incflags} ${cuda.incflags} ${gdrcopy.incflags}
+                      enabled_value: -O3 -march=native -mtune=native ${rdma-core.incflags} ${cuda.incflags}
                     - name: cxx-flags
                       enabled: true
-                      enabled_value: -O3 -march=native -mtune=native ${rdma-core.incflags} ${cuda.incflags} ${gdrcopy.incflags}
+                      enabled_value: -O3 -march=native -mtune=native ${rdma-core.incflags} ${cuda.incflags}
                     - name: fortran-flags
                       enabled: true
-                      enabled_value: -O3 -march=native -mtune=native ${rdma-core.incflags} ${cuda.incflags} ${gdrcopy.incflags}
+                      enabled_value: -O3 -march=native -mtune=native ${rdma-core.incflags} ${cuda.incflags}
                     - name: linker-flags
                       enabled: true
-                      enabled_value: ${compiler.ldflags} ${rdma-core.ldflags} ${cuda.ldflags} ${gdrcopy.ldflags} ${ucx.ldflags}
+                      enabled_value: ${compiler.ldflags} ${rdma-core.ldflags} ${cuda.ldflags} ${ucx.ldflags}
     rdma-core:
         description: RDMA core userspace libraries and daemons
     libevent:
@@ -370,8 +364,6 @@ kez:
                     - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${python.ldflags}
-    gdrcopy:
-        description: GDRCopy userspace library
     fftw3:
         description: FFTW is a C library for computing the discrete Fourier transform in one or more dimensions, of arbitrary input size, and of both 
             real and complex data.
@@ -471,7 +463,6 @@ recipe:
         - xz
         - lz4
         - zlib
-        - gdrcopy
         - fftw3
         - openmpi
         - cuda

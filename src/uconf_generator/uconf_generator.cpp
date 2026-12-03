@@ -88,6 +88,56 @@ namespace {
         return latest_version;
     }
 
+    /** @brief Select one release consistently for a package and its required build compiler. */
+    std::string selected_release(const PackageConfig& package, const std::string& resolved,
+                                 bool explicit_version) {
+        if (!package.source || package.source->releases.empty()) return {};
+        std::string version = resolved.empty() || resolved == "latest"
+                                  ? package.source->releases.front().version
+                                  : resolved;
+        if (!explicit_version &&
+            (package.type == PackageType::MPI || package.type == PackageType::Vendor)) {
+            const auto existing = get_latest_existing_version(
+                package.name, package.type == PackageType::MPI ? "mpis" : "vendors", package.type);
+            if (!existing.empty()) version = existing;
+        }
+        return version;
+    }
+
+    /** @brief Resolve a recipe's required compiler through its declared dependency. */
+    std::string required_build_compiler(
+        const PackageConfig& package, const std::string& fallback,
+        const std::unordered_map<std::string, std::string>& versions) {
+        const auto property = find_property(package, "build_compiler");
+        if (!property) return fallback;
+        const auto name = std::get_if<std::string>(&property->data);
+        if (!name || name->empty() ||
+            std::none_of(package.dependencies.begin(), package.dependencies.end(),
+                         [&](const auto& dependency) { return dependency.name == *name; })) {
+            ERROR("build_compiler must name a declared compiler dependency of '" + package.name +
+                  "'");
+            exit(EXIT_FAILURE);
+        }
+        auto compiler = get_db_config(*name);
+        if (const auto parent = find_property(*compiler, "parent")) {
+            const auto value = std::get_if<std::string>(&parent->data);
+            if (!value) {
+                ERROR("Compiler parent must be a package name");
+                exit(EXIT_FAILURE);
+            }
+            compiler = get_db_config(*value);
+        }
+        const auto version = versions.find(compiler->name);
+        const auto selected =
+            selected_release(*compiler, version == versions.end() ? "latest" : version->second,
+                             version != versions.end());
+        if (selected.empty()) {
+            ERROR("build_compiler has no release: " + *name);
+            exit(EXIT_FAILURE);
+        }
+        return *name + "@" + selected;
+    }
+
     void apply_option_list_selections(YAML::Node options,
                                       const std::unordered_map<std::string, bool>& selections) {
         if (!options || !options.IsSequence()) {
@@ -144,18 +194,7 @@ namespace {
         if (package.source.has_value() && !package.source->releases.empty()) {
             // Use the dependency-resolved version when a specific version
             // was constrained; otherwise fall back to the first release.
-            selected_version = (resolved_version.empty() || resolved_version == "latest")
-                                   ? package.source->releases.front().version
-                                   : resolved_version;
-            if (!explicit_version && package.type == PackageType::MPI) {
-                std::string existing =
-                    get_latest_existing_version(package.name, "mpis", PackageType::MPI);
-                if (!existing.empty()) selected_version = existing;
-            } else if (!explicit_version && package.type == PackageType::Vendor) {
-                std::string existing =
-                    get_latest_existing_version(package.name, "vendors", PackageType::Vendor);
-                if (!existing.empty()) selected_version = existing;
-            }
+            selected_version = selected_release(package, resolved_version, explicit_version);
             package_output["version"] = selected_version;
         }
         if (package.type != PackageType::Vendor && package.type != PackageType::External &&
@@ -166,6 +205,7 @@ namespace {
                 package.type == PackageType::Compiler && !target_packages.count(package.name)
                     ? "system"
                     : default_compiler;
+            package_output["gcc_runtime"] = "auto";
         }
 
         const std::vector<PatchRule> patches = applicable_patch_rules(package, selected_version);
@@ -315,7 +355,8 @@ YAML::Node gen_user_config(const std::vector<std::string>& package_names, bool i
         const PackageConfigPtr package = get_db_config(dependency, ver.substr(0, ver.find('@')));
         const bool package_conditions  = append_package_config(
             output, *package, all_dependencies, all_dependency_set, target_packages,
-            abstract_packages, option_selections, default_compiler, ver,
+            abstract_packages, option_selections,
+            required_build_compiler(*package, default_compiler, resolution.package_versions), ver,
             version_it != resolution.package_versions.end());
         conditional_patches = conditional_patches || package_conditions;
     }

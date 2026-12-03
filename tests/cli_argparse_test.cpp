@@ -147,19 +147,33 @@ namespace {
         EXPECT_TRUE(load.error.empty());
         EXPECT_EQ(load.arguments.action, ManagedEnvironmentAction::Load);
         EXPECT_EQ(load.arguments.name, "gcc-14");
+        const auto runtime = parse_managed_environment_arguments(
+            {"load", "nvhpc-26.5", "--gcc-runtime", "gcc@16.2.0"}, "compiler");
+        EXPECT_TRUE(runtime.error.empty());
+        EXPECT_EQ(runtime.arguments.gcc_runtime, "gcc@16.2.0");
+        EXPECT_FALSE(
+            parse_managed_environment_arguments({"load", "nvhpc-26.5", "--gcc-runtime"}, "compiler")
+                .error.empty());
+        EXPECT_FALSE(parse_managed_environment_arguments(
+                         {"load", "openmpi", "--gcc-runtime", "system"}, "mpi")
+                         .error.empty());
         EXPECT_EQ(parse_managed_environment_arguments({"unload", "extra"}, "mpi").error,
                   "mpi unload does not accept additional arguments");
 
-        const VendorArgumentsParseResult remove = parse_vendor_arguments({"remove", "cuda-12.8"});
+        const auto remove = parse_managed_environment_arguments({"remove", "cuda-12.8"}, "vendor");
         EXPECT_TRUE(remove.error.empty());
-        EXPECT_EQ(remove.arguments.action, VendorAction::Remove);
+        EXPECT_EQ(remove.arguments.action, ManagedEnvironmentAction::Remove);
         EXPECT_EQ(remove.arguments.name, "cuda-12.8");
-        EXPECT_EQ(parse_vendor_arguments({"list", "extra"}).error,
+        EXPECT_EQ(parse_managed_environment_arguments({"list", "extra"}, "vendor").error,
                   "vendor list does not accept additional arguments");
-        EXPECT_EQ(parse_vendor_arguments({"remove"}).error,
+        EXPECT_EQ(parse_managed_environment_arguments({"remove"}, "vendor").error,
                   "vendor remove requires exactly one name");
-        EXPECT_EQ(parse_vendor_arguments({"load", "cuda-12.8"}).error,
-                  "Unknown vendor command: load");
+        const auto vendor = parse_managed_environment_arguments({"load", "cuda-12.8"}, "vendor");
+        EXPECT_TRUE(vendor.error.empty());
+        EXPECT_EQ(vendor.arguments.action, ManagedEnvironmentAction::Load);
+        EXPECT_EQ(vendor.arguments.name, "cuda-12.8");
+        EXPECT_EQ(parse_managed_environment_arguments({"unload", "extra"}, "vendor").error,
+                  "vendor unload does not accept additional arguments");
     }
 
     TEST(CliArgparse, ParsesFactoryCommandsAndBuildOptions) {

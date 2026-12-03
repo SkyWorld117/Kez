@@ -145,13 +145,11 @@ target_link_libraries(probe-cxx PRIVATE OpenMP::OpenMP_CXX ${GCC_BRIDGE})
 target_link_libraries(probe-f PRIVATE OpenMP::OpenMP_Fortran)
 install(TARGETS report DESTINATION lib)
 CMAKE
-"$KEZ_HOME/bin/kez_runtime" create-toolchain "$output/toolchain" --system "$KEZ_SYSTEM" \
-    --compiler-kind clang --compiler-prefix "$compiler" --cxx-runtime-root "$runtime"
 cmake -S "$output/source" -B "$output/build" -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$output/install" -DCMAKE_INSTALL_RPATH="$output/install/lib" \
-    -DCMAKE_C_COMPILER="$output/toolchain/bin/cc" \
-    -DCMAKE_CXX_COMPILER="$output/toolchain/bin/c++" \
-    -DCMAKE_Fortran_COMPILER="$output/toolchain/bin/fc" -DGCC_BRIDGE="$output/libgcc-bridge.a"
+    -DCMAKE_C_COMPILER="$compiler/bin/clang" \
+    -DCMAKE_CXX_COMPILER="$compiler/bin/clang++" \
+    -DCMAKE_Fortran_COMPILER="$compiler/bin/flang" -DGCC_BRIDGE="$output/libgcc-bridge.a"
 cmake --build "$output/build" --parallel 4
 cmake --install "$output/build"
 "$KEZ_HOME/bin/kez_runtime" finalize "$output/install" --system "$KEZ_SYSTEM" \

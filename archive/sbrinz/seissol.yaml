@@ -487,6 +487,9 @@ kez:
         build:
             configurations:
                 options:
+                    - name: prefix-path
+                      enabled: true
+                      enabled_value: ${zlib.prefix};${zstd.prefix}
                     - name: targets
                       description: "Target backends compiled into clang. NVPTX is mandatory for AdaptiveCpp to compile SYCL kernels to NVIDIA GPUs; add
                           the host target (X86 or AArch64) matching the machine.\n"

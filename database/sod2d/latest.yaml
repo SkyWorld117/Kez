@@ -58,3 +58,4 @@ recipe:
             - target: install
 
     properties:
+        fortran_modules: ${mpi.mod}/mpi.mod;${hdf5.include}/hdf5.mod

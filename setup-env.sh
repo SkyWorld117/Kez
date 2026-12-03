@@ -78,6 +78,10 @@ _kez_setup_environment() {
     KEZ_NJOBS=$(yq -r '.settings.max_n_jobs_for_build' "${KEZ_WORKDIR}/config.yaml") || return 1
     export KEZ_NPROC KEZ_NJOBS
 
+    source "${KEZ_HOME}/scripts/external_compilers.sh" || return 1
+    _kez_setup_compilers || return 1
+    unset -f _kez_setup_compilers
+
     modulefiles="${KEZ_WORKDIR}/$(yq -r '.paths.modulefiles' "${KEZ_HOME}/manifest.yaml")" || return 1
     mkdir -p "${modulefiles}" || return 1
     if [[ ":${MODULEPATH:-}:" != *":${modulefiles}:"* ]]; then
@@ -86,9 +90,9 @@ _kez_setup_environment() {
 }
 
 if _kez_setup_environment; then
-    unset -f _kez_setup_environment colored_print info warning error success
+    unset -f _kez_setup_environment _kez_setup_compilers colored_print info warning error success
 else
     if declare -F error >/dev/null; then error "Kez environment setup failed."; fi
-    unset -f _kez_setup_environment colored_print info warning error success
+    unset -f _kez_setup_environment _kez_setup_compilers colored_print info warning error success
     return 1 2>/dev/null || exit 1
 fi

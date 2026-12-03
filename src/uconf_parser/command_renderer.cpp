@@ -4,7 +4,6 @@
  */
 
 #include <algorithm>
-#include <cstdlib>
 #include <database/patch_rules.hpp>
 #include <filesystem>
 #include <optional>
@@ -65,6 +64,34 @@ namespace {
         return join(options);
     }
 
+    /** @brief Check declared Fortran module interfaces with this configuration's driver. */
+    void append_fortran_check(const BuildConfiguration& configuration,
+                              UserConfigParserContext& context,
+                              std::vector<std::string>& commands) {
+        const auto package = parser_package_config(context, context.current_package);
+        if (!find_property(*package, "fortran_modules")) return;
+        std::string compiler;
+        for (const auto& option : configuration.options) {
+            if (option.name != "fortran-compiler") continue;
+            const auto state = context.option_values.find(&option);
+            if (state != context.option_values.end())
+                compiler = resolve_parser_scalar(get_selected_option_value(state->second), context);
+        }
+        if (compiler.empty()) return;
+        const auto modules =
+            resolve_parser_scalar("${" + context.current_package + ".fortran_modules}", context);
+        if (modules.empty()) return;
+        std::string command =
+            shell_single_quote((context.settings.kez_home / "bin/kez_runtime").string()) +
+            " check-fortran " + shell_single_quote(compiler);
+        for (const auto& module : split(modules, ';')) {
+            if (trim(module).empty())
+                user_config_error("fortran_modules contains an empty module path");
+            command += " --module " + shell_single_quote(trim(module));
+        }
+        commands.push_back(std::move(command));
+    }
+
     void append_configuration_commands(const BuildConfiguration& configuration, Toolchain toolchain,
                                        const std::string& command, UserConfigParserContext& context,
                                        std::vector<std::string>& commands) {
@@ -77,26 +104,25 @@ namespace {
             return;
         }
 
-        std::vector<std::pair<std::string, std::optional<std::string>>> previous_values;
+        // Capture the worker's current environment, after interactive toolchain
+        // cleanup and preprocessing, rather than the CLI's inherited values.
+        std::vector<std::pair<std::string, std::string>> saved_values;
         for (const EnvironmentVariable& variable : configuration.environment) {
             const auto parsed = context.environment_values.find(&variable);
-            if (parsed == context.environment_values.end() || parsed->second.empty()) {
-                continue;
-            }
-            const char* previous = std::getenv(variable.name.c_str());
-            previous_values.emplace_back(variable.name, previous == nullptr
-                                                            ? std::nullopt
-                                                            : std::optional<std::string>(previous));
-            commands.push_back("export " + variable.name + "=" +
+            if (parsed == context.environment_values.end() || parsed->second.empty()) continue;
+            const auto saved = "kez_build_saved_" + std::to_string(commands.size());
+            saved_values.emplace_back(variable.name, saved);
+            commands.push_back("if [[ ${" + variable.name + "+x} ]]; then " + saved + "=\"${" +
+                               variable.name + "}\"; " + saved + "_set=1; else " + saved +
+                               "_set=0; fi; export " + variable.name + "=" +
                                shell_double_quote(resolve_parser_scalar(parsed->second, context)));
         }
+        append_fortran_check(configuration, context, commands);
         commands.push_back(resolved_command);
-        for (const auto& [name, previous] : previous_values) {
-            if (!previous.has_value()) {
-                commands.push_back("unset " + name);
-            } else {
-                commands.push_back("export " + name + "=" + shell_single_quote(*previous));
-            }
+        for (const auto& [name, saved] : saved_values) {
+            commands.push_back("if [[ $" + saved + "_set == 1 ]]; then export " + name + "=\"${" +
+                               saved + "}\"; else unset " + name + "; fi; unset " + saved + ' ' +
+                               saved + "_set");
         }
     }
 
@@ -174,7 +200,14 @@ namespace {
             return;
         }
         const auto& settings = context.settings;
-        bool vendor          = package.database_config->type == PackageType::Vendor;
+        if (package.database_config->name == "cuda") {
+            commands.push_back(
+                shell_single_quote((settings.kez_home / "bin/kez_runtime").string()) +
+                " configure-cuda " +
+                shell_single_quote(parser_package_prefix(package.requested_name, context)) +
+                " --system " + shell_single_quote(settings.system_prefix.string()));
+        }
+        bool vendor = package.database_config->type == PackageType::Vendor;
         if (const auto policy = find_property(*package.database_config, "runtime_policy")) {
             const auto value = std::get_if<std::string>(&policy->data);
             if (!value || *value != "vendor") user_config_error("runtime_policy must be vendor");
@@ -206,6 +239,25 @@ namespace {
             : package.requested_name == context.runtime_package
                 ? std::filesystem::path(parser_package_prefix(package.requested_name, context))
                 : parser_cxx_runtime(context);
+        std::string compiler_kind;
+        std::string compiler_prefix;
+        if (find_property(*package.database_config, "runtime_kind")) {
+            compiler_kind =
+                resolve_parser_scalar("${" + package.requested_name + ".runtime_kind}", context);
+            compiler_prefix = parser_package_prefix(package.requested_name, context);
+        } else if (package.database_config->name == "intel-oneapi" ||
+                   package.database_config->name == "nvhpc") {
+            const auto name = package.database_config->name + "-compilers";
+            compiler_kind   = resolve_parser_scalar("${" + name + ".runtime_kind}", context);
+            compiler_prefix = resolve_parser_scalar("${" + name + ".prefix}", context);
+        }
+        if (!compiler_kind.empty())
+            commands.push_back(
+                shell_single_quote((settings.kez_home / "bin/kez_runtime").string()) +
+                " configure-compiler " + shell_single_quote(compiler_prefix) + " --system " +
+                shell_single_quote(settings.system_prefix.string()) + " --compiler-kind " +
+                shell_single_quote(compiler_kind) + " --cxx-runtime-root " +
+                shell_single_quote(cxx.string()));
         command += " --cxx-runtime-root " + shell_single_quote(cxx.string());
         if (!vendor && package.database_config->type != PackageType::Compiler &&
             !parser_runtime_build_input(context))
@@ -267,15 +319,7 @@ namespace {
                                shell_single_quote(settings.install_prefix.string()) + " --system " +
                                shell_single_quote(settings.system_prefix.string()) +
                                " --cxx-runtime-root " + shell_single_quote(runtime.string()));
-        const auto kind = parser_compiler_kind(context);
-        if (kind.empty()) return;
-        commands.push_back(
-            helper + " create-toolchain " +
-            shell_single_quote(parser_compiler_wrapper(context).string()) + " --system " +
-            shell_single_quote(settings.system_prefix.string()) + " --compiler-kind " +
-            shell_single_quote(kind) + " --compiler-prefix " +
-            shell_single_quote(resolve_parser_scalar("${compiler.prefix}", context)) +
-            " --cxx-runtime-root " + shell_single_quote(runtime.string()));
+        commands.push_back("export KEZ_CXX_RUNTIME=" + shell_single_quote(runtime.string()));
     }
 
 }  // namespace
@@ -339,6 +383,25 @@ RenderedPackageCommands generate_package_commands(const ParsedUserPackage& packa
     }
 
     const Build& build = *package.transformed_build;
+    if (find_property(*package.database_config, "fortran_modules") &&
+        !resolve_parser_scalar("${" + package.requested_name + ".fortran_modules}", context)
+             .empty()) {
+        const auto has_driver = [&](const BuildConfiguration& configuration) {
+            return std::any_of(configuration.options.begin(), configuration.options.end(),
+                               [&](const auto& option) {
+                                   const auto state = context.option_values.find(&option);
+                                   return option.name == "fortran-compiler" &&
+                                          state != context.option_values.end() &&
+                                          !get_selected_option_value(state->second).empty();
+                               });
+        };
+        bool configured = build.configurations && has_driver(*build.configurations);
+        for (const auto& stage : build.stages)
+            configured = configured || (stage.configurations && has_driver(*stage.configurations));
+        if (!configured)
+            user_config_error("fortran_modules requires a nonempty fortran-compiler option in '" +
+                              package.requested_name + "'");
+    }
     if (build.preprocessing.has_value()) {
         commands.push_back(resolve_parser_scalar(*build.preprocessing, context));
     }

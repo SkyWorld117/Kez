@@ -320,13 +320,19 @@ Usage: kez compiler <load|unload|list|which|remove> [name]
 
 | Subcommand | Description |
 |---|---|
-| `load NAME` | Load a compiler (sets `CC`, `CXX`, `FC` and adds its `bin/` to `PATH`) |
-| `unload` | Unload the current compiler |
+| `load NAME [--gcc-runtime CHOICE]` | Expose compiler drivers through `CC`, `CXX`, available `FC` and PATH; optionally select the GNU runtime |
+| `unload` | Restore the previous compiler variables and paths |
 | `list` | List installed compilers |
 | `which` | Show the currently loaded compiler |
 | `remove NAME` | Remove a compiler and its module file |
 
-Only one compiler can be loaded at a time.
+Only one compiler can be loaded at a time. `--gcc-runtime` accepts `auto`,
+`system`, `gcc@VERSION`, or an absolute installed GCC prefix. The choice applies
+to compilation and CUDA host links; it does not change the compiler installation.
+
+Installed vendor compiler suites can also be loaded by their environment name.
+The exposed drivers apply the private runtime policy to linked outputs in
+ordinary projects. See [External Builds](external-builds.md).
 
 ---
 
@@ -339,7 +345,10 @@ Usage: kez mpi <load|unload|list|which|remove> [name]
 ```
 
 Same interface as `kez compiler`, but for MPI implementations.
-Only one MPI can be loaded at a time.
+Only one MPI can be loaded at a time. MPI selection is independent of the plain
+compiler: `MPICC`, `MPICXX` and available `MPIFC` expose the original MPI compiler drivers
+using the selected installation's recorded compiler bindings. Compiler
+load/unload does not change those bindings.
 
 **Subcommands:**
 
@@ -355,18 +364,25 @@ Only one MPI can be loaded at a time.
 
 ### `kez vendor`
 
-List or remove installed vendor environments.
+Manage vendor environments independently of the compiler and MPI selection.
 
 ```
-Usage: kez vendor <list|remove> [name]
+Usage: kez vendor <load|unload|list|which|remove> [name]
 ```
 
 **Subcommands:**
 
 | Subcommand | Description |
 |---|---|
+| `load NAME` | Load vendor paths and SDK bindings; CUDA configures and selects the original NVCC |
+| `unload` | Restore the previous SDK settings without changing the compiler |
+| `which` | Show the currently loaded vendor environment |
 | `list` | List installed vendor environments |
 | `remove NAME` | Remove a vendor environment and its module file |
+
+One vendor environment can be loaded at a time. For example, use
+`kez vendor load cuda-13.3` for CUDA and `kez compiler load gcc-16.2.0`
+independently for the project's C/C++ compiler.
 
 ---
 

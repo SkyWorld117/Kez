@@ -150,11 +150,18 @@ paths:
         const std::vector<std::string> compilers =
             completion_suggestions(3, {"kez", "compiler", "load", ""});
         EXPECT_TRUE(has(compilers, "gcc-14"));
+        EXPECT_TRUE(has(compilers, "--gcc-runtime"));
+        const auto runtimes =
+            completion_suggestions(5, {"kez", "compiler", "load", "llvm-21", "--gcc-runtime", ""});
+        EXPECT_TRUE(has(runtimes, "system"));
+        EXPECT_TRUE(has(runtimes, "gcc@14"));
         const std::vector<std::string> mpis = completion_suggestions(3, {"kez", "mpi", "load", ""});
         EXPECT_TRUE(has(mpis, "openmpi-5-gcc-14"));
         const std::vector<std::string> vendors =
             completion_suggestions(3, {"kez", "vendor", "remove", ""});
         EXPECT_TRUE(has(vendors, "cuda-12.8"));
+        EXPECT_TRUE(has(completion_suggestions(2, {"kez", "vendor", ""}), "load"));
+        EXPECT_TRUE(has(completion_suggestions(3, {"kez", "vendor", "load", ""}), "cuda-12.8"));
 
         const std::vector<std::string> factories =
             completion_suggestions(3, {"kez", "factory", "enter", ""});

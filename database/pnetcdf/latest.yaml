@@ -56,6 +56,11 @@ recipe:
             - target: install
 
     properties:
+        fortran_modules:
+            default: ''
+            conditions:
+                - condition: ${pnetcdf.config.fortran} true
+                  value: ${mpi.mod}/mpi.mod
         lib: ${pnetcdf.prefix}/lib
         libs:
             default: -lpnetcdf

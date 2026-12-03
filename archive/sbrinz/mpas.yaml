@@ -128,7 +128,7 @@ kez:
                             enabled_value: -D_MPI
     pnetcdf:
         description: Parallel netCDF is a parallel I/O library that provides a simple interface for writing and reading scientific data
-        version: 1.15.0
+        version: 1.15.1
         compiler: system
         build:
             configurations:

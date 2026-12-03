@@ -13,7 +13,8 @@ namespace {
     }
 }  // namespace
 
-ProcessResult run_process(const std::vector<std::string>& arguments, bool clean) {
+ProcessResult run_process(const std::vector<std::string>& arguments, bool clean,
+                          const std::filesystem::path& directory) {
     if (arguments.empty()) process_error("Empty runtime subprocess");
     int descriptors[2];
     if (pipe(descriptors) != 0) process_error("Cannot create runtime subprocess pipe");
@@ -30,6 +31,7 @@ ProcessResult run_process(const std::vector<std::string>& arguments, bool clean)
             unsetenv("LD_AUDIT");
         }
         setenv("LC_ALL", "C", 1);
+        if (!directory.empty() && chdir(directory.c_str()) != 0) _exit(126);
         std::vector<char*> argv;
         for (const auto& argument : arguments) argv.push_back(const_cast<char*>(argument.c_str()));
         argv.push_back(nullptr);

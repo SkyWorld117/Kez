@@ -110,7 +110,7 @@ void list_directories(const std::filesystem::path& root, const std::string& head
  * @param value     The value to assign to @p variable.
  */
 void emit_environment_activation(const std::filesystem::path& prefix, const std::string& variable,
-                                 const std::string& value);
+                                 const std::string& value, const std::string& gcc_runtime = {});
 
 /**
  * @brief Emit shell commands that undo an environment activation.

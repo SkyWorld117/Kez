@@ -65,6 +65,11 @@ recipe:
                   default: -j ${KEZ_NPROC}
 
             options:
+                - name: fortran-compiler
+                  enabled_format: ''
+                  enabled_value:
+                      default: ${compiler.fort}
+
                 - name: parallel-model
                   description: >
                       Parallel programming model.
@@ -82,8 +87,8 @@ recipe:
                   description: >
                       Numeric WRF configure stanza.  The default "auto" picks
                       the stanza from the Kez compiler and WRF_BUILD_TYPE:
-                      gfortran -> GNU, ifx -> INTEL oneAPI, ifort -> INTEL
-                      classic, flang -> AMD/LLVM, nvfortran -> PGI.  Set a
+                      GCC -> GNU, Intel oneAPI -> INTEL oneAPI,
+                      AOCC/LLVM -> AMD/LLVM, NVHPC -> PGI.  Set a
                       number from the configure menu only to override that
                       choice.
                   user_configurable: true
@@ -198,15 +203,14 @@ recipe:
             command: |-
                 set -e
                 # Pick the WRF configure stanza from the Kez compiler and build type.
-                fc=$(basename "${compiler.fort}")
+                compiler="${compiler.name}"
                 family=gnu
                 base=32
-                case "$fc" in
-                    gfortran) family=gnu; base=32 ;;
-                    ifx) family=intel; base=76 ;;
-                    ifort) family=intel-classic; base=13 ;;
-                    flang|flang-new) family=flang; base=72 ;;
-                    nvfortran) family=pgi; base=1 ;;
+                case "$compiler" in
+                    gcc) family=gnu; base=32 ;;
+                    intel-oneapi-compilers) family=intel; base=76 ;;
+                    aocc|llvm) family=flang; base=72 ;;
+                    nvhpc-compilers) family=pgi; base=1 ;;
                     *)
                         echo "unsupported WRF compiler: ${compiler.fort}" >&2
                         exit 1
@@ -324,3 +328,6 @@ recipe:
             for f in frame/*.o frame/*.mod; do
                 [ -e "$f" ] && cp -v "$f" "${wrf.prefix}/frame/"
             done
+
+    properties:
+        fortran_modules: ${netcdf.include}/netcdf.mod;${pnetcdf.include}/pnetcdf.mod

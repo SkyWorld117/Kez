@@ -90,3 +90,4 @@ recipe:
         libs:
             default: -lmpi
         include: ${mvapich.prefix}/include
+        mod: ${mvapich.prefix}/include

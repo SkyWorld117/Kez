@@ -7,19 +7,14 @@ kez:
         patches:
             - name: openmp_init.patch
               enabled: true
-            - name: no_write_globalmem.patch
-              enabled: true
-            - name: no_cuda_debug.patch
-              enabled: true
             - name: fast_kernel.patch
-              enabled: true
-            - name: enable_d3q15_fast.patch
-              enabled: false
-            - name: no_properties.patch
               enabled: true
         build:
             configurations:
                 options:
+                    - name: prefix-path
+                      enabled: true
+                      enabled_value: ${mpi.prefix};${cuda.prefix}
                     - name: gpu-backend
                       description: GPU backend (CUDA / HIP_CUDA / HIP_ROCM)
                       enabled: true

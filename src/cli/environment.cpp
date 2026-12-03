@@ -25,10 +25,9 @@ namespace {
     /** @brief Print the usage message for a managed subcommand (compiler/mpi). */
     void managed_help(const std::string& command) {
         INFO("Usage: kez " + command + " <load|unload|list|which|remove> [name]");
+        if (command == "compiler")
+            INFO("  load NAME [--gcc-runtime auto|system|gcc@VERSION|PREFIX]");
     }
-
-    /** @brief Print the usage message for the vendor subcommand. */
-    void vendor_help() { INFO("Usage: kez vendor <list|remove> [name]"); }
 
     /** @brief Create a managed directory, erroring if it already exists. */
     void create_managed_directory(const std::filesystem::path& path,
@@ -116,19 +115,24 @@ namespace {
                     ERROR("A " + singular + " is already loaded: " + current);
                     exit(EXIT_FAILURE);
                 }
-                const std::filesystem::path prefix = root / name;
+                std::filesystem::path prefix = root / name;
+                if (command == "compiler" && !fs_directory(prefix))
+                    prefix = configured_work_path("vendors") / name;
                 if (!fs_directory(prefix)) {
                     ERROR(singular + " does not exist: " + name);
                     exit(EXIT_FAILURE);
                 }
-                emit_environment_activation(prefix, variable, name);
+                emit_environment_activation(prefix, variable, name, parsed.arguments.gcc_runtime);
                 return;
             }
             case ManagedEnvironmentAction::Unload: {
                 const std::string name =
                     get_env_var(variable, "No " + singular + " is currently loaded");
                 validate_path_component(name, singular + " name");
-                emit_environment_deactivation(root / name, variable);
+                auto prefix = root / name;
+                if (command == "compiler" && !fs_directory(prefix))
+                    prefix = configured_work_path("vendors") / name;
+                emit_environment_deactivation(prefix, variable);
                 return;
             }
             case ManagedEnvironmentAction::Remove: {
@@ -215,29 +219,7 @@ void execute_mpi(const CommandArguments& arguments) {
                                 "MPI environments");
 }
 
-/** @brief Dispatch vendor list and remove actions. */
+/** @brief Delegate vendor commands to the same managed-environment workflow. */
 void execute_vendor(const CommandArguments& arguments) {
-    const VendorArgumentsParseResult parsed = parse_vendor_arguments(arguments);
-    if (!parsed.error.empty()) {
-        ERROR(parsed.error);
-        exit(EXIT_FAILURE);
-    }
-    if (parsed.arguments.action == VendorAction::Help) {
-        vendor_help();
-        return;
-    }
-
-    const std::filesystem::path root = configured_work_path("vendors");
-    switch (parsed.arguments.action) {
-        case VendorAction::Help: return;
-        case VendorAction::List: list_directories(root, "vendors"); return;
-        case VendorAction::Remove: {
-            const std::string& name = parsed.arguments.name;
-            validate_path_component(name, "vendor remove name");
-            const std::filesystem::path path = root / name;
-            remove_directory(path, "vendor");
-            remove_modulefile(path);
-            return;
-        }
-    }
+    execute_managed_environment(arguments, "vendor", "vendors", "KEZ_VENDOR", "vendor", "vendors");
 }

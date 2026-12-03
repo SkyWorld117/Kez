@@ -275,6 +275,13 @@ namespace {
                 !parser_is_install_target(package.requested_name, context))
                 continue;
             context.current_package = package.requested_name;
+            if (const auto required = find_property(*package.database_config, "build_compiler")) {
+                const auto name = std::get_if<std::string>(&required->data);
+                if (!name || resolve_parser_scalar("${compiler.name}", context) != *name)
+                    user_config_error("package '" + package.requested_name +
+                                      "' requires build compiler '" +
+                                      (name ? *name : std::string("<invalid>")) + "'");
+            }
             for (const auto& dependency : package.database_config->dependencies) {
                 const auto selected    = context.abstract_packages.find(dependency.name);
                 const std::string name = selected == context.abstract_packages.end()

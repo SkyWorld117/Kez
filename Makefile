@@ -28,6 +28,9 @@ LIB_SOURCES := \
 	$(SRC_DIR)/image/builder.cpp \
 	$(SRC_DIR)/image/system.cpp \
 	$(SRC_DIR)/runtime/compatibility.cpp \
+	$(SRC_DIR)/runtime/compiler.cpp \
+	$(SRC_DIR)/runtime/compiler_wrapper.cpp \
+	$(SRC_DIR)/runtime/native_compiler.cpp \
 	$(SRC_DIR)/runtime/elf_runtime.cpp \
 	$(SRC_DIR)/cmdline_parser/cmdline_parser.cpp \
 	$(SRC_DIR)/cmdline_parser/traverse.cpp \
@@ -70,6 +73,7 @@ LIB_SOURCES := \
 	$(SRC_DIR)/cli/install.cpp \
 	$(SRC_DIR)/cli/packages.cpp \
 	$(SRC_DIR)/cli/cli_utils.cpp \
+	$(SRC_DIR)/cli/compiler.cpp \
 	$(SRC_DIR)/tui/model.cpp \
 	$(SRC_DIR)/tui/theme.cpp \
 	$(SRC_DIR)/tui/presentation.cpp \
@@ -91,6 +95,7 @@ CLI_OBJECTS := $(CLI_SOURCES:$(SRC_DIR)/%.cpp=$(OBJ_DIR)/%.o)
 COMPLETION_SOURCE := $(SRC_DIR)/bash_completion_main.cpp
 COMPLETION_OBJECT := $(OBJ_DIR)/bash_completion_main.o
 TEST_SOURCES := \
+	tests/compiler_test.cpp \
 	tests/image_test.cpp \
 	tests/image_command_test.cpp \
 	tests/runtime_integration_test.cpp \
@@ -132,8 +137,10 @@ test: $(TEST_BINARY) $(RUNTIME_BINARY) $(CLI_BINARY)
 # and embedded installation prefixes have been relocated.
 runtime-tool: $(RUNTIME_BINARY)
 
-$(RUNTIME_BINARY): $(OBJ_DIR)/runtime_main.o $(OBJ_DIR)/runtime/elf_runtime.o $(OBJ_DIR)/runtime/compatibility.o $(OBJ_DIR)/image/system.o $(OBJ_DIR)/utils/process.o $(LDLIBS) | $(BIN_DIR)
-	$(CXX) $(CXXFLAGS) $^ -static -o $@
+$(RUNTIME_BINARY): $(OBJ_DIR)/runtime_main.o $(filter $(OBJ_DIR)/runtime/%,$(LIB_OBJECTS)) \
+                  $(OBJ_DIR)/image/system.o $(OBJ_DIR)/utils/process.o $(LDLIBS) | $(BIN_DIR)
+	$(CXX) $(CXXFLAGS) $^ -static -o $@.tmp
+	mv -f $@.tmp $@
 
 $(LIBRARY): $(LIB_OBJECTS) | $(LIB_DIR)
 	$(RM) $@

@@ -1,7 +1,6 @@
 /** @file compatibility.cpp
- * @brief Static image preflight, runtime identities and private compiler wrappers.
+ * @brief Static image preflight, runtime identities and Fortran module checks.
  */
-#include <elf.h>
 #include <fcntl.h>
 #include <sys/file.h>
 #include <sys/stat.h>
@@ -20,6 +19,7 @@
 #include <runtime/elf_runtime.hpp>
 #include <sstream>
 #include <utils/colored_io.hpp>
+#include <utils/process.hpp>
 
 namespace fs = std::filesystem;
 namespace {
@@ -73,13 +73,6 @@ namespace {
         return parts;
     }
 
-    std::string quote(const std::string& value) {
-        std::string result = "'";
-        for (char character : value)
-            result += character == '\'' ? "'\\''" : std::string(1, character);
-        return result + "'";
-    }
-
     void write_file(const fs::path& path, const std::string& contents, bool executable = false) {
         const auto temporary = fs::path(path.string() + ".tmp-" + std::to_string(getpid()));
         std::ofstream output(temporary);
@@ -120,19 +113,6 @@ namespace {
         return result.str();
     }
 
-    void symlink(const fs::path& target, const fs::path& path) {
-        std::error_code error;
-        if (fs::is_symlink(path, error)) {
-            const auto previous = fs::read_symlink(path, error);
-            if (error) fail("Cannot inspect sysroot link: " + error.message());
-            if (previous == target) return;
-            fs::remove(path, error);
-            if (error) fail("Cannot replace sysroot link: " + error.message());
-        }
-        fs::create_directory_symlink(target, path, error);
-        if (error) fail("Cannot configure sysroot: " + error.message());
-    }
-
     std::string base_identity(const fs::path& system) {
         const auto contract = system / "share/kez/compatibility.conf";
         std::error_code error;
@@ -143,48 +123,6 @@ namespace {
         return "unversioned:" + elf_identity(system / "lib/libc.so.6");
     }
 
-    /** @brief Locate flat and target-specific native compiler runtime libraries.
-     * LLVM's per-target installation puts libomp under lib/<triple>. Inspect
-     * ELF metadata instead of guessing triples or executing a driver at every
-     * compiler invocation. Foreign toolchain assets never enter native RPATHs.
-     */
-    std::vector<fs::path> compiler_library_directories(const fs::path& compiler,
-                                                       const fs::path& system) {
-        const auto native = read_runtime_elf(runtime_loader(system));
-        std::vector<fs::path> result;
-        std::error_code error;
-        for (const char* name : {"lib", "lib64"}) {
-            const auto root = compiler / name;
-            if (!fs::is_directory(root, error)) continue;
-            result.push_back(root);
-            fs::directory_iterator directories(root, error), end;
-            if (error) fail("Cannot inspect compiler libraries: " + error.message());
-            while (directories != end) {
-                const auto path = directories->path();
-                if (directories->is_directory(error) && !directories->is_symlink(error)) {
-                    fs::directory_iterator files(path, error);
-                    if (error) fail("Cannot inspect compiler libraries: " + error.message());
-                    while (files != end) {
-                        if (files->is_regular_file(error)) {
-                            const auto info = read_runtime_elf(files->path());
-                            if (info.elf && info.type == ET_DYN && !info.soname.empty() &&
-                                info.elf_class == native.elf_class &&
-                                info.machine == native.machine) {
-                                result.push_back(path);
-                                break;
-                            }
-                        }
-                        files.increment(error);
-                        if (error) fail("Cannot inspect compiler libraries: " + error.message());
-                    }
-                }
-                directories.increment(error);
-                if (error) fail("Cannot inspect compiler libraries: " + error.message());
-            }
-        }
-        std::sort(result.begin(), result.end());
-        return result;
-    }
 }  // namespace
 
 void check_runtime_platform(const fs::path& system) {
@@ -226,6 +164,13 @@ void check_runtime_platform(const fs::path& system) {
     required(contract, "image_id");
 }
 
+fs::path recorded_cxx_runtime(const fs::path& profile) {
+    std::error_code error;
+    const auto path = profile / ".kez-runtime-identity";
+    if (!fs::is_regular_file(path, error)) return {};
+    return compatibility_path(required(read_values(path), "cxx_runtime"));
+}
+
 void runtime_profile_identity(const fs::path& profile, const fs::path& system,
                               const fs::path& cxx_runtime, bool record, bool replace) {
     const auto path = profile / ".kez-runtime-identity";
@@ -257,19 +202,81 @@ void runtime_profile_identity(const fs::path& profile, const fs::path& system,
     if (descriptor >= 0) close(descriptor);
 }
 
+void check_fortran_modules(const fs::path& compiler, const std::vector<fs::path>& modules) {
+    if (modules.empty()) fail("Fortran compatibility check requires at least one module");
+    std::vector<fs::path> paths;
+    for (const auto& module : modules) {
+        const auto path   = compatibility_path(module);
+        const auto name   = module.stem().string();
+        const auto letter = [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); };
+        if (module.extension() != ".mod" || name.empty() || !letter(name[0]) ||
+            !std::all_of(name.begin(), name.end(),
+                         [&](char c) { return letter(c) || (c >= '0' && c <= '9') || c == '_'; }))
+            fail("Invalid Fortran module path: " + module.string());
+        std::error_code error;
+        if (!fs::is_regular_file(path, error))
+            fail("Missing Fortran dependency module: " + module.string());
+        // Preserve the exported name when the module is a symlink into another package.
+        paths.push_back(fs::absolute(module, error));
+        if (error) fail("Cannot resolve Fortran module path: " + error.message());
+    }
+    std::error_code error;
+    const auto temporary_root = fs::temp_directory_path(error);
+    if (error) fail("Cannot find temporary directory: " + error.message());
+    std::string temporary = (temporary_root / "kez-fortran-XXXXXX").string();
+    if (!mkdtemp(temporary.data())) fail("Cannot create Fortran compatibility directory");
+    const fs::path directory = temporary;
+    const auto source        = directory / "probe.f90";
+    std::string failure;
+    for (const auto& module : paths) {
+        write_file(source, "program kez_module_probe\n  use " + module.stem().string() +
+                               ", only:\nend program\n");
+        std::vector<std::string> command = {compiler.string(),
+                                            "-c",
+                                            source.string(),
+                                            "-o",
+                                            (directory / "probe.o").string(),
+                                            "-I" + module.parent_path().string()};
+        for (const auto& other : paths)
+            if (other.parent_path() != module.parent_path())
+                command.push_back("-I" + other.parent_path().string());
+        const auto result = run_process(command, false, directory);
+        if (result.status != 0) {
+            failure = "Fortran module is incompatible with " + compiler.string() + ": " +
+                      module.string() + "\n" + result.output;
+            break;
+        }
+    }
+    fs::remove_all(directory, error);
+    if (error) fail("Cannot remove Fortran compatibility directory: " + error.message());
+    if (!failure.empty()) fail(failure);
+}
+
 int run_compatibility_cli(const std::vector<std::string>& arguments) {
-    if (arguments.empty() ||
-        (arguments[0] != "preflight" && arguments[0] != "check-profile" &&
-         arguments[0] != "create-toolchain" && arguments[0] != "materialize-python"))
+    if (!arguments.empty() && arguments[0] == "check-fortran") {
+        if (arguments.size() < 4) fail("check-fortran requires a compiler and --module FILE");
+        std::vector<fs::path> modules;
+        for (std::size_t index = 2; index < arguments.size(); index += 2) {
+            if (arguments[index] != "--module" || index + 1 == arguments.size())
+                fail("Invalid check-fortran option: " + arguments[index]);
+            modules.emplace_back(arguments[index + 1]);
+        }
+        // MPI and compiler drivers can dispatch by argv[0]; retain their alias.
+        std::error_code error;
+        const auto compiler = fs::absolute(arguments[1], error).lexically_normal();
+        if (error) fail("Cannot resolve Fortran compiler: " + error.message());
+        check_fortran_modules(compiler, modules);
+        return 0;
+    }
+    if (arguments.empty() || (arguments[0] != "preflight" && arguments[0] != "check-profile" &&
+                              arguments[0] != "materialize-python"))
         return -1;
     if (arguments.size() < 2) fail("Compatibility command requires a prefix");
     const auto prefix = compatibility_path(arguments[1]);
     std::map<std::string, std::string> options;
     for (std::size_t index = 2; index < arguments.size(); index += 2) {
         const auto& key = arguments[index];
-        if ((key != "--system" && key != "--compiler-kind" && key != "--compiler-prefix" &&
-             key != "--cxx-runtime-root") ||
-            index + 1 == arguments.size())
+        if ((key != "--system" && key != "--cxx-runtime-root") || index + 1 == arguments.size())
             fail("Invalid compatibility option: " + key);
         options[key] = arguments[index + 1];
     }
@@ -317,86 +324,5 @@ int run_compatibility_cli(const std::vector<std::string>& arguments) {
         runtime_profile_identity(prefix, system, cxx, false);
         return 0;
     }
-    const auto kind = required(options, "--compiler-kind");
-    if (kind != "nvhpc" && kind != "intel" && kind != "gnu" && kind != "clang")
-        fail("Unsupported compiler kind: " + kind);
-    const auto compiler = compatibility_path(required(options, "--compiler-prefix"));
-    const auto& gnu     = system;
-    const auto cxx_root = cxx.empty() ? system : cxx;
-    const auto clang_libraries =
-        kind == "clang" ? compiler_library_directories(compiler, system) : std::vector<fs::path> {};
-    std::error_code error;
-    fs::create_directories(prefix / "bin", error);
-    fs::create_directories(prefix / "sysroot", error);
-    if (error) fail("Cannot create compiler profile: " + error.message());
-    const int lock = open((prefix / ".kez-toolchain.lock").c_str(), O_CREAT | O_RDWR, 0600);
-    if (lock < 0 || flock(lock, LOCK_EX) != 0) fail("Cannot lock compiler profile");
-    symlink(system, prefix / "sysroot/usr");
-    symlink(system / "lib", prefix / "sysroot/lib");
-    symlink(system / "lib64", prefix / "sysroot/lib64");
-    write_file(prefix / "nvhpc.rc",
-               "set DEFLIBDIR=" + system.string() + "/lib;\nset DEFSTDOBJDIR=" + system.string() +
-                   "/lib;\nset LDSO=" + runtime_loader(system).string() + ";\n");
-    const std::array<std::string, 3> tools =
-        kind == "nvhpc"   ? std::array<std::string, 3> {"nvc", "nvc++", "nvfortran"}
-        : kind == "intel" ? std::array<std::string, 3> {"icx", "icpx", "ifx"}
-        : kind == "clang" ? std::array<std::string, 3> {"clang", "clang++", "flang"}
-                          : std::array<std::string, 3> {"gcc", "g++", "gfortran"};
-    const std::array<std::string, 3> names = {"cc", "c++", "fc"};
-    unsigned int available                 = 0;
-    for (unsigned int index = 0; index < tools.size(); ++index) {
-        const auto tool = compiler / "bin" / tools[index];
-        if (!fs::is_regular_file(tool, error)) {
-            // A C/C++-only SDK or GNU installation remains usable. A project
-            // requiring an absent language gets no misleading stale wrapper.
-            fs::remove(prefix / "bin" / names[index], error);
-            continue;
-        }
-        ++available;
-        std::string script = "#!/bin/sh\nset -eu\n";
-        if (kind == "nvhpc")
-            script += "export NVLOCALRC=" + quote((prefix / "nvhpc.rc").string()) + "\n";
-        script +=
-            "kez_link=yes\nkez_pin=yes\nfor kez_argument do\n"
-            "  case $kez_argument in\n"
-            "    "
-            "-c|-E|-S|-fsyntax-only|-M|-MM|--version|-V|-dump*|-print-*|-nostdlib|-nostartfiles|-"
-            "nodefaultlibs|-r) kez_link=no ;;\n"
-            "    -static|-static-pie) kez_pin=no ;;\n"
-            "  esac\ndone\nif [ \"$kez_link\" = yes ]; then\n"
-            "  if [ \"$kez_pin\" = yes ]; then\n"
-            "    set -- -Wl,--push-state,--no-as-needed -lstdc++ -lgcc_s -Wl,--pop-state \"$@\"\n"
-            "  fi\n  set -- " +
-            quote("-L" + (cxx_root / "lib64").string()) + " " +
-            quote("-Wl,-rpath," + (cxx_root / "lib64").string()) + " " +
-            quote("-Wl,--dynamic-linker," + runtime_loader(system).string()) + " " +
-            quote("-Wl,-rpath," + (system / "lib").string()) + " " +
-            quote("-Wl,-rpath," + (system / "lib64").string());
-        if (kind != "gnu") script += " " + quote("-Wl,-rpath," + (compiler / "lib").string());
-        for (const auto& directory : clang_libraries)
-            script += " " + quote("-Wl,-rpath," + directory.string());
-        if (kind == "clang") script += " -fuse-ld=bfd";
-        script += " \"$@\"\nfi\n";
-        script += "exec " + quote(tool.string());
-        if (kind == "nvhpc" || kind == "clang" || (kind == "intel" && index != 2))
-            script += " " + quote("--gcc-toolchain=" + gnu.string());
-        if (kind == "clang" || (kind == "intel" && index != 2))
-            script += " " + quote("--sysroot=" + (prefix / "sysroot").string());
-        // Vendor Clang may default to LLD, which interprets glibc's absolute
-        // linker-script paths relative to the synthetic sysroot. Use the private
-        // GNU linker, consistently with the bootstrap toolchain.
-        if (kind == "clang") script += " " + quote("-B" + (system / "bin").string());
-        if (kind == "intel" && index == 2)
-            script += " " + quote("-gcc-name=" + (gnu / "bin/gcc").string());
-        // Clang otherwise promotes -I/usr/include ahead of its private sysroot.
-        // Late fallback preserves the C++ headers' include_next ordering too.
-        // GNU/NVHPC already classify this standard directory correctly.
-        if ((kind == "clang" || kind == "intel") && index != 2)
-            script += " -idirafter /usr/include";
-        script += " \"$@\"\n";
-        write_file(prefix / "bin" / names[index], script, true);
-    }
-    if (!available) fail("No compiler drivers found under " + compiler.string());
-    close(lock);
     return 0;
 }

@@ -82,6 +82,12 @@ settings:
 
 `default_compiler` specifies the default compiler to use when building packages. It can be set to `system` or a specific compiler in the `compilers` environment in the format of `<vendor>@<version>`. For example, if you have a GCC 11.4.0 installed in the `compilers` environment, you can set it to `gcc@11.4.0`.
 
+After initialization, this selection also supplies compiler defaults for ordinary
+projects outside the database. Setup exports standard compiler variables and
+exposes drivers that apply the private runtime policy automatically. See
+[External Builds](external-builds.md); project-specific runtime scripts are
+unnecessary when using these drivers.
+
 `tui` controls the [terminal interface](tui.md). The default `kez` theme is Kez Dark
 with yellow highlights; `kez-light` uses light backgrounds and red highlights.
 Set `background: false` to use the terminal's own background. These preferences can

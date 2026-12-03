@@ -122,5 +122,6 @@ recipe:
             - target: install
 
     properties:
+        fortran_modules: ${mpi.mod}/mpi.mod;${json-fortran.include}/json_module.mod
         lib: ${neko.prefix}/lib
         include: ${neko.prefix}/include

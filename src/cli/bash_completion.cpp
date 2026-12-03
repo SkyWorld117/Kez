@@ -151,22 +151,21 @@ namespace {
             return {"load", "unload", "list", "which", "remove", "-h", "--help"};
         }
         const std::string action = word_at(words, 2);
+        if (path_name == "compilers" && action == "load") {
+            if (word_at(words, current_word_index - 1) == "--gcc-runtime") {
+                std::vector<std::string> result = {"auto", "system"};
+                for (const auto& name : configured_directories("compilers"))
+                    if (name.rfind("gcc-", 0) == 0) result.push_back("gcc@" + name.substr(4));
+                append(result, filesystem_entries(word_at(words, current_word_index)));
+                return result;
+            }
+            if (current_word_index > 3 && !contains(words, "--gcc-runtime"))
+                return {"--gcc-runtime"};
+        }
         if (current_word_index == 3 && (action == "load" || action == "remove")) {
             std::vector<std::string> result = help_options();
             append(result, configured_directories(path_name));
-            return result;
-        }
-        return {};
-    }
-
-    std::vector<std::string> vendor_suggestions(int current_word_index,
-                                                const std::vector<std::string>& words) {
-        if (current_word_index == 2) {
-            return {"list", "remove", "-h", "--help"};
-        }
-        if (current_word_index == 3 && word_at(words, 2) == "remove") {
-            std::vector<std::string> result = help_options();
-            append(result, configured_directories("vendors"));
+            if (path_name == "compilers" && action == "load") result.push_back("--gcc-runtime");
             return result;
         }
         return {};
@@ -371,7 +370,7 @@ namespace {
             return managed_environment_suggestions(current_word_index, words, "mpis");
         }
         if (command == "vendor") {
-            return vendor_suggestions(current_word_index, words);
+            return managed_environment_suggestions(current_word_index, words, "vendors");
         }
         if (command == "factory") {
             return factory_suggestions(current_word_index, words);

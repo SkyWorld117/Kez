@@ -7,6 +7,9 @@ kez:
         build:
             configurations:
                 options:
+                    - name: prefix-path
+                      enabled: true
+                      enabled_value: ${mpi.prefix};${hdf5.prefix}
                     - name: gpu
                       enabled: true
                       enabled_value: ON
@@ -68,6 +71,9 @@ kez:
         build:
             configurations:
                 options:
+                    - name: prefix-path
+                      enabled: true
+                      enabled_value: ${mpi.prefix};${zlib.prefix}
                     - name: shared
                       description: Build shared libraries
                       enabled: true

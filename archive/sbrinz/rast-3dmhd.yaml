@@ -2,7 +2,7 @@
 kez:
     rast-3dmhd:
         description: "Rast-3DMHD - a GPU-accelerated 3D magnetohydrodynamics (MHD) solver.\n"
-        version: main@/home/zyi/Kez/workspace/Rast-3dmhd
+        version: main
         compiler: system
         build:
             stages:

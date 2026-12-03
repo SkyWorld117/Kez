@@ -425,31 +425,37 @@ ManagedEnvironmentArgumentsParseResult parse_managed_environment_arguments(
         parse_no_arguments(arguments, command + " unload", result.error);
     } else if (action == "load") {
         result.arguments.action = ManagedEnvironmentAction::Load;
-        parse_exact_name(arguments, command + " load", result.arguments.name, result.error);
+        if (command != "compiler")
+            parse_exact_name(arguments, command + " load", result.arguments.name, result.error);
+        else {
+            for (std::size_t i = 1; i < arguments.size(); ++i) {
+                const auto& argument = arguments[i];
+                if (argument == "--gcc-runtime") {
+                    if (++i == arguments.size() || !result.arguments.gcc_runtime.empty() ||
+                        arguments[i].empty() || arguments[i].rfind("--", 0) == 0) {
+                        result.error = "compiler load requires one --gcc-runtime value";
+                        break;
+                    }
+                    result.arguments.gcc_runtime = arguments[i];
+                } else if (argument.rfind("--gcc-runtime=", 0) == 0 &&
+                           result.arguments.gcc_runtime.empty()) {
+                    result.arguments.gcc_runtime = argument.substr(14);
+                    if (result.arguments.gcc_runtime.empty()) result.error = "Empty GCC runtime";
+                } else if (!argument.empty() && argument[0] != '-' && result.arguments.name.empty())
+                    result.arguments.name = argument;
+                else {
+                    result.error = "Unexpected compiler load argument: " + argument;
+                    break;
+                }
+            }
+            if (result.error.empty() && result.arguments.name.empty())
+                result.error = "compiler load requires a compiler name";
+        }
     } else if (action == "remove") {
         result.arguments.action = ManagedEnvironmentAction::Remove;
         parse_exact_name(arguments, command + " remove", result.arguments.name, result.error);
     } else {
         result.error = "Unknown " + command + " command: " + action;
-    }
-    return result;
-}
-
-VendorArgumentsParseResult parse_vendor_arguments(const CommandArguments& arguments) {
-    VendorArgumentsParseResult result;
-    if (arguments.empty() || arguments.front() == "-h" || arguments.front() == "--help") {
-        return result;
-    }
-
-    const std::string& action = arguments.front();
-    if (action == "list") {
-        result.arguments.action = VendorAction::List;
-        parse_no_arguments(arguments, "vendor list", result.error);
-    } else if (action == "remove") {
-        result.arguments.action = VendorAction::Remove;
-        parse_exact_name(arguments, "vendor remove", result.arguments.name, result.error);
-    } else {
-        result.error = "Unknown vendor command: " + action;
     }
     return result;
 }

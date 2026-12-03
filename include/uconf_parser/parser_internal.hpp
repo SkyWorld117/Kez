@@ -164,7 +164,7 @@ struct UserConfigParserContext {
     std::filesystem::path cxx_runtime;
     /// GCC dependency that must complete before its runtime consumers execute.
     std::string runtime_package;
-    /// GCC's own prefix; prerequisites and build wrappers stay in this compiler profile.
+    /// GCC's own prefix; its prerequisites share the compiler environment.
     std::filesystem::path runtime_prefix;
     /// Provider build inputs use an existing runtime without binding the consumer.
     std::unordered_set<std::string> runtime_build_inputs;
@@ -313,8 +313,7 @@ std::string resolve_parser_scalar(const std::string& value, UserConfigParserCont
 
 /** @brief Compiler runtime family declared by the selected compiler recipe. */
 std::string parser_compiler_kind(UserConfigParserContext& context);
-/** @brief Environment-local compiler wrapper directory. No vendor installation is modified. */
-std::filesystem::path parser_compiler_wrapper(UserConfigParserContext& context);
+
 /** @brief Resolve GNU runtime dependencies and the bootstrap boundary before rendering. */
 void initialize_parser_runtime(UserConfigParserContext& context);
 /** @brief Whether the current package builds the runtime provider or its prerequisites. */

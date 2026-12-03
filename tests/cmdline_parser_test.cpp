@@ -30,6 +30,7 @@
 #include <string>
 #include <utils/bash_utils.hpp>
 #include <utils/file_utils.hpp>
+#include <utils/process.hpp>
 
 namespace {
 
@@ -340,6 +341,52 @@ kez:
         std::filesystem::remove_all(directory);
     }
 
+    TEST(CommandLineParser, BashExecutorClearsInteractiveSelectionsOnlyInWorkers) {
+        const auto directory = std::filesystem::temp_directory_path() /
+                               ("kez-clean-build-" + std::to_string(getpid()));
+        std::filesystem::remove_all(directory);
+        const auto target = directory / "target", plan = directory / "plan.sh";
+        const auto check = directory / "check.sh";
+        write_file(check, R"SH(
+for key in CC CXX FC F77 F90 CPP MPICC MPICXX MPIFC OMPI_CC OMPI_CXX OMPI_FC MPICH_FC I_MPI_F90 CUDACXX CUDAHOSTCXX CUDA_HOME CUDAToolkit_ROOT NVCC_PREPEND_FLAGS NVCC_APPEND_FLAGS NVCC_CCBIN GCC_EXEC_PREFIX COMPILER_PATH ICXCFG ICPXCFG IFXCFG __INTEL_PRE_CFLAGS __INTEL_POST_CFLAGS __INTEL_PRE_FFLAGS __INTEL_POST_FFLAGS KEZ_COMPILER KEZ_MPI KEZ_VENDOR KEZ_COMPILER_KIND KEZ_CXX_RUNTIME KEZ_VENDOR_SAVED_KEYS; do
+    [[ ! ${!key+x} ]] || exit 51
+done
+[[ :$PATH: == *:"$KEZ_HOME/bin":* && :$PATH: != *:"$2/compiler/bin":* && :$PATH: != *:"$2/mpi/bin":* && :$PATH: != *:"$2/sdk/bin":* ]] || exit 52
+[[ -n $KEZ_SYSTEM && $CMAKE_PREFIX_PATH == "$KEZ_SYSTEM" && $PKG_CONFIG_PATH == "$KEZ_SYSTEM/lib/pkgconfig:$KEZ_SYSTEM/lib64/pkgconfig:$KEZ_SYSTEM/share/pkgconfig" ]] || exit 53
+)SH");
+        const auto verify = "source " + shell_single_quote(check.string()) + " ignored " +
+                            shell_single_quote(directory.string());
+        write_install_plan(
+            {{"first",
+              {verify, "export CC=recipe-cc OMPI_FC=recipe-fc CUDACXX=recipe-cuda",
+               "[[ $CC == recipe-cc && $OMPI_FC == recipe-fc && $CUDACXX == recipe-cuda ]]"},
+              {}},
+             {"second", {verify}, {"first"}}},
+            plan);
+        const auto result =
+            run_process({"/bin/bash", "--noprofile", "--norc", "-c", R"SH(
+set -Eeuo pipefail
+export CC=interactive CXX=interactive FC=interactive F77=interactive F90=interactive CPP=interactive
+export MPICC=interactive MPICXX=interactive MPIFC=interactive OMPI_CC=interactive OMPI_CXX=interactive OMPI_FC=interactive MPICH_FC=interactive I_MPI_F90=interactive
+export KEZ_COMPILER=interactive KEZ_MPI=interactive KEZ_VENDOR=interactive
+export KEZ_COMPILER_KIND=interactive KEZ_CXX_RUNTIME=interactive KEZ_VENDOR_SAVED_KEYS=interactive
+export KEZ_COMPILER_PREFIX="$2/compiler" KEZ_MPI_PREFIX="$2/mpi" KEZ_VENDOR_PREFIX="$2/sdk"
+export CUDACXX=interactive CUDAHOSTCXX=interactive CUDA_HOME="$2/sdk" CUDAToolkit_ROOT="$2/sdk"
+export NVCC_PREPEND_FLAGS=interactive NVCC_APPEND_FLAGS=interactive NVCC_CCBIN=interactive GCC_EXEC_PREFIX=interactive COMPILER_PATH=interactive
+export ICXCFG=interactive ICPXCFG=interactive IFXCFG=interactive __INTEL_PRE_CFLAGS=interactive __INTEL_POST_CFLAGS=interactive __INTEL_PRE_FFLAGS=interactive __INTEL_POST_FFLAGS=interactive
+export CMAKE_PREFIX_PATH="$2/sdk" PKG_CONFIG_PATH="$2/sdk/lib/pkgconfig"
+export PATH="$KEZ_HOME/bin:$2/compiler/bin:$2/mpi/bin:$2/sdk/bin:$PATH"
+before_path=$PATH
+env -u KEZ_WORKDIR bash "$1/scripts/install.sh" "$2/target" "$2/plan.sh"
+[[ $ICXCFG == interactive && $__INTEL_PRE_FFLAGS == interactive && $CC == interactive && $KEZ_CXX_RUNTIME == interactive && $OMPI_FC == interactive && $CUDACXX == interactive && $PATH == "$before_path" ]] || exit 54
+)SH",
+                         "build-environment-test", KEZ_SOURCE_DIR, directory.string()});
+        EXPECT_EQ(result.status, 0) << result.output;
+        if (result.status != 0 && std::filesystem::exists(target / "logs/first.log"))
+            ADD_FAILURE() << read_file((target / "logs/first.log").string());
+        std::filesystem::remove_all(directory);
+    }
+
     TEST(CommandLineParser, InstallationRecordsDetectChangedInputsAndSurviveFailures) {
         const auto directory =
             std::filesystem::temp_directory_path() / ("kez-provenance-" + std::to_string(getpid()));
@@ -481,12 +528,17 @@ kez:
         std::filesystem::remove_all(directory);
         const auto compiler = directory / "gcc";
         const auto specs    = compiler / "lib/gcc/specs";
-        write_file(compiler / "lib64/libgcc_s.so.1", "");
+        std::filesystem::create_directories(compiler / "lib64");
+        for (const auto name : {"libgcc_s.so.1", "libstdc++.so.6"})
+            std::filesystem::create_symlink(
+                std::filesystem::path(std::getenv("KEZ_SYSTEM")) / "lib64" / name,
+                compiler / "lib64" / name);
         write_file(compiler / "include/c++/1.2/cstdlib", "");
         write_file(specs, "*cc1plus:\nuser-default\n");
         write_file(compiler / "bin/gcc", R"(#!/bin/sh
 case $1 in
   -print-libgcc-file-name) printf '%s/lib/gcc/libgcc.a\n' "$STUB_PREFIX" ;;
+  -print-file-name=specs) printf '%s/lib/gcc/specs\n' "$STUB_PREFIX" ;;
   -dumpfullversion) printf '1.2\n' ;;
   -dumpmachine) printf 'test-target\n' ;;
   *) exit 2 ;;

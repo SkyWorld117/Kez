@@ -490,10 +490,23 @@ kez:
     openblas:
         version: 0.3.34
         compiler: system
-    lammps:
         build:
-            configurations:
-                options: []
+            stages:
+                - target:
+                  configurations:
+                      options:
+                          - name: dynamic-arch
+                            description: Build runtime-dispatched CPU kernels (0 selects the build node)
+                            enabled: true
+                            enabled_value: 1
+                          - name: threads
+                            description: Enable threaded BLAS
+                            enabled: true
+                            enabled_value: 1
+                          - name: max-threads
+                            description: Maximum supported runtime thread count
+                            enabled: true
+                            enabled_value: 256
 recipe:
     abstract_packages:
         blas: openblas

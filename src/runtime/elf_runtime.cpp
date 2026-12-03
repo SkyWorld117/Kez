@@ -16,6 +16,7 @@
 #include <map>
 #include <regex>
 #include <runtime/compatibility.hpp>
+#include <runtime/compiler.hpp>
 #include <runtime/elf_runtime.hpp>
 #include <set>
 #include <sstream>
@@ -139,13 +140,15 @@ namespace {
     }
 
     template <typename Header, typename Program, typename Dynamic>
-    RuntimeElfInfo inspect_elf(std::ifstream& stream, std::uint64_t size, const fs::path& path) {
+    RuntimeElfInfo inspect_elf(std::ifstream& stream, std::uint64_t size, const fs::path& path,
+                               bool header_only) {
         const auto header = read_at<Header>(stream, 0, size, path);
         RuntimeElfInfo info;
         info.elf       = true;
         info.elf_class = header.e_ident[EI_CLASS];
         info.machine   = header.e_machine;
         info.type      = header.e_type;
+        if (header_only) return info;
         if (header.e_phnum != 0 && header.e_phentsize < sizeof(Program))
             runtime_error("Invalid ELF program-header size: " + path.string());
         std::vector<Program> segments;
@@ -642,7 +645,7 @@ namespace {
     }
 }  // namespace
 
-RuntimeElfInfo read_runtime_elf(const fs::path& path) {
+RuntimeElfInfo read_runtime_elf(const fs::path& path, bool header_only) {
     std::ifstream stream(path, std::ios::binary);
     if (!stream) runtime_error("Cannot open runtime file: " + path.string());
     unsigned char magic[EI_NIDENT] {};
@@ -655,9 +658,9 @@ RuntimeElfInfo read_runtime_elf(const fs::path& path) {
     const auto size = fs::file_size(path, error);
     if (error) runtime_error("Cannot size runtime file: " + path.string());
     if (magic[EI_CLASS] == ELFCLASS64)
-        return inspect_elf<Elf64_Ehdr, Elf64_Phdr, Elf64_Dyn>(stream, size, path);
+        return inspect_elf<Elf64_Ehdr, Elf64_Phdr, Elf64_Dyn>(stream, size, path, header_only);
     if (magic[EI_CLASS] == ELFCLASS32)
-        return inspect_elf<Elf32_Ehdr, Elf32_Phdr, Elf32_Dyn>(stream, size, path);
+        return inspect_elf<Elf32_Ehdr, Elf32_Phdr, Elf32_Dyn>(stream, size, path, header_only);
     runtime_error("Unsupported ELF class: " + path.string());
 }
 
@@ -785,7 +788,7 @@ std::size_t normalize_runtime(const RuntimeOptions& raw_options, bool interprete
             resolved     = absolute_path(resolved);
             bool scratch = false;
             for (const auto& part : resolved)
-                if (part == ".tmp") scratch = true;
+                if (part == ".tmp" || part == "stubs") scratch = true;
             if (!scratch && allowed(resolved, options.allowed_roots) &&
                 (!options.vendor || within(resolved, options.prefix)))
                 paths.push_back(origin_path(resolved, path));
@@ -895,6 +898,31 @@ RuntimeAudit audit_runtime(const RuntimeOptions& raw_options) {
             if (std::regex_search(line, match, mapping_line))
                 mapping[match[1]] = absolute_path(match[2].str());
         }
+        // Compiler families may expose several sonames as aliases of one host
+        // OpenMP runtime. Distinct implementations in one closure are unsupported.
+        std::set<fs::path> openmp_runtimes;
+        const auto record_openmp = [&](const std::string& name, const fs::path& library) {
+            for (const auto base : {"libgomp.so", "libomp.so", "libiomp5.so", "libiomp5_db.so",
+                                    "libnvomp.so", "libpgmp.so"}) {
+                if (name != base && name.rfind(std::string(base) + ".", 0) != 0) continue;
+                const bool already_loaded = std::any_of(
+                    openmp_runtimes.begin(), openmp_runtimes.end(), [&](const auto& existing) {
+                        std::error_code status;
+                        const bool same = fs::equivalent(existing, library, status);
+                        if (status)
+                            runtime_error("Cannot compare OpenMP runtimes: " + status.message());
+                        return same;
+                    });
+                if (!already_loaded) openmp_runtimes.insert(absolute_path(library));
+            }
+        };
+        record_openmp(component, path);
+        for (const auto& [name, library] : mapping) record_openmp(name, library);
+        if (openmp_runtimes.size() > 1) {
+            std::string message = path.string() + ": multiple OpenMP runtimes in one closure:";
+            for (const auto& library : openmp_runtimes) message += " " + library.string();
+            audit.violations.push_back(std::move(message));
+        }
         std::vector<std::pair<fs::path, bool>> pending = {
             {path, allowed(path, options.import_roots)}};
         std::set<std::pair<fs::path, bool>> visited;
@@ -911,6 +939,20 @@ RuntimeAudit audit_runtime(const RuntimeOptions& raw_options) {
                 else if (name == loader.filename())
                     dependency = absolute_path(loader);
                 else {
+                    // The loader lists an inode only once, even when DT_NEEDED
+                    // references it through several filename aliases. Recover
+                    // aliases beside listed libraries without accepting a new
+                    // object that the loader did not actually load.
+                    for (const auto& [loaded_name, loaded] : mapping) {
+                        const auto alias = loaded.parent_path() / name;
+                        if (fs::equivalent(alias, loaded, error)) {
+                            dependency = loaded;
+                            break;
+                        }
+                        error.clear();
+                    }
+                }
+                if (dependency.empty()) {
                     audit.violations.push_back(path.string() + ": unresolved " + name +
                                                " required by " + current.string());
                     continue;
@@ -1025,13 +1067,16 @@ std::vector<std::string> runtime_external_libraries(const std::string& name) {
 }
 
 int run_runtime_cli(const std::vector<std::string>& arguments) {
+    const int compiler = run_compiler_cli(arguments);
+    if (compiler >= 0) return compiler;
     const int compatibility = run_compatibility_cli(arguments);
     if (compatibility >= 0) return compatibility;
     if (arguments.empty() || arguments[0] == "--help") {
         std::cout
             << "Usage: kez_runtime "
-               "<finalize|normalize|audit|revalidate|preflight|check-profile|create-toolchain|"
-               "materialize-python|interpreters|add-rpath|drop-libtool|cache|scan|inspect>"
+               "<finalize|normalize|audit|revalidate|preflight|check-profile|configure-compiler|"
+               "materialize-python|check-fortran|configure-gnu|configure-cuda|compiler-env|"
+               "interpreters|add-rpath|drop-libtool|cache|scan|inspect>"
                " <prefix> [--system ROOT] [--allow-root ROOT] [--library-directory DIR]"
                " [--external NAME] [--external-directory DIR] [--external-library SONAME]"
                " [--import-root ROOT] [--cxx-runtime-root ROOT] [--profile-root ROOT]"

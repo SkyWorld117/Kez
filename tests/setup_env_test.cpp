@@ -20,7 +20,7 @@ namespace {
             std::filesystem::remove_all(root_);
             for (const std::string file :
                  {"setup-env.sh", "main.sh", "completion.bash", "scripts/colored_io.sh",
-                  "configs/config.yaml", "manifest.yaml"})
+                  "scripts/external_compilers.sh", "configs/config.yaml", "manifest.yaml"})
                 write_file(root_ / "home" / file,
                            read_file((std::filesystem::path(KEZ_SOURCE_DIR) / file).string()));
             write_file(root_ / "bin/yq", R"SH(#!/usr/bin/env bash

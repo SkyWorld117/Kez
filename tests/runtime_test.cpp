@@ -12,9 +12,14 @@
 #include <filesystem>
 #include <fstream>
 #include <runtime/compatibility.hpp>
+#include <runtime/compiler.hpp>
+#include <runtime/compiler_wrapper.hpp>
 #include <runtime/elf_runtime.hpp>
+#include <runtime/native_compiler.hpp>
 #include <string>
 #include <utils/bash_utils.hpp>
+#include <utils/file_utils.hpp>
+#include <utils/process.hpp>
 
 namespace {
     namespace fs = std::filesystem;
@@ -145,17 +150,204 @@ namespace {
         fs::remove_all(directory);
     }
 
+    TEST(Runtime, HeaderOnlyElfChecksRetainArchitectureWithoutReadingDynamicMetadata) {
+        const fs::path system = std::getenv("KEZ_SYSTEM");
+        const auto path       = system / "lib64/libstdc++.so.6";
+        const auto full       = read_runtime_elf(path);
+        const auto header     = read_runtime_elf(path, true);
+        EXPECT_TRUE(header.elf);
+        EXPECT_EQ(header.elf_class, full.elf_class);
+        EXPECT_EQ(header.machine, full.machine);
+        EXPECT_EQ(header.type, full.type);
+        EXPECT_TRUE(header.needed.empty());
+        EXPECT_TRUE(header.soname.empty());
+        EXPECT_FALSE(full.needed.empty());
+
+        const auto directory = runtime_directory("elf-header-only");
+        Elf64_Ehdr partial {};
+        std::copy(ELFMAG, ELFMAG + SELFMAG, partial.e_ident);
+        partial.e_ident[EI_CLASS] = ELFCLASS64;
+        partial.e_ident[EI_DATA]  = ELFDATA2LSB;
+        partial.e_type            = ET_DYN;
+        partial.e_machine         = full.machine;
+        partial.e_phoff           = sizeof(partial);
+        partial.e_phentsize       = sizeof(Elf64_Phdr);
+        partial.e_phnum           = 1;
+        const auto truncated      = directory / "partial.so";
+        std::ofstream(truncated, std::ios::binary)
+            .write(reinterpret_cast<const char*>(&partial), sizeof(partial));
+        EXPECT_EQ(read_runtime_elf(truncated, true).machine, full.machine);
+        EXPECT_EXIT(read_runtime_elf(truncated), testing::ExitedWithCode(EXIT_FAILURE),
+                    "Truncated ELF metadata");
+        fs::resize_file(truncated, EI_NIDENT);
+        EXPECT_EXIT(read_runtime_elf(truncated, true), testing::ExitedWithCode(EXIT_FAILURE),
+                    "Truncated ELF metadata");
+        fs::remove_all(directory);
+    }
+
+    TEST(Runtime, GccRuntimeSelectorsShareConfiguredStorageAndCanonicalPrefixes) {
+        const auto directory  = runtime_directory("gcc-runtime-choice");
+        const fs::path system = std::getenv("KEZ_SYSTEM");
+        const auto storage    = directory / "custom-compilers";
+        const auto compiler   = storage / "gcc-99/gcc";
+        EXPECT_EQ(gcc_runtime_prefix("gcc@99", system, storage), compiler);
+        fs::create_directories(compiler / "bin");
+        fs::create_symlink(system / "bin/gcc", compiler / "bin/gcc");
+        fs::create_directory_symlink(system / "lib64", compiler / "lib64");
+        EXPECT_EQ(resolve_gcc_runtime("gcc@99", system, {}, storage), compiler);
+        EXPECT_EQ(gcc_runtime_prefix(compiler.parent_path().string(), system), compiler);
+        fs::create_directory_symlink(compiler, directory / "alias");
+        EXPECT_EQ(gcc_runtime_prefix((directory / "alias").string(), system), compiler);
+        for (const auto invalid : {"gcc@", "gcc@..", "gcc@../../other", "gcc-12/other"})
+            EXPECT_EXIT(gcc_runtime_prefix(invalid, system), testing::ExitedWithCode(EXIT_FAILURE),
+                        "Invalid GCC runtime version");
+        fs::remove_all(directory);
+    }
+
     TEST(Runtime, CompilerProfileAcceptsAnInstallationWithoutOptionalLanguages) {
         const auto directory = runtime_directory("compiler-languages");
         fs::create_directories(directory / "compiler/bin");
         const fs::path system = std::getenv("KEZ_SYSTEM");
         fs::create_symlink(system / "bin/gcc", directory / "compiler/bin/gcc");
-        EXPECT_EQ(run_compatibility_cli({"create-toolchain", (directory / "profile").string(),
-                                         "--system", system.string(), "--compiler-kind", "gnu",
-                                         "--compiler-prefix", (directory / "compiler").string()}),
+        CompilerEnvironment selection;
+        selection.system   = system;
+        selection.compiler = directory / "compiler";
+        const auto values  = compiler_environment_values(selection);
+        EXPECT_EQ(values.at("CC"), (selection.compiler / "bin/gcc").string());
+        EXPECT_TRUE(values.at("FC").empty());
+        EXPECT_FALSE(fs::exists(directory / "profile"));
+        fs::remove_all(directory);
+    }
+
+    TEST(Runtime, CompilerLaunchersPreserveAliasesAndOriginalDriverBytes) {
+        const auto directory  = runtime_directory("compiler-aliases");
+        const fs::path system = std::getenv("KEZ_SYSTEM");
+        fs::create_directories(directory / "bin");
+        std::ofstream(directory / "driver.c") << "#include <stdio.h>\n#include <stdlib.h>\n"
+                                                 "int main(int argc, char **argv) { puts(argv[0]); "
+                                                 "puts(getenv(\"KEZ_CXX_RUNTIME\")); }\n";
+        const auto compiled =
+            run_process({(system / "bin/gcc").string(), (directory / "driver.c").string(), "-o",
+                         (directory / "original").string()});
+        ASSERT_EQ(compiled.status, 0) << compiled.output;
+        const auto original = read_file((directory / "original").string());
+        for (const auto name : {"clang-99", "aof-99"}) {
+            write_file(directory / "bin" / name, original);
+            fs::permissions(directory / "bin" / name, fs::perms::owner_exec, fs::perm_options::add);
+        }
+        fs::create_symlink("clang-99", directory / "bin/clang");
+        fs::create_symlink("clang", directory / "bin/clang++");
+        fs::create_symlink("clang", directory / "bin/flang");
+        fs::create_symlink("aof-99", directory / "bin/aof");
+        fs::create_symlink("aof", directory / "bin/flang-new");
+        fs::create_symlink("bin/clang", directory / "external-cc");
+        install_compiler_wrappers("clang", directory, system, system);
+        for (const auto name : {"bin/clang", "bin/clang++", "bin/flang", "bin/clang-99", "bin/aof",
+                                "bin/aof-99", "bin/flang-new", "external-cc"}) {
+            const auto driver = directory / name;
+            const auto result = run_process(
+                {"/usr/bin/env", "KEZ_CXX_RUNTIME=system", driver.string(), "--version"});
+            EXPECT_EQ(result.status, 0) << result.output;
+            const auto public_path =
+                std::string(name) == "external-cc" ? directory / "bin/clang" : driver;
+            EXPECT_EQ(result.output,
+                      public_path.string() + '\n' + fs::canonical(system).string() + '\n');
+        }
+        for (const auto name : {"clang", "clang++", "flang", "flang-new", "aof"})
+            EXPECT_TRUE(
+                read_file((directory / "bin" / (".kez-real-" + std::string(name))).string()) ==
+                original)
+                << name;
+        const auto modified = fs::last_write_time(directory / "bin/clang");
+        normalize_runtime(runtime_options(directory), true);
+        install_compiler_wrappers("clang", directory, system, system);
+        EXPECT_EQ(fs::last_write_time(directory / "bin/clang"), modified);
+        fs::remove_all(directory);
+    }
+
+    TEST(Runtime, NativeDefaultsPreserveVendorConfigurationAndExecutableBytes) {
+        const auto directory  = runtime_directory("native-defaults");
+        const fs::path system = std::getenv("KEZ_SYSTEM");
+        for (const auto kind : {"clang", "intel", "nvhpc"}) {
+            const auto compiler = directory / kind;
+            fs::create_directories(compiler / "bin");
+            const auto tools = native_compiler_drivers(kind);
+            for (const auto& name : tools) {
+                std::ofstream(compiler / "bin" / name) << "original vendor executable\n";
+                if (std::string(kind) != "nvhpc")
+                    std::ofstream(compiler / "bin" / (name + ".cfg")) << "# original options\n";
+            }
+            if (std::string(kind) == "nvhpc")
+                std::ofstream(compiler / "bin/siterc") << "# original options\n";
+            configure_native_compiler(kind, compiler, system);
+            const auto config =
+                compiler / "bin" / (std::string(kind) == "nvhpc" ? "siterc" : tools[0] + ".cfg");
+            std::ifstream input(config);
+            const std::string contents((std::istreambuf_iterator<char>(input)), {});
+            EXPECT_EQ(contents.find("# original options\n"), 0U);
+            EXPECT_NE(contents.find("# Begin Kez native compiler runtime"), std::string::npos);
+            if (std::string(kind) == "nvhpc") {
+                EXPECT_NE(contents.find("nodefaultlib"), std::string::npos);
+            } else {
+                EXPECT_EQ(contents.find("-rpath"), std::string::npos);
+            }
+            const auto time = fs::last_write_time(config);
+            configure_native_compiler(kind, compiler, system);
+            EXPECT_EQ(fs::last_write_time(config), time);
+            for (const auto& name : tools) {
+                std::ifstream executable(compiler / "bin" / (".kez-real-" + name));
+                const std::string original((std::istreambuf_iterator<char>(executable)), {});
+                EXPECT_EQ(original, "original vendor executable\n");
+            }
+            const auto descriptor = compiler / "bin/.kez-compiler.conf";
+            std::ifstream original_descriptor(descriptor);
+            const std::string saved((std::istreambuf_iterator<char>(original_descriptor)), {});
+            configure_native_compiler(kind, compiler, system, directory / "another-runtime");
+            std::ifstream current_descriptor(descriptor);
+            EXPECT_EQ(std::string((std::istreambuf_iterator<char>(current_descriptor)), {}), saved);
+            EXPECT_EQ(fs::last_write_time(config), time);
+            std::ofstream(config, std::ios::app) << "# Begin Kez native compiler runtime\n";
+            EXPECT_EXIT(configure_native_compiler(kind, compiler, system),
+                        testing::ExitedWithCode(EXIT_FAILURE),
+                        "Malformed Kez native runtime block");
+        }
+        EXPECT_EXIT(configure_native_compiler("unknown", directory, system),
+                    testing::ExitedWithCode(EXIT_FAILURE), "Unsupported native compiler kind");
+        EXPECT_EXIT(configure_native_compiler("clang", directory, system),
+                    testing::ExitedWithCode(EXIT_FAILURE), "No native compiler drivers");
+        fs::remove_all(directory);
+    }
+
+    TEST(Runtime, FortranModuleChecksAcceptReadableModulesAndRejectBadOrMissingInterfaces) {
+        const auto directory  = runtime_directory("fortran-interface");
+        const fs::path system = std::getenv("KEZ_SYSTEM");
+        const auto compiler   = system / "bin/gfortran";
+        std::ofstream(directory / "provider.f90")
+            << "module provider\ninteger, parameter :: value = 7\nend module\n";
+        const auto result =
+            run_process({compiler.string(), "-c", (directory / "provider.f90").string(), "-o",
+                         (directory / "provider.o").string()},
+                        false, directory);
+        ASSERT_EQ(result.status, 0) << result.output;
+        check_fortran_modules(compiler, {directory / "provider.mod"});
+        const auto driver = directory / "dispatch-driver";
+        std::ofstream(driver) << "#!/bin/sh\ncase \"$0\" in */mpifort) ;; *) exit 42 ;; esac\nexec "
+                              << shell_single_quote(compiler.string()) << " \"$@\"\n";
+        fs::permissions(driver, fs::perms::owner_exec, fs::perm_options::add);
+        fs::create_symlink("dispatch-driver", directory / "mpifort");
+        EXPECT_EQ(run_compatibility_cli({"check-fortran", (directory / "mpifort").string(),
+                                         "--module", (directory / "provider.mod").string()}),
                   0);
-        EXPECT_TRUE(fs::is_regular_file(directory / "profile/bin/cc"));
-        EXPECT_FALSE(fs::exists(directory / "profile/bin/fc"));
+        EXPECT_FALSE(fs::exists(directory / "probe.o"));
+        std::ofstream(directory / "provider.mod", std::ios::trunc) << "incompatible module\n";
+        EXPECT_EXIT(check_fortran_modules(compiler, {directory / "provider.mod"}),
+                    testing::ExitedWithCode(EXIT_FAILURE), "Fortran module is incompatible");
+        EXPECT_EXIT(check_fortran_modules(compiler, {directory / "missing.mod"}),
+                    testing::ExitedWithCode(EXIT_FAILURE), "Missing Fortran dependency module");
+        EXPECT_EXIT(check_fortran_modules(compiler, {directory / "bad-name.mod"}),
+                    testing::ExitedWithCode(EXIT_FAILURE), "Invalid Fortran module path");
+        EXPECT_EXIT(run_compatibility_cli({"check-fortran", compiler.string(), "--module"}),
+                    testing::ExitedWithCode(EXIT_FAILURE), "requires a compiler");
         fs::remove_all(directory);
     }
 
@@ -205,16 +397,15 @@ int main() {
         object.seekp(offsetof(Elf64_Ehdr, e_machine));
         object.write(reinterpret_cast<const char*>(&machine), sizeof(machine));
         object.close();
-        const auto profile = directory / "profile";
-        ASSERT_EQ(run_compatibility_cli({"create-toolchain", profile.string(), "--system",
-                                         system.string(), "--compiler-kind", "clang",
-                                         "--compiler-prefix", compiler.string()}),
-                  0);
-        std::ifstream input(profile / "bin/fc");
+        configure_native_compiler("clang", compiler, system);
+        std::ifstream input(compiler / "bin/flang.cfg");
         const std::string wrapper((std::istreambuf_iterator<char>(input)), {});
-        EXPECT_NE(wrapper.find("-Wl,-rpath," + native.string()), std::string::npos);
+        std::ifstream descriptor(compiler / "bin/.kez-compiler.conf");
+        const std::string metadata((std::istreambuf_iterator<char>(descriptor)), {});
+        EXPECT_NE(metadata.find("library=lib/native-target"), std::string::npos);
+        EXPECT_EQ(metadata.find("foreign-target"), std::string::npos);
         EXPECT_EQ(wrapper.find(foreign.string()), std::string::npos);
-        EXPECT_NE(wrapper.find("--gcc-toolchain=" + system.string()), std::string::npos);
+        EXPECT_NE(wrapper.find("--gcc-toolchain=<CFGDIR>/"), std::string::npos);
         EXPECT_EQ(wrapper.find("-idirafter"), std::string::npos);
         fs::remove_all(directory);
     }
