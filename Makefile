@@ -79,6 +79,7 @@ LIB_SOURCES := \
 	$(SRC_DIR)/tui/presentation.cpp \
 	$(SRC_DIR)/tui/terminal.cpp \
 	$(SRC_DIR)/tui/jobs.cpp \
+	$(SRC_DIR)/tui/build_output.cpp \
 	$(SRC_DIR)/tui/tui.cpp \
 	$(SRC_DIR)/utils/bash_utils.cpp \
 	$(SRC_DIR)/utils/file_utils.cpp \

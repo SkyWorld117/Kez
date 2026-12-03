@@ -7,22 +7,159 @@
 #include <termios.h>
 #include <unistd.h>
 
+#include <array>
 #include <chrono>
 #include <clocale>
 #include <cmath>
+#include <cmdline_parser/cmdline_parser.hpp>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <set>
+#include <tui/build_output.hpp>
 #include <tui/jobs.hpp>
 #include <tui/model.hpp>
 #include <tui/presentation.hpp>
 #include <tui/theme.hpp>
 #include <utility>
+#include <utils/bash_utils.hpp>
 #include <utils/file_utils.hpp>
 #include <utils/process.hpp>
 
 namespace {
+    std::string progress_snapshot(const std::vector<std::array<std::string, 4>>& packages) {
+        std::string text = "kez-progress-v1";
+        text.push_back('\0');
+        for (const auto& package : packages)
+            for (const auto& field : package) {
+                text += field;
+                text.push_back('\0');
+            }
+        return text;
+    }
+
+    std::string output_text(const std::vector<tui::Line>& lines) {
+        std::string result;
+        for (const auto& line : lines) {
+            for (const auto& span : line.spans) result += span.text;
+            result += '\n';
+        }
+        return result;
+    }
+
+    class TuiProgress : public ::testing::Test {
+       protected:
+        void SetUp() override {
+            root = std::filesystem::temp_directory_path() /
+                   ("kez-tui-progress-" + std::to_string(getpid()) + "-" +
+                    ::testing::UnitTest::GetInstance()->current_test_info()->name());
+            std::filesystem::create_directories(root);
+            job.progress = root / "progress";
+        }
+        void TearDown() override { std::filesystem::remove_all(root); }
+        tui::Job job;
+        std::filesystem::path root;
+    };
+
+    TEST_F(TuiProgress, ReadsSchedulerStatesAndReconcilesFailureAndCancellation) {
+        write_file(job.progress, progress_snapshot({{"queued", "pending", "0", "2"},
+                                                    {"running\tname", "running", "1", "3"},
+                                                    {"done", "done", "2", "2"},
+                                                    {"installed", "skipped", "1", "1"},
+                                                    {"failed", "failed", "1", "2"}}));
+        auto packages = tui::read_build_progress(job);
+        ASSERT_EQ(packages.size(), 5U);
+        EXPECT_EQ(packages[1].name, "running\tname");
+        EXPECT_EQ(packages[1].state, tui::PackageState::Running);
+        EXPECT_EQ(packages[1].completed, 1U);
+        EXPECT_EQ(packages[1].total, 3U);
+        EXPECT_EQ(packages[2].state, tui::PackageState::Done);
+        EXPECT_EQ(packages[3].state, tui::PackageState::Skipped);
+        EXPECT_EQ(packages[4].state, tui::PackageState::Failed);
+        job.status = 1;
+        packages   = tui::read_build_progress(job);
+        EXPECT_EQ(packages[0].state, tui::PackageState::Blocked);
+        EXPECT_EQ(packages[1].state, tui::PackageState::Failed);
+        job.cancelled = true;
+        packages      = tui::read_build_progress(job);
+        EXPECT_EQ(packages[0].state, tui::PackageState::Cancelled);
+        EXPECT_EQ(packages[1].state, tui::PackageState::Cancelled);
+        EXPECT_EQ(packages[2].state, tui::PackageState::Done);
+        EXPECT_EQ(packages[4].state, tui::PackageState::Failed);
+    }
+
+    TEST_F(TuiProgress, MissingTruncatedAndInvalidSnapshotsHaveNoPartialRows) {
+        EXPECT_TRUE(tui::read_build_progress(job).empty());
+        const auto valid = progress_snapshot({{"ok", "running", "1", "3"}});
+        for (const auto& text :
+             {std::string("future-version"), valid.substr(0, valid.size() - 1),
+              valid + "unfinished", progress_snapshot({{"bad", "unknown", "0", "1"}}),
+              progress_snapshot({{"bad", "running", "-1", "3"}}),
+              progress_snapshot({{"bad", "running", "4", "3"}}),
+              progress_snapshot({{"bad", "running", "999999999999999999999999", "3"}})}) {
+            write_file(job.progress, text);
+            EXPECT_TRUE(tui::read_build_progress(job).empty());
+        }
+    }
+
+    TEST(TuiBuildOutput, BarsFitNarrowPanesAndOnlyRunningPackagesAnimate) {
+        const std::string locale = std::setlocale(LC_CTYPE, nullptr);
+        ASSERT_NE(std::setlocale(LC_CTYPE, "C.UTF-8"), nullptr);
+        const std::vector<tui::PackageProgress> packages {
+            {"running-package", tui::PackageState::Running, 4, 12},
+            {"done", tui::PackageState::Done, 10, 10},
+            {"failed", tui::PackageState::Failed, 1, 3},
+            {"queued", tui::PackageState::Pending, 0, 0},
+            {"cancelled", tui::PackageState::Cancelled, 2, 7},
+            {"界\033[2J", tui::PackageState::Blocked, 0, 2}};
+        for (const int width : {1, 17, 31, 48, 52, 76, 120}) {
+            const auto lines = tui::compose_build_progress(packages, width, 0);
+            for (const auto& line : lines) {
+                std::size_t cells = 0;
+                for (const auto& span : line.spans) cells += tui::text_width(span.text);
+                EXPECT_LE(cells, static_cast<std::size_t>(width));
+            }
+            const auto text = output_text(lines);
+            EXPECT_EQ(text.find('\033'), std::string::npos);
+            if (width >= 31) {
+                EXPECT_NE(text.find("4/12"), std::string::npos);
+                EXPECT_NE(text.find("running"), std::string::npos);
+                EXPECT_NE(text.find("cancelled"), std::string::npos);
+            }
+        }
+        const auto first = tui::compose_build_progress(packages, 76, 0);
+        const auto next  = tui::compose_build_progress(packages, 76, 1);
+        EXPECT_NE(output_text(first), output_text(next));
+        EXPECT_EQ(output_text({first[2]}), output_text({next[2]}));
+        bool success = false, error = false;
+        for (const auto& line : first)
+            for (const auto& span : line.spans) {
+                success = success || span.ink == tui::Ink::Success;
+                error   = error || span.ink == tui::Ink::Error;
+            }
+        EXPECT_TRUE(success);
+        EXPECT_TRUE(error);
+        tui::Frame frame;
+        frame.columns         = 76;
+        frame.lines           = first;
+        const auto monochrome = tui::encode_frame(frame, tui::ColorDepth::None);
+        EXPECT_EQ(monochrome.find("38;"), std::string::npos);
+        EXPECT_NE(monochrome.find("failed"), std::string::npos);
+        std::setlocale(LC_CTYPE, locale.c_str());
+    }
+
+    TEST(TuiBuildOutput, WrappedLogLinesRetainSeverityAndStripExternalEscapeCodes) {
+        const auto lines = tui::compose_build_log(
+            "\033[31m[E]: failure that wraps\033[0m\n[W]: warning\n[S]: ready\nplain\n", 12);
+        ASSERT_GT(lines.size(), 4U);
+        EXPECT_EQ(lines[0].spans[0].ink, tui::Ink::Error);
+        EXPECT_EQ(lines[1].spans[0].ink, tui::Ink::Error);
+        EXPECT_EQ(output_text(lines).find('\033'), std::string::npos);
+        EXPECT_EQ(lines[lines.size() - 3].spans[0].ink, tui::Ink::Warning);
+        EXPECT_EQ(lines[lines.size() - 2].spans[0].ink, tui::Ink::Success);
+        EXPECT_EQ(lines.back().spans[0].ink, tui::Ink::Text);
+    }
+
     TEST(TuiModel, ParsesQuotedCommandsWithoutShellExpansion) {
         std::vector<std::string> words;
         std::string error;
@@ -768,6 +905,42 @@ recipe:
         config = YAML::LoadFile((root / "alpha after.yaml").string());
         EXPECT_FALSE(
             config["kez"]["toy"]["build"]["configurations"]["options"][0]["enabled"].as<bool>());
+        quit();
+    }
+
+    TEST_F(TuiTerminal, LivePackageBarsUpdateAndRemainAccessibleAlongsideLogs) {
+        const auto plan = root / "progress-plan.sh";
+        write_install_plan({{"toy", {"true", "sleep 0.8", "sleep 0.8"}, {}},
+                            {"gcc", {"sleep 1.8"}, {}},
+                            {"broken", {"true"}, {"toy"}}},
+                           plan);
+        write_file(root / "scripts/install.sh",
+                   "#!/usr/bin/env bash\nexec env -u KEZ_HOME -u KEZ_WORKDIR bash " +
+                       shell_single_quote(std::string(KEZ_SOURCE_DIR) + "/scripts/install.sh") +
+                       " \"$1\" " + shell_single_quote(plan.string()) + "\n");
+        send(":pkg toy\r");
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        send(":plan\r");
+        ASSERT_TRUE(until("Plan ready")) << output;
+        send(":install\r");
+        ASSERT_TRUE(until("Enter to confirm")) << output;
+        send("\r");
+        ASSERT_TRUE(until("Package progress")) << output;
+        ASSERT_TRUE(until("1/3")) << output;
+        ASSERT_TRUE(until("█")) << output;
+        send(":log\r");
+        ASSERT_TRUE(until("Build output")) << output;
+        ASSERT_TRUE(until("Logs are available")) << output;
+        send(":builds\r\t");
+        ASSERT_TRUE(until("Package progress")) << output;
+        winsize size {16, 52, 0, 0};
+        ASSERT_EQ(ioctl(slave, TIOCSWINSZ, &size), 0);
+        kill(pid, SIGWINCH);
+        send("G");
+        ASSERT_TRUE(until("broken")) << output;
+        send("gg");
+        ASSERT_TRUE(until("Packages")) << output;
+        ASSERT_TRUE(until("Packages 3/3 complete")) << output;
         quit();
     }
 

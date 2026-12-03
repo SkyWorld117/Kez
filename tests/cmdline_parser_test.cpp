@@ -19,8 +19,12 @@
  */
 
 #include <gtest/gtest.h>
+#include <signal.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
+#include <algorithm>
+#include <chrono>
 #include <cmdline_parser/cmdline_parser.hpp>
 #include <cstdlib>
 #include <filesystem>
@@ -28,6 +32,7 @@
 #include <rebuild/rebuild.hpp>
 #include <runtime/elf_runtime.hpp>
 #include <string>
+#include <tui/build_output.hpp>
 #include <utils/bash_utils.hpp>
 #include <utils/file_utils.hpp>
 #include <utils/process.hpp>
@@ -1054,6 +1059,82 @@ esac
         const auto state = YAML::LoadFile((target / "state.yaml").string())["state"];
         ASSERT_EQ(state.size(), 1U);
         EXPECT_EQ(state["long"].Scalar(), "1.0");
+        std::filesystem::remove_all(directory);
+    }
+
+    TEST(CommandLineParser, BashExecutorPublishesLiveProgressWithoutAddingAnimationToLogs) {
+        const auto directory = std::filesystem::temp_directory_path() /
+                               ("kez-install-live-progress-" + std::to_string(getpid()));
+        std::filesystem::remove_all(directory);
+        const auto target = directory / "target";
+        const auto plan   = directory / "plan.sh";
+        const auto output = directory / "output";
+        tui::Job observer;
+        observer.progress = directory / "progress";
+        write_install_plan({{"left", {"true", "sleep 0.5", "sleep 0.5"}, {}},
+                            {"right", {"sleep 1.2"}, {}},
+                            {"dependent", {"true"}, {"left"}}},
+                           plan);
+        const auto command = "KEZ_TUI_PROGRESS=" + shell_single_quote(observer.progress.string()) +
+                             " " + test_executor(target, plan) + " > " +
+                             shell_single_quote(output.string()) + " 2>&1";
+        const auto pid     = fork();
+        ASSERT_GE(pid, 0);
+        if (pid == 0) {
+            setpgid(0, 0);
+            execl("/bin/sh", "sh", "-c", command.c_str(), nullptr);
+            _exit(127);
+        }
+        bool concurrent = false, intermediate = false, queued = false;
+        int status          = 0;
+        pid_t finished      = 0;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+        while ((finished = waitpid(pid, &status, WNOHANG)) == 0 &&
+               std::chrono::steady_clock::now() < deadline) {
+            const auto packages = tui::read_build_progress(observer);
+            if (packages.size() == 3) {
+                concurrent   = concurrent || (packages[0].state == tui::PackageState::Running &&
+                                              packages[1].state == tui::PackageState::Running);
+                intermediate = intermediate || (packages[0].completed > 0 &&
+                                                packages[0].completed < packages[0].total);
+                queued       = queued || packages[2].state == tui::PackageState::Pending;
+            }
+            usleep(10000);
+        }
+        if (finished == 0) {
+            kill(-pid, SIGKILL);
+            waitpid(pid, &status, 0);
+        }
+        EXPECT_GT(finished, 0);
+        EXPECT_TRUE(WIFEXITED(status));
+        EXPECT_EQ(WEXITSTATUS(status), 0);
+        EXPECT_TRUE(concurrent);
+        EXPECT_TRUE(intermediate);
+        EXPECT_TRUE(queued);
+        auto packages = tui::read_build_progress(observer);
+        ASSERT_EQ(packages.size(), 3U);
+        for (const auto& package : packages) {
+            EXPECT_EQ(package.state, tui::PackageState::Done);
+            EXPECT_EQ(package.completed, package.total);
+        }
+        const auto console = read_file(output.string());
+        EXPECT_EQ(console.find('\033'), std::string::npos);
+        EXPECT_EQ(console.find("kez-progress-v1"), std::string::npos);
+        EXPECT_EQ(std::count(console.begin(), console.end(), '\n'), 7);
+        EXPECT_EQ(std::system(command.c_str()), 0);
+        packages = tui::read_build_progress(observer);
+        ASSERT_EQ(packages.size(), 3U);
+        for (const auto& package : packages) EXPECT_EQ(package.state, tui::PackageState::Skipped);
+
+        write_install_plan({{"bad", {"false"}, {}}, {"blocked", {"true"}, {"bad"}}}, plan);
+        EXPECT_NE(std::system(command.c_str()), 0);
+        observer.status = 1;
+        packages        = tui::read_build_progress(observer);
+        ASSERT_EQ(packages.size(), 2U);
+        EXPECT_EQ(packages[0].state, tui::PackageState::Failed);
+        EXPECT_EQ(packages[1].state, tui::PackageState::Blocked);
+        const auto permissions = std::filesystem::status(observer.progress).permissions();
+        EXPECT_EQ(permissions & std::filesystem::perms::others_read, std::filesystem::perms::none);
         std::filesystem::remove_all(directory);
     }
 

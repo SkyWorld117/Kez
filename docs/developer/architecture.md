@@ -198,6 +198,17 @@ and are removed on exit, including fatal exits; cleanup belongs to the parent
 PID so forked workers cannot remove its files. Only an explicit `:write` exports
 a configuration. There are no additional terminal-library dependencies.
 
+Install jobs provide `KEZ_TUI_PROGRESS`, a private snapshot file beside the job
+log. The Bash executor atomically publishes scheduler states and completed
+command counts when work starts, periodically while it runs, and after scheduling
+finishes. Its format is `kez-progress-v1` followed by package name, state, completed
+count and total count for each package; every field, including the header, ends
+with NUL. This handles names independently of whitespace and keeps animation
+frames out of logs. Normal CLI output is unchanged when the variable is absent.
+`build_output.cpp` validates snapshots, reconciles unfinished states after job
+failure or cancellation, and composes themed bars and wrapped severity-colored
+logs. The parent refreshes active jobs at 100-ms intervals and owns all animation.
+
 Explicit provider selections are passed to the resolver for each generation;
 they are validated against the abstract recipe and never rewrite architecture advice.
 

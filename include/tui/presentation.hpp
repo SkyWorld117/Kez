@@ -39,6 +39,7 @@ namespace tui {
         std::string workspace, target, compiler, left_title, right_title;
         std::vector<std::string> left, right;
         std::vector<Line> help_content;
+        std::vector<Line> right_content;
         std::size_t left_selected  = std::string::npos;
         std::size_t right_selected = std::string::npos;
         int detail_tab             = -1;

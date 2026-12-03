@@ -474,6 +474,29 @@ update_package_progress() {
     fi
 }
 
+# The TUI owns this private path. Publish whole snapshots separately from the
+# append-only console log, without exposing terminal control codes to workers.
+publish_tui_progress() {
+    [[ -n ${KEZ_TUI_PROGRESS:-} ]] || return 0
+    local index
+    for index in "${!plan_packages[@]}"; do
+        if [[ ${package_status[$index]} == running ]]; then
+            update_package_progress "$index"
+        fi
+    done
+    (
+        umask 077
+        exec > "$KEZ_TUI_PROGRESS.tmp"
+        printf 'kez-progress-v1\0'
+        for index in "${!plan_packages[@]}"; do
+            printf '%s\0%s\0%s\0%s\0' "${plan_packages[$index]}" \
+                "${package_status[$index]}" "${package_command_progress[$index]}" \
+                "${package_command_counts[$index]}"
+        done
+    )
+    mv -f -- "$KEZ_TUI_PROGRESS.tmp" "$KEZ_TUI_PROGRESS"
+}
+
 repeat_progress_character() {
     local character=$1
     local count=$2
@@ -888,6 +911,7 @@ collect_completed_packages() {
 }
 
 progress_ui_start_time=$(date +%s%N)
+progress_tui_tick=0
 
 while true; do
     started_package=false
@@ -901,6 +925,10 @@ while true; do
         started_package=true
     done
 
+    if [[ $started_package == true ]] || (( progress_tui_tick == 0 )); then
+        publish_tui_progress
+    fi
+
     # If nothing is running, all pending packages have unmet dependencies
     # or we're out of work — exit the scheduling loop.
     if (( running_count == 0 )); then
@@ -911,10 +939,12 @@ while true; do
     # indicators moving and lets newly-unblocked work start promptly.
     sleep "$ANIMATION_INTERVAL"
     collect_completed_packages
+    progress_tui_tick=$(((progress_tui_tick + 1) % 5))
     if [[ $progress_ui_interactive == true ]]; then
         render_progress_ui
     fi
 done
+publish_tui_progress
 
 for index in "${failed_package_indices[@]}"; do
     package=${plan_packages[$index]}

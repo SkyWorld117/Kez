@@ -17,6 +17,7 @@ namespace tui {
         std::string target;
         std::string label;
         std::filesystem::path log;
+        std::filesystem::path progress;
         std::filesystem::path config;
         std::filesystem::path prefix_file;
         std::filesystem::path prefix;
@@ -32,7 +33,9 @@ namespace tui {
     std::filesystem::path create_job_directory();
     /** @brief Remove owned scratch files after all operations have stopped; safe to call repeatedly. */
     void remove_job_directory();
-    /** @brief Fork a process group with stdin disconnected and both output streams captured. */
+    /** @brief Fork a process group with stdin disconnected and both output streams captured.
+     * Install jobs receive a private KEZ_TUI_PROGRESS snapshot path beside their log.
+     */
     void start_job(Job& job, const std::function<void()>& operation);
     /** @brief Reap a finished child without blocking; return true only on a state change. */
     bool poll_job(Job& job);

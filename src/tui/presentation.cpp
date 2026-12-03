@@ -54,7 +54,13 @@ namespace tui {
             add(line, " ", Ink::Text, fill);
             const int available = width - 4;
             if (styled) {
-                line.spans.insert(line.spans.end(), styled->spans.begin(), styled->spans.end());
+                int remaining = available;
+                for (const auto& span : styled->spans) {
+                    const auto text = display_text(span.text, std::max(0, remaining));
+                    add(line, text, span.ink, span.surface, span.bold);
+                    remaining -= text_width(text);
+                }
+                add(line, std::string(std::max(0, remaining), ' '), Ink::Text, fill);
             } else if (tab >= 0 && row == 1) {
                 const std::array<std::string, 4> labels {"Options", "Deps", "Plan", "YAML"};
                 int used = 0;
@@ -398,6 +404,9 @@ namespace tui {
                 add(help_row, std::string(g.help_padding_x, ' '), Ink::Text, Surface::Panel);
                 styled = &help_row;
             }
+            if (!screen.help && (g.split || details) &&
+                static_cast<std::size_t>(i) < screen.right_content.size())
+                styled = &screen.right_content[i];
             auto& body = line();
             add(body, std::string(g.padding, ' '));
             if (g.split) {

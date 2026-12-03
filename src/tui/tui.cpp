@@ -12,6 +12,7 @@
 #include <map>
 #include <rebuild/rebuild.hpp>
 #include <sstream>
+#include <tui/build_output.hpp>
 #include <tui/jobs.hpp>
 #include <tui/model.hpp>
 #include <tui/terminal.hpp>
@@ -45,6 +46,7 @@ namespace tui { namespace {
         std::size_t completion_cursor = 0;
         int focus                     = 0;
         bool leader = false, quit = false, completing = false, pending_g = false;
+        bool build_log = false, progress_view = false;
         Field editing;
     };
 
@@ -315,6 +317,7 @@ namespace tui { namespace {
         s.jobs.push_back(job);
         configuration.planned_revision = 0;
         s.workspace                    = Workspace::Builds;
+        s.build_log                    = false;
         s.focus                        = 0;
         s.job_cursor                   = s.jobs.size() - 1;
         scroll(s)                      = 0;
@@ -335,6 +338,7 @@ namespace tui { namespace {
     void switch_workspace(Interface& s, Workspace workspace) {
         if (workspace == Workspace::Environments || workspace == Workspace::Packages) refresh(s);
         s.workspace = workspace;
+        if (workspace == Workspace::Builds) s.build_log = false;
         s.focus     = 0;
         scroll(s)   = 0;
         s.leader    = false;
@@ -556,6 +560,7 @@ namespace tui { namespace {
                 return;
             }
             s.log_package = count == 2 ? words[1] : "";
+            s.build_log   = true;
             s.workspace   = Workspace::Builds;
             s.focus       = 1;
             scroll(s)     = 0;
@@ -618,7 +623,12 @@ namespace tui { namespace {
         const std::size_t height = layout.body_height;
         const auto detail_width  = std::max(1, layout.right_box - 4);
         Screen screen;
-        s.max_scroll = 0;
+        s.max_scroll    = 0;
+        s.progress_view = false;
+        const auto tick = std::chrono::duration_cast<std::chrono::milliseconds>(
+                              std::chrono::steady_clock::now().time_since_epoch())
+                              .count() /
+                          100;
         std::vector<std::string> left, right;
         if (s.workspace == Workspace::Environments) {
             screen.left_title  = "Environments";
@@ -731,7 +741,7 @@ namespace tui { namespace {
             for (std::size_t i = 0; i < s.jobs.size(); ++i) {
                 const auto& job = s.jobs[i];
                 labels.push_back(std::to_string(i + 1) + " " +
-                                 (job.status < 0  ? "RUN "
+                                 (job.status < 0  ? activity_frame(tick) + " RUN "
                                   : job.cancelled ? "STOP "
                                   : job.status    ? "FAIL "
                                                   : "DONE ") +
@@ -746,14 +756,26 @@ namespace tui { namespace {
                 auto log        = job.log;
                 if (!s.log_package.empty() && job.kind == JobKind::Install)
                     log = job.prefix / "logs" / (s.log_package + ".log");
-                right             = {job.label + " / target " + job.target, "Log: " + log.string()};
-                const auto detail = wrapped(text_lines(tail_file(log)), detail_width);
+                const auto packages =
+                    s.build_log ? std::vector<PackageProgress>() : read_build_progress(job);
+                s.progress_view    = !packages.empty();
+                screen.right_title = s.progress_view ? "Package progress" : "Build output";
+                for (const auto& text :
+                     {job.label + " / target " + job.target, "Log: " + log.string()})
+                    screen.right_content.push_back({{{text, Ink::Muted, Surface::Panel}}});
+                const auto detail   = s.progress_view
+                                          ? compose_build_progress(packages, detail_width, tick)
+                                          : compose_build_log(tail_file(log), detail_width);
                 const auto capacity = height > 2 ? height - 2 : 1;
                 s.max_scroll        = detail.size() > capacity ? detail.size() - capacity : 0;
                 scroll(s)           = std::min(scroll(s), s.max_scroll);
-                const auto end      = detail.size() - scroll(s);
-                const auto start    = end > capacity ? end - capacity : 0;
-                right.insert(right.end(), detail.begin() + start, detail.begin() + end);
+                const auto end   = s.progress_view ? std::min(detail.size(), scroll(s) + capacity)
+                                                   : detail.size() - scroll(s);
+                const auto start = s.progress_view  ? scroll(s)
+                                   : end > capacity ? end - capacity
+                                                    : 0;
+                screen.right_content.insert(screen.right_content.end(), detail.begin() + start,
+                                            detail.begin() + end);
             }
         } else if (s.workspace == Workspace::Settings) {
             const auto& catalog = themes();
@@ -837,6 +859,9 @@ namespace tui { namespace {
                                       : "j/k ↑/↓ move   Tab focus   : commands";
         if (screen.help)
             screen.hints = "↑/↓ j/k scroll   PgUp/PgDn page   gg/G first/last   :q quit";
+        if (s.workspace == Workspace::Builds)
+            screen.hints = "↑/↓ j/k scroll   Tab focus   :builds progress   :log [PACKAGE] output  "
+                           " :stop cancel";
         if (s.workspace == Workspace::Settings) {
             screen.hints = "↑/↓ j/k choose   Enter apply   x background   Tab focus   :q quit";
             screen.state = "appearance";
@@ -966,7 +991,7 @@ namespace tui { namespace {
             }
             if (cursor == &scroll(s)) count = s.max_scroll + 1;
             if (!count) return;
-            const bool reversed = s.workspace == Workspace::Builds && s.focus;
+            const bool reversed = s.workspace == Workspace::Builds && s.focus && !s.progress_view;
             const bool forward  = reversed ? !down : down;
             if (start || last)
                 *cursor = (last != reversed) ? count - 1 : 0;
@@ -977,6 +1002,7 @@ namespace tui { namespace {
             if (cursor == &s.job_cursor) {
                 s.offset = 0;
                 s.log_package.clear();
+                s.build_log = false;
             }
             return;
         }
@@ -1162,14 +1188,14 @@ void run_tui(const std::vector<std::string>& arguments) {
         redraw         = tui::poll_jobs(interface) || redraw;
         const auto now = std::chrono::steady_clock::now();
         if (redraw ||
-            (tui::running(interface) && now - last_draw > std::chrono::milliseconds(400))) {
+            (tui::running(interface) && now - last_draw >= std::chrono::milliseconds(100))) {
             int rows, columns;
             tui::terminal_size(rows, columns);
             tui::draw(tui::render(interface, rows, columns));
             last_draw = now;
             redraw    = false;
         }
-        const int key    = tui::read_key();
+        const int key    = tui::read_key(100);
         const int signal = tui::take_signal();
         if (signal == SIGTERM || signal == SIGHUP || key == tui::EndOfInput) break;
         if (signal == SIGINT) {

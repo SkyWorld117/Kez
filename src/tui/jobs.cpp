@@ -51,6 +51,7 @@ namespace tui {
     }
 
     void start_job(Job& job, const std::function<void()>& operation) {
+        if (job.kind == JobKind::Install) job.progress = job.log.string() + ".progress";
         std::cout.flush();
         std::cerr.flush();
         const int output = open(job.log.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
@@ -77,6 +78,10 @@ namespace tui {
             close(output);
             setenv("TERM", "dumb", 1);
             setenv("NO_COLOR", "1", 1);
+            if (!job.progress.empty())
+                setenv("KEZ_TUI_PROGRESS", job.progress.c_str(), 1);
+            else
+                unsetenv("KEZ_TUI_PROGRESS");
             operation();
             std::cout.flush();
             std::cerr.flush();

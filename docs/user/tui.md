@@ -35,7 +35,7 @@ selection visible through emphasis. Unset it to enable the shaded backgrounds.
 | `:write PATH` | Save the full YAML configuration; `:write!` replaces an existing file |
 | `:read PATH` | Load and validate an explicitly saved YAML configuration |
 | `:install` | Confirm and start a local installation of the reviewed configuration |
-| `:builds` | Inspect running, completed, cancelled and failed operations |
+| `:builds` | Inspect operations and live per-package progress |
 | `:settings`, `:set` | Choose a theme and toggle backgrounds |
 | `:log PACKAGE` | View the selected build's package log; `:log` restores job output |
 | `:stop` | Cancel the selected job and its local subprocesses |
@@ -171,10 +171,19 @@ targets continue to use their shared prefixes, as in the CLI.
 
 Builds run in background child processes, so `:env` and `:pkg` remain available.
 Each build consumes its own configuration snapshot. The builds workspace lists
-operations on the left and a bounded log tail on the right. `:builds` focuses the
-operation list, with the latest active failure selected. Use `j`/`k` to select an
-operation and Tab to focus its log;
-`k` scrolls backward and `j` returns toward the newest output. Backend failures
+operations on the left and live package progress on the right. Bars track completed
+shell commands, rather than estimated build time; a running command keeps an animated
+indicator even if it takes a long time. Queued, running, installed, completed,
+failed, blocked and cancelled packages have explicit labels and theme colors.
+Narrow panes show each package across two lines. `NO_COLOR` preserves the labels
+and bars without colors.
+
+`:builds` focuses the operation list, with the latest active failure selected.
+Use `j`/`k` to select an operation and Tab to scroll its package list. `:log`
+shows the selected operation's output; `:log PACKAGE` opens its package log.
+In logs, `k` scrolls backward and `j` returns toward the newest output. `:builds`
+returns to package progress. Operations without package snapshots show their log
+directly. Kez's log severity prefixes use the current theme's colors. Backend failures
 are reported in the job log and leave the TUI usable. Failed plan diagnostics
 also appear in the Plan view.
 
