@@ -48,7 +48,7 @@ namespace tui {
     bool valid_environment_name(const std::string& name);
     /** @brief Return sorted visible subdirectory names; missing roots return an empty list. */
     std::vector<std::string> directories(const std::filesystem::path& root);
-    /** @brief Collect version, compiler, patch, option and environment fields for a configuration package. */
+    /** @brief Collect version, compiler, GNU runtime, patch, option and environment fields. */
     std::vector<Field> fields(YAML::Node config, const std::string& package);
     /** @brief Read an optional child without creating keys or invalid YAML proxy nodes. */
     YAML::Node node_at(const YAML::Node& node, const std::string& key);

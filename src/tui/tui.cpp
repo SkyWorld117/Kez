@@ -180,6 +180,22 @@ namespace tui { namespace {
             generate(s, target, true);
             return;
         }
+        configuration.planned_revision = 0;
+        configuration.plan.clear();
+        if (target.empty()) {
+            const auto providers =
+                node_at(node_at(configuration.config, "recipe"), "abstract_packages");
+            for (const auto& name : user_config_targets(configuration.config)) {
+                const auto selected = node_at(providers, name);
+                if (get_db_config(selected.IsScalar() ? selected.Scalar() : name)->type !=
+                    PackageType::Package)
+                    continue;
+                s.message =
+                    "Select a target environment with :use NAME; create one with :env create NAME.";
+                configuration.plan = s.message;
+                return;
+            }
+        }
         Job job                = new_job(s, JobKind::Plan, target, "Review installation plan");
         const auto config      = YAML::Clone(configuration.config);
         const auto snapshot    = job.config;
@@ -216,6 +232,17 @@ namespace tui { namespace {
             if (job.kind == JobKind::Install || job.kind == JobKind::Environment) {
                 refresh_needed                 = true;
                 configuration.planned_revision = 0;
+            }
+            if (job.status && !job.cancelled && active) {
+                if (s.workspace != Workspace::Builds) {
+                    s.job_cursor = index;
+                    s.log_package.clear();
+                    s.offset = 0;
+                }
+                if (job.kind == JobKind::Plan) {
+                    configuration.plan             = read_file(job.log.string());
+                    configuration.planned_revision = 0;
+                }
             }
             if (job.status || !active) continue;
             if (job.kind == JobKind::Configure || job.kind == JobKind::Read) {
@@ -288,6 +315,7 @@ namespace tui { namespace {
         s.jobs.push_back(job);
         configuration.planned_revision = 0;
         s.workspace                    = Workspace::Builds;
+        s.focus                        = 0;
         s.job_cursor                   = s.jobs.size() - 1;
         scroll(s)                      = 0;
         s.message = "Build started. :env and :pkg remain available; :stop cancels this job.";
@@ -307,6 +335,7 @@ namespace tui { namespace {
     void switch_workspace(Interface& s, Workspace workspace) {
         if (workspace == Workspace::Environments || workspace == Workspace::Packages) refresh(s);
         s.workspace = workspace;
+        s.focus     = 0;
         scroll(s)   = 0;
         s.leader    = false;
         s.pending_g = false;
@@ -528,6 +557,7 @@ namespace tui { namespace {
             }
             s.log_package = count == 2 ? words[1] : "";
             s.workspace   = Workspace::Builds;
+            s.focus       = 1;
             scroll(s)     = 0;
         } else if ((name == "q" || name == "q!") && count == 1) {
             s.quit = true;
@@ -944,6 +974,10 @@ namespace tui { namespace {
                 *cursor = std::min(*cursor + amount, count - 1);
             else
                 *cursor = *cursor > amount ? *cursor - amount : 0;
+            if (cursor == &s.job_cursor) {
+                s.offset = 0;
+                s.log_package.clear();
+            }
             return;
         }
         if (key != Enter && key != 'x') return;

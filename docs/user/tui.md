@@ -140,7 +140,9 @@ details. Use Up/Down or `k`/`j` to move. These arrow bindings support both norma
 and application cursor-key sequences, including modifier forms. In the options pane, `x` toggles an enabled state and Enter
 edits a scalar value. Ctrl-U clears the input; Enter applies it; Esc discards it.
 Patch booleans can also be toggled with Enter. Version changes regenerate the
-configuration while preserving matching choices. When native option value
+configuration while preserving matching choices, including `gcc_runtime`.
+The GNU runtime field accepts `auto`, `system`, `gcc@VERSION`, or an installed
+GCC prefix. When native option value
 encodings change across recipes, the new recipe's encoding is retained.
 If a version or provider choice cannot be resolved, inspect its job log and use
 `:reset` to start a fresh configuration. Returning to a previous environment
@@ -152,7 +154,10 @@ abstract providers; for example, `:provider mpi openmpi` selects an MPI
 implementation without altering global advice. Optional dependencies are
 included during generation so their recipe-default options remain editable.
 
-Run `:plan` after editing. Commands wrap to the available detail-pane width;
+Run `:plan` after editing. Application packages require a selected environment;
+create one with `:env create NAME` and select it with `:use NAME` before choosing
+packages. Compiler, MPI and vendor targets can be planned without an application
+environment. Commands wrap to the available detail-pane width;
 Up/Down or `k`/`j` scroll them. PageUp/PageDown and Ctrl-b/Ctrl-f move one page;
 Ctrl-u/Ctrl-d move half a page in normal mode. `gg`/Home jumps to the first item
 or top of output, while `G`/End jumps to the last item or newest output. Ctrl-u
@@ -166,9 +171,12 @@ targets continue to use their shared prefixes, as in the CLI.
 
 Builds run in background child processes, so `:env` and `:pkg` remain available.
 Each build consumes its own configuration snapshot. The builds workspace lists
-operations on the left and a bounded log tail on the right. Tab selects the log;
+operations on the left and a bounded log tail on the right. `:builds` focuses the
+operation list, with the latest active failure selected. Use `j`/`k` to select an
+operation and Tab to focus its log;
 `k` scrolls backward and `j` returns toward the newest output. Backend failures
-are reported in the job log and leave the TUI usable.
+are reported in the job log and leave the TUI usable. Failed plan diagnostics
+also appear in the Plan view.
 
 Space opens a shortcut guide: `e` opens environments, `p` packages, `b` builds,
 `s` settings, and `?` help. `/` searches the package database. Below 76 columns, Tab switches

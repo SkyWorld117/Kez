@@ -192,6 +192,10 @@ namespace tui {
                                       : "Compiler specification, e.g. system or gcc@13.4.0",
                      node, key, key == "version" ? FieldKind::Version : FieldKind::Compiler});
         }
+        if (node["gcc_runtime"].IsScalar())
+            result.push_back({"gcc_runtime",
+                              "GNU runtime: auto, system, gcc@VERSION or an installed GCC prefix",
+                              node, "gcc_runtime", FieldKind::Value});
         if (node["patches"].IsSequence()) {
             for (YAML::Node patch : node["patches"])
                 result.push_back({"patch/" + patch["name"].Scalar(), "Apply this source patch",
@@ -220,8 +224,9 @@ namespace tui {
             YAML::Node current   = item.second;
             const YAML::Node old = node_at(node_at(previous, "kez"), name);
             if (!old.IsMap()) continue;
-            if (current["compiler"].IsDefined() && old["compiler"].IsDefined())
-                current["compiler"] = YAML::Clone(old["compiler"]);
+            for (const std::string key : {"compiler", "gcc_runtime"})
+                if (current[key].IsDefined() && old[key].IsDefined())
+                    current[key] = YAML::Clone(old[key]);
             merge_configuration(current, old);
             const auto old_build = node_at(old, "build");
             YAML::Node build     = current["build"];

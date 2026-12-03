@@ -232,6 +232,24 @@ kez:
         EXPECT_FALSE(configuration.busy);
     }
 
+    TEST(TuiModel, ExposesAndPreservesTheGccRuntimeSelection) {
+        auto before =
+            YAML::Load("kez: {tool: {version: '1', compiler: system, gcc_runtime: gcc@16.2.0}}\n");
+        auto after =
+            YAML::Load("kez: {tool: {version: '2', compiler: system, gcc_runtime: auto}}\n");
+        tui::preserve_values(after, before);
+        const auto entries = tui::fields(after, "tool");
+        ASSERT_EQ(entries.size(), 3U);
+        auto runtime = entries[2];
+        EXPECT_EQ(runtime.name, "gcc_runtime");
+        EXPECT_EQ(runtime.kind, tui::FieldKind::Value);
+        EXPECT_EQ(runtime.node[runtime.key].Scalar(), "gcc@16.2.0");
+        EXPECT_NE(runtime.description.find("system"), std::string::npos);
+        runtime.node[runtime.key] = "system";
+        EXPECT_EQ(after["kez"]["tool"]["gcc_runtime"].Scalar(), "system");
+        EXPECT_EQ(after["kez"]["tool"]["version"].Scalar(), "2");
+    }
+
     TEST(TuiModel, BoundsAndSanitizesTerminalOutput) {
         EXPECT_EQ(tui::display_text("\033[31merror\033[0m", 20), "error");
         EXPECT_EQ(tui::display_text("\033]0;hostile title\ahello", 3), "hel");
@@ -570,7 +588,9 @@ recipe:
   type: package
   source:
     type: tarball
-    releases: [{version: '1.0', url: 'https://example.invalid/toy.tar.gz'}]
+    releases:
+      - {version: '1.0', url: 'https://example.invalid/toy.tar.gz'}
+      - {version: '1.1', url: 'https://example.invalid/toy-1.1.tar.gz'}
   build:
     configurations:
       command: configure
@@ -600,7 +620,7 @@ recipe:
             ASSERT_EQ(ioctl(slave, TIOCSWINSZ, &size), 0);
             launch();
         }
-        void launch() {
+        void launch(const std::string& environment = "alpha") {
             output.clear();
             pid = fork();
             ASSERT_GE(pid, 0);
@@ -624,7 +644,11 @@ recipe:
                 unsetenv("KEZ_ACTIVE_ENV");
                 setenv("TMPDIR", (root / "tmp").c_str(), 1);
                 const auto binary = std::string(KEZ_SOURCE_DIR) + "/bin/kez";
-                execl(binary.c_str(), binary.c_str(), "tui", "--env", "alpha", nullptr);
+                if (environment.empty())
+                    execl(binary.c_str(), binary.c_str(), "tui", nullptr);
+                else
+                    execl(binary.c_str(), binary.c_str(), "tui", "--env", environment.c_str(),
+                          nullptr);
                 _exit(127);
             }
             ASSERT_TRUE(until("KEZ")) << output;
@@ -704,7 +728,7 @@ recipe:
     TEST_F(TuiTerminal, UsesFreshConfigurationPerTargetAndBuildsWhileSwitchingViews) {
         send(":pkg toy\r");
         ASSERT_TRUE(until("CONFIG / toy")) << output;
-        send("ljjx");
+        send("ljjjx");
         ASSERT_TRUE(until("✓ feature")) << output;
         ASSERT_TRUE(saved("alpha config.yaml")) << output;
         auto config = YAML::LoadFile((root / "alpha config.yaml").string());
@@ -747,6 +771,70 @@ recipe:
         quit();
     }
 
+    TEST_F(TuiTerminal, RuntimeEditsSurviveRegenerationAndFailedPlansRemainNavigable) {
+        send(":pkg toy\r");
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        ASSERT_TRUE(until("gcc_runtime = auto")) << output;
+        send("ljj\r");
+        ASSERT_TRUE(until("Ctrl-U clears")) << output;
+        send("\025system\r");
+        ASSERT_TRUE(until("Value updated")) << output;
+        send("gg\r\0251.1\r");
+        ASSERT_TRUE(until("completed.")) << output;
+        ASSERT_TRUE(saved("runtime.yaml")) << output;
+        const auto config = YAML::LoadFile((root / "runtime.yaml").string());
+        EXPECT_EQ(config["kez"]["toy"]["version"].Scalar(), "1.1");
+        EXPECT_EQ(config["kez"]["toy"]["gcc_runtime"].Scalar(), "system");
+        send(":plan\r");
+        ASSERT_TRUE(until("Plan ready")) << output;
+        send(":config toy\rjj\r\025invalid-runtime\r:plan\r");
+        ASSERT_TRUE(until("GCC runtime must be")) << output;
+        ASSERT_TRUE(until("failed; see :builds")) << output;
+        // :plan focused the details; :builds must focus the operation list.
+        // Move to the preceding successful plan, then back to the failed one.
+        send(":builds\rk\tgg");
+        ASSERT_TRUE(until("Instructions for toy")) << output;
+        send("hj\tgg");
+        ASSERT_TRUE(until("GCC runtime must be")) << output;
+        send(":install\r");
+        ASSERT_TRUE(until("Review a current :plan")) << output;
+        quit();
+    }
+
+    TEST_F(TuiTerminal, PlansRequireAnEnvironmentForApplicationsAndAllowSharedTargets) {
+        quit();
+        std::filesystem::remove_all(root / "work/applications/alpha");
+        std::filesystem::remove_all(root / "work/applications/beta");
+        write_file(root / "database/sdk/latest.yaml", R"(
+recipe:
+  name: sdk
+  type: vendor
+  source:
+    type: tarball
+    releases: [{version: '1.0', url: 'https://example.invalid/sdk.tar.gz'}]
+  build:
+    postprocessing: echo sdk
+)");
+        launch("");
+        send(":pkg toy\r");
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        send(":plan\r");
+        ASSERT_TRUE(until("Select a target environment with :use NAME")) << output;
+        send(":install\r");
+        ASSERT_TRUE(until("Review a current :plan")) << output;
+        send(":pkg sdk\r");
+        ASSERT_TRUE(until("CONFIG / sdk")) << output;
+        send(":plan\r");
+        ASSERT_TRUE(until("Plan ready")) << output;
+        send(":env create gamma\r");
+        ASSERT_TRUE(until("completed.")) << output;
+        send(":use gamma\r:pkg toy\r");
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        send(":plan\r");
+        ASSERT_TRUE(until("Plan ready")) << output;
+        quit();
+    }
+
     TEST_F(TuiTerminal, BackendFailureLeavesTheTerminalAndOtherWorkspacesUsable) {
         send(":builds\rjjj:pkg broken\r");
         ASSERT_TRUE(until("failed; see :builds")) << output;
@@ -769,7 +857,7 @@ recipe:
     TEST_F(TuiTerminal, NewPackageCommandsStartFreshAndReadExplicitFilesOnDemand) {
         send(":pkg toy\r");
         ASSERT_TRUE(until("CONFIG / toy")) << output;
-        send("ljjx");
+        send("ljjjx");
         ASSERT_TRUE(until("✓ feature")) << output;
         ASSERT_TRUE(saved("explicit.yaml")) << output;
         send(":pkg toy\r");
@@ -854,7 +942,7 @@ recipe:
         ASSERT_TRUE(until("Target: alpha")) << output;
         send(":pkg toy\r");
         ASSERT_TRUE(until("CONFIG / toy")) << output;
-        send("\033[C\033[B\033[Bx");
+        send("\033[C\033[B\033[B\033[Bx");
         ASSERT_TRUE(until("✓ feature")) << output;
         send("\033OA\033OBx");
         ASSERT_TRUE(until("○ feature")) << output;
@@ -878,7 +966,7 @@ recipe:
         send(":w '" + (root / "alias config.yaml").string() + "'\r");
         ASSERT_TRUE(until("Configuration written to")) << output;
         ASSERT_TRUE(std::filesystem::exists(root / "alias config.yaml"));
-        send("ljjx:wq '" + (root / "alias config.yaml").string() + "'\r");
+        send("ljjjx:wq '" + (root / "alias config.yaml").string() + "'\r");
         ASSERT_TRUE(until("File exists")) << output;
         auto config = YAML::LoadFile((root / "alias config.yaml").string());
         EXPECT_FALSE(
@@ -949,7 +1037,7 @@ recipe:
     TEST_F(TuiTerminal, InvalidAppearanceCommandsPreservePreferencesAndActiveConfiguration) {
         send(":pkg toy\r");
         ASSERT_TRUE(until("CONFIG / toy")) << output;
-        send("ljjx");
+        send("ljjjx");
         ASSERT_TRUE(until("✓ feature")) << output;
         send(":settings theme dracula\r");
         ASSERT_TRUE(until("Appearance saved: Dracula;")) << output;
