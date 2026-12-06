@@ -4,12 +4,13 @@ kez:
         description: llama.cpp - LLM inference on consumer and HPC hardware
         version: master
         compiler: system
+        gcc_runtime: auto
         build:
             configurations:
                 options:
                     - name: cuda-architectures
                       enabled: true
-                      enabled_value: 80
+                      enabled_value: 90a
                     - name: install-prefix
                       enabled: true
                       enabled_value: ${llamacpp.prefix}
@@ -62,6 +63,9 @@ kez:
     cuda:
         description: NVIDIA CUDA Toolkit
         version: 13.3
+        patches:
+            - name: cccl-host-fpclassify.patch
+              enabled: true
 recipe:
     abstract_packages: {}
     dependencies:

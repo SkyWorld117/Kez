@@ -14,7 +14,7 @@ namespace tui {
              "Kez",
              false,
              {0xe5e4df, 0x969e9a, 0xf2cc60, 0x9dbb9b, 0xd8b077, 0xe58a85, 0x414746},
-             {0x17191b, 0x1c1f20, 0x212425, 0x2a2e2f, 0x3a3324, 0x2c2921}},
+             {0x17191b, 0x1c1f20, 0x212425, 0x2a2e2f, 0x51452b, 0x2c2921}},
             {"kez-light",
              "Kez Light",
              "Kez",

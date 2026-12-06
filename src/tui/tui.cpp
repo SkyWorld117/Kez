@@ -15,6 +15,7 @@
 #include <tui/build_output.hpp>
 #include <tui/jobs.hpp>
 #include <tui/model.hpp>
+#include <tui/selection.hpp>
 #include <tui/terminal.hpp>
 #include <tui/tui.hpp>
 #include <uconf_generator/uconf_generator.hpp>
@@ -25,7 +26,7 @@
 #include <utils/yaml_utils.hpp>
 
 namespace tui { namespace {
-    enum class Input { Normal, Command, Search, Edit, Confirm };
+    enum class Input { Normal, Command, Search, Edit, Confirm, Choice };
     struct Interface {
         Workspace workspace = Workspace::Environments;
         Input input         = Input::Normal;
@@ -48,6 +49,10 @@ namespace tui { namespace {
         bool leader = false, quit = false, completing = false, pending_g = false;
         bool build_log = false, progress_view = false;
         Field editing;
+        std::vector<std::string> choices;
+        std::string choice_filter;
+        std::size_t choice_cursor = 0;
+        bool choice_search        = false;
     };
 
     Interface* active_interface = nullptr;
@@ -68,6 +73,14 @@ namespace tui { namespace {
     }
 
     Configuration& current(Interface& interface) { return interface.configuration; }
+    /** @brief Rebind the editor's YAML handle without assigning into the referenced configuration. */
+    void set_editing(Interface& s, const Field& field) {
+        s.editing.name        = field.name;
+        s.editing.description = field.description;
+        s.editing.node.reset(field.node);
+        s.editing.key  = field.key;
+        s.editing.kind = field.kind;
+    }
     std::size_t& scroll(Interface& interface) {
         return interface.workspace == Workspace::Packages ? current(interface).scroll
                                                           : interface.offset;
@@ -81,7 +94,7 @@ namespace tui { namespace {
                 stop_job(job);
         }
         reset_configuration(current(s));
-        s.editing = Field {};
+        set_editing(s, Field {});
     }
 
     void refresh(Interface& s) {
@@ -324,15 +337,21 @@ namespace tui { namespace {
         s.message = "Build started. :env and :pkg remain available; :stop cancels this job.";
     }
 
+    /** @brief Select or clear the application target, discarding inputs when it changes. */
     void change_target(Interface& s, std::string target) {
-        refresh(s);
-        if (!contains(s.environments, target) || !valid_environment_name(target)) {
-            s.message = "Unknown application environment: " + target;
-            return;
+        if (!target.empty()) {
+            refresh(s);
+            if (!contains(s.environments, target) || !valid_environment_name(target)) {
+                s.message = "Unknown application environment: " + target;
+                return;
+            }
         }
         if (s.target != target) reset_current(s);
-        s.target  = target;
-        s.message = "Build target: " + target + ". Use :pkg NAME to configure an installation.";
+        s.target = target;
+        s.message =
+            target.empty()
+                ? "Build target cleared. Compiler, MPI and vendor packages need no environment."
+                : "Build target: " + target + ". Use :pkg NAME to configure an installation.";
     }
 
     void switch_workspace(Interface& s, Workspace workspace) {
@@ -369,6 +388,36 @@ namespace tui { namespace {
         auto appearance       = s.appearance;
         appearance.background = !appearance.background;
         apply_appearance(s, appearance);
+    }
+
+    void open_choice(Interface& s, const Field& field) {
+        s.choices = selection_values(field, current(s).package, configured_work_path("compilers"),
+                                     configured_work_path("vendors"));
+        if (s.choices.empty()) {
+            s.message = "No available choices for " + field.name + ".";
+            return;
+        }
+        set_editing(s, field);
+        s.choice_filter.clear();
+        s.choice_cursor     = 0;
+        const auto selected = node_at(field.node, field.key);
+        if (selected.IsScalar()) {
+            const auto found = std::find(s.choices.begin(), s.choices.end(), selected.Scalar());
+            if (found != s.choices.end()) s.choice_cursor = found - s.choices.begin();
+        }
+        s.choice_search    = false;
+        s.pending_g        = false;
+        s.input            = Input::Choice;
+        s.focus            = 1;
+        current(s).panel   = 0;
+        const auto entries = fields(current(s).config, current(s).package);
+        for (std::size_t i = 0; i < entries.size(); ++i)
+            if (entries[i].kind == field.kind && entries[i].key == field.key) {
+                current(s).cursor = i;
+                break;
+            }
+        s.buffer.clear();
+        s.message.clear();
     }
 
     void command(Interface& s, const std::string& input) {
@@ -414,8 +463,10 @@ namespace tui { namespace {
                 }
                 s.env_cursor = found - s.environments.begin();
             }
-        } else if (name == "use" && count == 2)
-            change_target(s, words[1]);
+        } else if (name == "use" && count <= 2)
+            change_target(s, count == 2 ? words[1] : "");
+        else if (name == "unuse" && count == 1)
+            change_target(s, "");
         else if (name == "pkg" && count > 1) {
             refresh(s);
             for (std::size_t i = 1; i < count; ++i) {
@@ -461,7 +512,7 @@ namespace tui { namespace {
             configuration.panel   = 0;
             s.workspace           = Workspace::Packages;
             s.focus               = 1;
-        } else if (name == "provider" && count == 3) {
+        } else if (name == "provider" && (count == 2 || count == 3)) {
             auto& configuration = current(s);
             if (configuration.busy) {
                 s.message = "Wait for this configuration's preparation job.";
@@ -469,8 +520,20 @@ namespace tui { namespace {
             }
             if (!s.metadata.count(words[1]) ||
                 s.metadata[words[1]]->type != PackageType::Abstract ||
-                !contains(s.metadata[words[1]]->implementations, words[2])) {
+                (count == 3 && !contains(s.metadata[words[1]]->implementations, words[2]))) {
                 s.message = "Choose an implementation declared by the abstract package.";
+                return;
+            }
+            if (count == 2) {
+                if (configuration.roots.empty()) {
+                    s.message = "Select package roots with :pkg NAME before selecting a provider.";
+                    return;
+                }
+                s.workspace = Workspace::Packages;
+                open_choice(s,
+                            {"implementation/" + words[1], "Choose a declared implementation.",
+                             node_at(node_at(configuration.config, "recipe"), "abstract_packages"),
+                             words[1], FieldKind::Implementation});
                 return;
             }
             configuration.providers[words[1]] = words[2];
@@ -647,7 +710,8 @@ namespace tui { namespace {
                 for (const auto& package : s.installed[env]) right.push_back("  " + package);
                 if (s.installed[env].empty()) right.push_back("  (empty)");
                 right.push_back("");
-                right.push_back(":use " + env + " sets the build target.");
+                right.push_back(env == s.target ? "Enter clears this target (:unuse)."
+                                                : "Enter selects this target (:use " + env + ").");
             }
             right.push_back("");
             right.push_back("SHARED STACKS");
@@ -821,6 +885,20 @@ namespace tui { namespace {
             const auto end      = std::min(content.size(), scroll(s) + capacity);
             screen.help_content.assign(content.begin() + scroll(s), content.begin() + end);
         }
+        if (s.input == Input::Choice) {
+            const auto matches = filter_selections(s.choices, s.choice_filter);
+            s.choice_cursor = matches.empty() ? 0 : std::min(s.choice_cursor, matches.size() - 1);
+            const auto selected           = node_at(s.editing.node, s.editing.key);
+            const auto value              = selected.IsScalar() ? selected.Scalar() : "(none)";
+            screen.selection.title        = "Choose " + s.editing.name;
+            screen.selection.selected     = s.choice_cursor;
+            screen.selection.value_column = text_width(s.editing.name) + 3;
+            for (const auto index : matches)
+                screen.selection.items.push_back(
+                    std::string(s.choices[index] == value ? "● " : "  ") + s.choices[index]);
+            screen.placeholder = s.editing.name + " · " + std::to_string(matches.size()) + "/" +
+                                 std::to_string(s.choices.size()) + " choices";
+        }
         const auto active    = s.workspace == Workspace::Environments ? "env"
                                : s.workspace == Workspace::Packages   ? "pkg"
                                : s.workspace == Workspace::Builds     ? "builds"
@@ -834,8 +912,8 @@ namespace tui { namespace {
         screen.right         = std::move(right);
         screen.focus_details = s.focus;
         screen.help          = s.workspace == Workspace::Help;
-        screen.editing =
-            s.input == Input::Command || s.input == Input::Edit || s.input == Input::Search;
+        screen.editing = s.input == Input::Command || s.input == Input::Edit ||
+                         s.input == Input::Search || (s.input == Input::Choice && s.choice_search);
         screen.confirmation = s.input == Input::Confirm;
         screen.jobs_running = std::count_if(s.jobs.begin(), s.jobs.end(),
                                             [](const Job& job) { return job.status < 0; });
@@ -843,6 +921,7 @@ namespace tui { namespace {
                               : s.input == Input::Edit    ? "EDIT"
                               : s.input == Input::Search  ? "SEARCH"
                               : s.input == Input::Confirm ? "CONFIRM"
+                              : s.input == Input::Choice  ? "SELECT"
                                                           : "NORMAL";
         screen.state        = configuration.busy               ? "preparing"
                               : configuration.needs_generation ? "no configuration"
@@ -850,10 +929,12 @@ namespace tui { namespace {
                                   ? "plan reviewed"
                                   : "configuration ready";
         screen.message      = s.message;
-        screen.prompt       = (s.input == Input::Search ? "/"
-                               : s.input == Input::Edit ? s.editing.name + " = "
-                                                        : ":") +
-                              s.buffer;
+        screen.prompt       = s.input == Input::Choice
+                                  ? "/" + s.choice_filter
+                                  : (s.input == Input::Search ? "/"
+                                     : s.input == Input::Edit ? s.editing.name + " = "
+                                                              : ":") +
+                                        s.buffer;
         screen.hints = columns >= 100 ? "j/k ↑/↓ move   Tab focus   x toggle   Enter edit   [ ] "
                                         "views   : commands   ? help"
                                       : "j/k ↑/↓ move   Tab focus   : commands";
@@ -866,25 +947,25 @@ namespace tui { namespace {
             screen.hints = "↑/↓ j/k choose   Enter apply   x background   Tab focus   :q quit";
             screen.state = "appearance";
         }
+        if (s.input == Input::Choice)
+            screen.hints =
+                s.choice_search
+                    ? "Type to filter   ↑/↓ choose   Enter select   Ctrl-U clear   Esc cancel"
+                    : "↑/↓ j/k choose   PgUp/PgDn page   gg/G first/last   / filter   Enter select "
+                      "  Esc cancel";
+        if (s.input == Input::Choice && columns < 76)
+            screen.hints = columns < 52 ? "j/k ↑/↓  Enter select  Esc cancel"
+                                        : "j/k ↑/↓ choose  Enter select  / filter  Esc cancel";
+        if (s.input == Input::Choice && s.choice_search && columns < 76)
+            screen.hints = "↑/↓ choose  Enter select  Esc cancel";
         return compose_screen(screen, rows, columns);
     }
 
     void apply_edit(Interface& s) {
-        auto& configuration = current(s);
-        if (s.editing.kind == FieldKind::Version) {
-            if (s.buffer.empty()) {
-                s.message = "Version cannot be empty.";
-                return;
-            }
-            configuration.versions[configuration.package] = s.buffer;
-            changed(configuration);
-            configuration.needs_generation = true;
-            generate(s, s.target);
-        } else {
-            s.editing.node[s.editing.key] = s.buffer;
-            changed(configuration);
-            s.message = "Value updated. Review :plan before installing.";
-        }
+        auto& configuration           = current(s);
+        s.editing.node[s.editing.key] = s.buffer;
+        changed(configuration);
+        s.message = "Value updated. Review :plan before installing.";
     }
 
     void normal_key(Interface& s, int key) {
@@ -1018,7 +1099,8 @@ namespace tui { namespace {
             return;
         }
         if (s.workspace == Workspace::Environments && key == Enter && !s.environments.empty()) {
-            change_target(s, s.environments[s.env_cursor]);
+            const auto environment = s.environments[s.env_cursor];
+            change_target(s, environment == s.target ? "" : environment);
             return;
         }
         if (s.workspace != Workspace::Packages) return;
@@ -1055,7 +1137,12 @@ namespace tui { namespace {
                 field.node["enabled"] = !(enabled.IsScalar() && enabled.Scalar() == "true");
                 changed(configuration);
             } else if (key == Enter) {
-                s.editing = field;
+                if (field.kind == FieldKind::Version || field.kind == FieldKind::Compiler ||
+                    field.kind == FieldKind::Runtime || field.kind == FieldKind::Implementation) {
+                    open_choice(s, field);
+                    return;
+                }
+                set_editing(s, field);
                 s.input   = Input::Edit;
                 s.buffer  = field.node[field.key].IsScalar() ? field.node[field.key].Scalar() : "";
                 s.message = "Ctrl-U clears; Enter applies; Esc discards this edit.";
@@ -1063,7 +1150,94 @@ namespace tui { namespace {
         }
     }
 
+    void choice_key(Interface& s, int key) {
+        if (key == Escape) {
+            s.input = Input::Normal;
+            s.choices.clear();
+            s.choice_filter.clear();
+            set_editing(s, Field {});
+            s.pending_g = false;
+            s.message   = "Selection cancelled.";
+            return;
+        }
+        const auto matches = filter_selections(s.choices, s.choice_filter);
+        if (key == Enter) {
+            if (matches.empty()) return;
+            s.choice_cursor     = std::min(s.choice_cursor, matches.size() - 1);
+            const auto value    = s.choices[matches[s.choice_cursor]];
+            const auto selected = node_at(s.editing.node, s.editing.key);
+            s.input             = Input::Normal;
+            if (selected.IsScalar() && selected.Scalar() == value)
+                s.message = "Selection unchanged.";
+            else if (s.editing.kind == FieldKind::Implementation) {
+                current(s).providers[s.editing.key] = value;
+                changed(current(s));
+                current(s).needs_generation = true;
+                generate(s, s.target);
+            } else if (s.editing.kind == FieldKind::Version) {
+                current(s).versions[current(s).package] = value;
+                changed(current(s));
+                current(s).needs_generation = true;
+                generate(s, s.target);
+            } else {
+                s.editing.node[s.editing.key] = value;
+                changed(current(s));
+                s.message = "Selected " + s.editing.name + " = " + value +
+                            ". Review :plan before installing.";
+            }
+            s.choices.clear();
+            s.choice_filter.clear();
+            set_editing(s, Field {});
+            s.pending_g = false;
+            return;
+        }
+        if (key == '/' && !s.choice_search) {
+            s.choice_search = true;
+            s.pending_g     = false;
+            return;
+        }
+        if (s.choice_search && (key == Backspace || key == 21 || (key >= 32 && key < 127))) {
+            if (key == Backspace && !s.choice_filter.empty())
+                s.choice_filter.pop_back();
+            else if (key == 21)
+                s.choice_filter.clear();
+            else if (key >= 32 && key < 127)
+                s.choice_filter += static_cast<char>(key);
+            s.choice_cursor = 0;
+            return;
+        }
+        const bool first = s.pending_g && key == 'g';
+        s.pending_g      = false;
+        if (key == 'g' && !first) {
+            s.pending_g = true;
+            return;
+        }
+        if (matches.empty()) return;
+        const bool down  = key == Down || key == 'j' || key == PageDown || key == 6 || key == 4;
+        const bool up    = key == Up || key == 'k' || key == PageUp || key == 2 || key == 21;
+        const bool start = first || key == Home, last = key == 'G' || key == End;
+        std::size_t amount = 1;
+        if (key == PageDown || key == PageUp || key == 6 || key == 2 || key == 4 || key == 21) {
+            int rows, columns;
+            terminal_size(rows, columns);
+            amount = selection_capacity(rows);
+            if (key == 4 || key == 21) amount = std::max<std::size_t>(1, amount / 2);
+        }
+        if (start)
+            s.choice_cursor = 0;
+        else if (last)
+            s.choice_cursor = matches.size() - 1;
+        else if (down)
+            s.choice_cursor = std::min(s.choice_cursor + amount, matches.size() - 1);
+        else if (up)
+            s.choice_cursor = s.choice_cursor > amount ? s.choice_cursor - amount : 0;
+    }
+
     void input_key(Interface& s, int key) {
+        if (s.input == Input::Choice) {
+            choice_key(s, key);
+            return;
+        }
         if (key == Escape) {
             s.input = Input::Normal;
             s.buffer.clear();
@@ -1147,7 +1321,9 @@ void run_tui(const std::vector<std::string>& arguments) {
         if (arguments[i] == "--help" || arguments[i] == "-h") {
             std::cout << "Usage: kez tui [--env NAME]\n\n"
                          "Workspaces: :env, :pkg [PACKAGE...], :builds, :settings, :help\n"
-                         "Select a build target with :use NAME. Review :plan before :install.\n"
+                         "Select an application target with :use NAME; :unuse or :use clears it.\n"
+                         "Compiler, MPI and vendor packages need no environment target.\n"
+                         "Review :plan before :install.\n"
                          "Save YAML with :write PATH; exit with :q. Requires a terminal.\n";
             return;
         }
@@ -1175,8 +1351,7 @@ void run_tui(const std::vector<std::string>& arguments) {
         exit(EXIT_FAILURE);
     }
     interface.target = initial.empty() ? get_env_var_noerr("KEZ_ACTIVE_ENV") : initial;
-    if (!tui::contains(interface.environments, interface.target))
-        interface.target = interface.environments.empty() ? "" : interface.environments.front();
+    if (!tui::contains(interface.environments, interface.target)) interface.target.clear();
     interface.directory = tui::create_job_directory();
     tui::open_terminal();
     tui::active_interface = &interface;

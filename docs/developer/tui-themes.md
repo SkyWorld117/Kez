@@ -60,7 +60,12 @@ on warm light surfaces. Both are original Kez palettes.
 
 Truecolor emits RGB values directly. The 256-color renderer chooses the nearest
 xterm color; the 16-color renderer approximates the palette and keeps light-mode
-body text dark. With backgrounds off, pane and chrome styles reset to the
+body text dark. If palette reduction merges a selected row with a pane color,
+the 16-color renderer uses a contrasting selection fill and matching text instead.
+Picker choices use the panel surface so their selection bar remains distinct in
+every theme, including themes whose raised and selected surfaces share a color.
+Kez Dark uses a stronger yellow-tinted selection fill for visibility with backgrounds enabled.
+With backgrounds off, pane and chrome styles reset to the
 terminal's default background. `Selected` and `Inactive` surfaces retain their
 theme fills independently of this preference, keeping full-row selection bars
 visible without shading the rest of the interface. Each following span or row

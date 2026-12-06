@@ -79,6 +79,110 @@ namespace tui {
             add(line, "│", Ink::Border, Surface::Canvas);
         }
 
+        /** @brief Expand only overlaid rows into terminal cells, retaining continuation cells. */
+        std::vector<Span> line_cells(const Line& line, int width) {
+            std::vector<Span> cells(width, {" ", Ink::Text, line.surface});
+            int column = 0;
+            for (const auto& span : line.spans) {
+                const auto clean = display_text(span.text, std::max(0, width - column));
+                for (std::size_t i = 0; i < clean.size();) {
+                    const auto first = static_cast<unsigned char>(clean[i]);
+                    const auto bytes = first < 128 ? 1 : first < 224 ? 2 : first < 240 ? 3 : 4;
+                    const auto glyph = clean.substr(i, bytes);
+                    i += bytes;
+                    const int size = text_width(glyph);
+                    if (!size) {
+                        if (column) {
+                            int previous = column - 1;
+                            while (previous > 0 && cells[previous].text.empty()) --previous;
+                            cells[previous].text += glyph;
+                        }
+                        continue;
+                    }
+                    if (column + size > width) break;
+                    cells[column] = {glyph, span.ink, span.surface, span.bold};
+                    for (int j = 1; j < size; ++j)
+                        cells[column + j] = {"", span.ink, span.surface, span.bold};
+                    column += size;
+                }
+            }
+            return cells;
+        }
+
+        /** @brief Replace a rectangular row segment without cutting a UTF-8 or wide glyph in half. */
+        void overlay_row(Line& destination, const Line& source, int column, int width, int total) {
+            auto cells             = line_cells(destination, total);
+            const auto replacement = line_cells(source, width);
+            if (column > 0 && cells[column].text.empty()) cells[column - 1].text = " ";
+            if (column + width < total && cells[column + width].text.empty())
+                cells[column + width].text = " ";
+            std::copy(replacement.begin(), replacement.end(), cells.begin() + column);
+            destination.spans.clear();
+            for (const auto& cell : cells) {
+                if (cell.text.empty()) continue;
+                if (!destination.spans.empty() && destination.spans.back().ink == cell.ink &&
+                    destination.spans.back().surface == cell.surface &&
+                    destination.spans.back().bold == cell.bold)
+                    destination.spans.back().text += cell.text;
+                else
+                    destination.spans.push_back(cell);
+            }
+        }
+
+        void overlay_selection(Frame& frame, const Screen& screen, const Geometry& g, int rows) {
+            const auto& box = screen.selection;
+            if (box.title.empty()) return;
+            const auto selected =
+                box.items.empty() ? 0 : std::min(box.selected, box.items.size() - 1);
+            const auto capacity = selection_capacity(rows);
+            const int bottom    = rows - 5;
+            const int anchor    = std::clamp(screen.right_selected == std::string::npos
+                                                 ? 4
+                                                 : 4 + static_cast<int>(screen.right_selected),
+                                             3, bottom - 2);
+            const auto above    = std::min(selected, static_cast<std::size_t>(anchor - 3));
+            const auto below    = box.items.empty()
+                                      ? 0
+                                      : std::min(box.items.size() - selected - 1,
+                                                 static_cast<std::size_t>(bottom - anchor - 2));
+            auto before         = std::min(above, capacity / 2);
+            const auto after    = std::min(below, capacity - before - 1);
+            before              = std::min(above, capacity - after - 1);
+            const auto start    = selected - before;
+            const auto count    = before + after + 1;
+            const auto title    = box.title + " · " +
+                                  std::to_string(box.items.empty() ? 0 : selected + 1) + "/" +
+                                  std::to_string(box.items.size());
+            int width           = std::max(24, static_cast<int>(text_width(title)) + 6);
+            for (const auto& item : box.items)
+                width = std::max(width, static_cast<int>(text_width(item)) + 3);
+            const int left = g.padding + (g.split ? g.left_box + 2 : 0);
+            // Border plus the two-cell current-value marker replace the field's separator.
+            const int column = std::clamp(left + box.value_column - 1, left + 1,
+                                          left + g.right_box - std::min(24, g.right_box - 2) - 1);
+            width            = std::min({width, 64, left + g.right_box - column - 1});
+            const int top    = anchor - static_cast<int>(before) - 1;
+            std::vector<Line> popup(1);
+            rule(popup.back(), width, title, true, true, Surface::Panel);
+            for (std::size_t row = 0; row < count; ++row) {
+                const bool marked = !box.items.empty() && start + row == selected;
+                const auto fill   = marked ? Surface::Selected : Surface::Panel;
+                popup.push_back({});
+                auto& line = popup.back();
+                add(line, marked ? "▎" : "│", marked ? Ink::Accent : Ink::Border, Surface::Panel);
+                add(line,
+                    padded(box.items.empty() ? "No matching choices." : box.items[start + row],
+                           width - 3) +
+                        " ",
+                    Ink::Text, fill);
+                add(line, "│", Ink::Border, Surface::Panel);
+            }
+            popup.push_back({});
+            rule(popup.back(), width, "", false, false, Surface::Panel);
+            for (std::size_t row = 0; row < popup.size(); ++row)
+                overlay_row(frame.lines[top + row], popup[row], column, width, g.width);
+        }
+
         struct HelpEntry {
             std::string keys, description;
         };
@@ -212,12 +316,24 @@ namespace tui {
                 const auto bg = rgb(theme.surfaces[static_cast<int>(surface)]);
                 if (depth == ColorDepth::Ansi16) {
                     auto foreground = ansi16(fg);
+                    auto fill       = ansi16(bg);
                     // Keep body text legible when a light palette is reduced to sixteen colors.
                     if (theme.light && ink == Ink::Text) foreground = 0;
+                    if (surface == Surface::Selected) {
+                        for (const auto neighbor :
+                             {Surface::Canvas, Surface::Sidebar, Surface::Panel, Surface::Raised}) {
+                            if (fill != ansi16(rgb(theme.surfaces[static_cast<int>(neighbor)])))
+                                continue;
+                            // Several muted theme fills map to the same ANSI color. Keep a
+                            // full selection bar even when the terminal has only sixteen colors.
+                            fill       = theme.light ? 0 : 7;
+                            foreground = theme.light ? 15 : 0;
+                            break;
+                        }
+                    }
                     result += ";" + std::to_string(foreground < 8 ? 30 + foreground
                                                                   : 90 + foreground - 8);
                     if (filled) {
-                        const auto fill = ansi16(bg);
                         result += ";" + std::to_string(fill < 8 ? 40 + fill : 100 + fill - 8);
                     }
                 } else if (depth == ColorDepth::TrueColor) {
@@ -265,6 +381,7 @@ namespace tui {
             {"Workspaces",
              {{":env [NAME]", "Inspect environments."},
               {":use NAME", "Select target; reset."},
+              {":unuse / :use", "Clear target; reset."},
               {":pkg [NAME...]", "Browse / configure."},
               {":builds", "Operations and logs."},
               {":settings / :set", "Theme and background."},
@@ -334,6 +451,8 @@ namespace tui {
         return result;
     }
 
+    std::size_t selection_capacity(int rows) { return std::clamp((rows - 8) / 2, 1, 8); }
+
     Frame compose_screen(const Screen& screen, int rows, int columns) {
         const auto g = geometry(rows, columns, screen.help, screen.workspace == "settings");
         Frame frame;
@@ -380,6 +499,7 @@ namespace tui {
         line();
 
         const bool details       = screen.focus_details || screen.help;
+        const bool picking       = !screen.selection.title.empty();
         const auto left_surface  = Surface::Sidebar;
         const auto right_surface = Surface::Panel;
         auto& top                = line();
@@ -389,7 +509,7 @@ namespace tui {
             add(top, "  ");
         }
         rule(top, g.right_box, g.split || details ? screen.right_title : screen.left_title, true,
-             g.split ? details : true, Surface::Canvas);
+             (g.split ? details : true) && !picking, Surface::Canvas);
         for (int i = 0; i < g.body_height; ++i) {
             Line help_row;
             const Line* styled    = nullptr;
@@ -416,7 +536,7 @@ namespace tui {
             }
             panel_row(body, g.split || details ? screen.right : screen.left, i,
                       g.split || details ? screen.right_selected : screen.left_selected,
-                      g.right_box, g.split ? details : true,
+                      g.right_box, (g.split ? details : true) && !picking,
                       g.split || details ? right_surface : left_surface,
                       g.split || details ? screen.detail_tab : -1, styled);
         }
@@ -440,7 +560,8 @@ namespace tui {
             screen.editing
                 ? input_tail(screen.prompt, g.width - 5)
                 : display_text(screen.confirmation ? "Enter to confirm   ·   Esc to cancel"
-                                                   : "Type : for commands",
+                               : !screen.placeholder.empty() ? screen.placeholder
+                                                             : "Type : for commands",
                                g.width - 5);
         add(composer, prompt, screen.editing ? Ink::Text : Ink::Muted, Surface::Raised);
         if (screen.editing) {
@@ -452,6 +573,7 @@ namespace tui {
             Surface::Canvas, true);
         add(status, "   " + std::string(details ? "details" : "list") + "   ·   " + screen.state,
             Ink::Muted);
+        overlay_selection(frame, screen, g, rows);
         return frame;
     }
 

@@ -4,6 +4,7 @@ kez:
         description: Open Source Implementation of the Message Passing Interface
         version: 5.0.11
         compiler: system
+        gcc_runtime: auto
         build:
             configurations:
                 options:
@@ -26,19 +27,6 @@ kez:
                       enabled_value: ${cuda.prefix}
                       requires:
                           - cuda
-                    - name: rocm
-                      description: Build with ROCm support
-                      enabled: false
-                      enabled_value: ''
-                      requires:
-                          - rocm
-                    - name: hcoll
-                      description: Build with HCOLL support
-                      enabled: false
-                      enabled_value: ''
-                      disabled_value:
-                      requires:
-                          - hpcx-hcoll
                     - name: install-prefix
                       enabled: true
                       enabled_value: ${openmpi.prefix}
@@ -53,48 +41,38 @@ kez:
                       enabled_value: ${compiler.fort}
                     - name: cpp-flags
                       enabled: true
-                      enabled_value: '${hwloc.incflags} ${libevent.incflags} ${pmix.incflags} ${prrte.incflags} ${ucx.incflags} ${numactl.incflags} ${cuda.incflags} '
+                      enabled_value: ${hwloc.incflags} ${libevent.incflags} ${pmix.incflags} ${prrte.incflags} ${ucx.incflags} ${numactl.incflags} 
+                          ${cuda.incflags}
                     - name: c-flags
                       enabled: true
-                      enabled_value: '-O3 -march=native -mtune=native ${hwloc.incflags} ${libevent.incflags} ${pmix.incflags} ${prrte.incflags} ${ucx.incflags}
-                          ${numactl.incflags} ${cuda.incflags} '
+                      enabled_value: -O3 -march=native -mtune=native ${hwloc.incflags} ${libevent.incflags} ${pmix.incflags} ${prrte.incflags} 
+                          ${ucx.incflags} ${numactl.incflags} ${cuda.incflags}
                     - name: cxx-flags
                       enabled: true
-                      enabled_value: '-O3 -march=native -mtune=native ${hwloc.incflags} ${libevent.incflags} ${pmix.incflags} ${prrte.incflags} ${ucx.incflags}
-                          ${numactl.incflags} ${cuda.incflags} '
+                      enabled_value: -O3 -march=native -mtune=native ${hwloc.incflags} ${libevent.incflags} ${pmix.incflags} ${prrte.incflags} 
+                          ${ucx.incflags} ${numactl.incflags} ${cuda.incflags}
                     - name: fortran-flags
                       enabled: true
-                      enabled_value: '-O3 -march=native -mtune=native ${hwloc.incflags} ${libevent.incflags} ${pmix.incflags} ${prrte.incflags} ${ucx.incflags}
-                          ${numactl.incflags} ${cuda.incflags} '
+                      enabled_value: -O3 -march=native -mtune=native ${hwloc.incflags} ${libevent.incflags} ${pmix.incflags} ${prrte.incflags} 
+                          ${ucx.incflags} ${numactl.incflags} ${cuda.incflags}
                     - name: linker-flags
                       enabled: true
                       enabled_value: ${compiler.ldflags} ${hwloc.ldflags} ${libevent.ldflags} ${pmix.ldflags} ${prrte.ldflags} ${ucx.ldflags} 
-                          ${numactl.ldflags} ${cuda.ldflags}  ${openmpi.ldflags}
+                          ${numactl.ldflags} ${cuda.ldflags} ${openmpi.ldflags}
     ucx:
         description: Unified Communication X
         version: 1.21.0
         compiler: system
+        gcc_runtime: auto
         build:
             configurations:
                 options:
                     - name: cuda
                       description: Enable CUDA support
-                      enabled: true
+                      enabled: false
                       enabled_value: ${cuda.prefix}
                       requires:
                           - cuda
-                    - name: rocm
-                      description: Enable ROCm support
-                      enabled: false
-                      enabled_value: ''
-                      requires:
-                          - rocm
-                    - name: gdrcopy
-                      description: Specify gdrcopy installation path
-                      enabled: false
-                      enabled_value: ''
-                      requires:
-                          - gdrcopy
                     - name: install-prefix
                       enabled: true
                       enabled_value: ${ucx.prefix}
@@ -109,25 +87,26 @@ kez:
                       enabled_value: ${compiler.fort}
                     - name: cpp-flags
                       enabled: true
-                      enabled_value: '${rdma-core.incflags} ${cuda.incflags} '
+                      enabled_value: ${rdma-core.incflags} ${cuda.incflags}
                     - name: c-flags
                       enabled: true
-                      enabled_value: '-O3 -march=native -mtune=native ${rdma-core.incflags} ${cuda.incflags} '
+                      enabled_value: -O3 -march=native -mtune=native ${rdma-core.incflags} ${cuda.incflags}
                     - name: cxx-flags
                       enabled: true
-                      enabled_value: '-O3 -march=native -mtune=native ${rdma-core.incflags} ${cuda.incflags} '
+                      enabled_value: -O3 -march=native -mtune=native ${rdma-core.incflags} ${cuda.incflags}
                     - name: fortran-flags
                       enabled: true
-                      enabled_value: '-O3 -march=native -mtune=native ${rdma-core.incflags} ${cuda.incflags} '
+                      enabled_value: -O3 -march=native -mtune=native ${rdma-core.incflags} ${cuda.incflags}
                     - name: linker-flags
                       enabled: true
-                      enabled_value: ${compiler.ldflags} ${rdma-core.ldflags} ${cuda.ldflags}  ${ucx.ldflags}
+                      enabled_value: ${compiler.ldflags} ${rdma-core.ldflags} ${cuda.ldflags} ${ucx.ldflags}
     rdma-core:
         description: RDMA core userspace libraries and daemons
     prrte:
         description: PMIx Reference RunTime Environment
         version: 4.1.0
         compiler: system
+        gcc_runtime: auto
         build:
             configurations:
                 options:
@@ -159,6 +138,7 @@ kez:
         description: Process Management Interface for Exascale
         version: 6.1.0
         compiler: system
+        gcc_runtime: auto
         build:
             configurations:
                 options:
@@ -193,6 +173,7 @@ kez:
         description: NUMA support for Linux
         version: 2.0.19
         compiler: system
+        gcc_runtime: auto
         build:
             configurations:
                 options:
@@ -224,6 +205,7 @@ kez:
         description: Event notification library
         version: 2.1.13
         compiler: system
+        gcc_runtime: auto
         build:
             configurations:
                 options:
@@ -259,10 +241,12 @@ kez:
             computer networks.
         version: 4.0.1
         compiler: system
+        gcc_runtime: auto
     hwloc:
         description: Hardware Locality
         version: 2.14.0
         compiler: system
+        gcc_runtime: auto
         build:
             configurations:
                 options:
@@ -280,13 +264,6 @@ kez:
                       disabled_value:
                       requires:
                           - libpciaccess
-                    - name: rocm
-                      description: Use ROCm support
-                      enabled: false
-                      enabled_value:
-                      disabled_value:
-                      requires:
-                          - rocm
                     - name: install-prefix
                       enabled: true
                       enabled_value: ${hwloc.prefix}
@@ -322,6 +299,7 @@ kez:
         description: Generic PCI access library.
         version: 0.19
         compiler: system
+        gcc_runtime: auto
         build:
             configurations:
                 options:
@@ -364,6 +342,7 @@ kez:
         description: A library for parsing XML documents.
         version: 2.15.3
         compiler: system
+        gcc_runtime: auto
         build:
             configurations:
                 options:
@@ -381,28 +360,24 @@ kez:
                       enabled_value: ${compiler.fort}
                     - name: cpp-flags
                       enabled: true
-                      enabled_value: '${zlib.incflags} ${xz.incflags} '
+                      enabled_value: ${zlib.incflags} ${xz.incflags}
                     - name: c-flags
                       enabled: true
-                      enabled_value: '-O3 -march=native -mtune=native ${zlib.incflags} ${xz.incflags} '
+                      enabled_value: -O3 -march=native -mtune=native ${zlib.incflags} ${xz.incflags}
                     - name: cxx-flags
                       enabled: true
-                      enabled_value: '-O3 -march=native -mtune=native ${zlib.incflags} ${xz.incflags} '
+                      enabled_value: -O3 -march=native -mtune=native ${zlib.incflags} ${xz.incflags}
                     - name: fortran-flags
                       enabled: true
-                      enabled_value: '-O3 -march=native -mtune=native ${zlib.incflags} ${xz.incflags} '
+                      enabled_value: -O3 -march=native -mtune=native ${zlib.incflags} ${xz.incflags}
                     - name: linker-flags
                       enabled: true
-                      enabled_value: ${compiler.ldflags} ${zlib.ldflags} ${xz.ldflags}  ${libxml2.ldflags}
+                      enabled_value: ${compiler.ldflags} ${zlib.ldflags} ${xz.ldflags} ${libxml2.ldflags}
     cuda:
         description: NVIDIA CUDA Toolkit
-        version: 12.9
+        version: 13.3
         patches:
-            - name: glibc-2.41-math-functions.patch
-              enabled: true
-            - name: glibc-2.42-rsqrt.patch
-              enabled: true
-            - name: cccl-host-cmath.patch
+            - name: cccl-host-fpclassify.patch
               enabled: true
 recipe:
     abstract_packages: {}

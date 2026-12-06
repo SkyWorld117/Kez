@@ -12,7 +12,7 @@ namespace tui {
     /** @brief Views over Kez's existing commands and filesystem state. */
     enum class Workspace { Environments, Packages, Builds, Help, Settings };
     /** @brief Values editable in a generated configuration; nodes refer to that configuration. */
-    enum class FieldKind { Value, Option, Version, Compiler };
+    enum class FieldKind { Value, Option, Version, Compiler, Runtime, Implementation };
     /** @brief One displayed configuration field, including its help text. */
     struct Field {
         std::string name;
@@ -48,7 +48,9 @@ namespace tui {
     bool valid_environment_name(const std::string& name);
     /** @brief Return sorted visible subdirectory names; missing roots return an empty list. */
     std::vector<std::string> directories(const std::filesystem::path& root);
-    /** @brief Collect version, compiler, GNU runtime, patch, option and environment fields. */
+    /** @brief Collect version, compiler, runtime, implementation, patch and option fields.
+     * Implementation fields refer to the current graph's shared abstract-package selections.
+     */
     std::vector<Field> fields(YAML::Node config, const std::string& package);
     /** @brief Read an optional child without creating keys or invalid YAML proxy nodes. */
     YAML::Node node_at(const YAML::Node& node, const std::string& key);

@@ -170,13 +170,29 @@ resolution and completion, editable YAML fields,
 configuration field edits and Unicode cell measurement. It keeps one transient
 configuration for the current operation; changing targets or issuing a new
 package command clears it. Environment/package commands reread the filesystem
-and default compiler settings. There is no per-environment draft store or
-session persistence. `presentation.cpp` composes
+and default compiler settings. The optional application target starts from `--env`
+or a valid `KEZ_ACTIVE_ENV`; startup otherwise leaves it empty.
+`:unuse` or `:use` without arguments clears the target and current configuration.
+Compiler, MPI and vendor roots use shared prefixes with no application target;
+regular application roots still require one before planning. There is no per-environment
+draft store or session persistence. `presentation.cpp` composes
 shaded surfaces, Unicode rules, selections and the command bar, then encodes
 trusted semantic styles for truecolor, 256-color, 16-color or monochrome output.
 `theme.cpp` provides the bundled light/dark palettes and atomic appearance
 preferences under `settings.tui` in the existing Kez configuration. `:settings`
 applies these independently of installation inputs. See [TUI themes](tui-themes.md).
+`selection.cpp` enumerates releases across all recipes, recorded compiler and vendor
+installations, complete GNU runtime installations, and abstract-package implementations.
+The controller presents these in a compact selection picker over the current
+field, with navigation, paging and substring filtering. The highlighted value shares
+the field's row and value column; other choices scroll above and below it. The renderer
+preserves the configuration behind it, caps the popup at eight choices, reduces its
+height near screen and list edges, and preserves terminal-cell boundaries for wide
+or combining glyphs. Command input and navigation hints remain outside the popup. Selecting a
+version or provider regenerates the graph;
+selecting a compiler or runtime updates the current configuration and invalidates its
+reviewed plan. Cancellation and unchanged selections preserve the plan. Imported scalar
+values remain available as current choices, and ordinary options retain text editing.
 The help guide uses semantic text runs with boxed sections and word-wrapped,
 aligned key/description columns. Wide layouts stack each column independently;
 outer padding stays fixed as content scrolls. Only box titles use bold text.

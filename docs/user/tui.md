@@ -7,10 +7,15 @@ kez tui
 kez tui --env my-simulation
 ```
 
-The initial target is the named environment, the active shell environment when
-available, or the first existing application environment. With no environments,
-create one with `:env create NAME`, wait for the job to finish, then `:use NAME`.
-Selecting a target inside the TUI leaves the calling shell unchanged.
+The initial target is the named environment or a valid active shell environment.
+Otherwise, the TUI starts with `Target: (none)`, even when application environments
+exist. Use `:unuse` or `:use` without arguments to clear the target. Compiler, MPI
+and vendor packages can be planned and installed without an application target.
+For application packages, select one with `:use NAME`; create one first with
+`:env create NAME` if needed. Changing or clearing the target clears the current
+configuration. Selecting or clearing a target leaves the calling shell unchanged.
+In the environment view, Enter selects the highlighted environment; pressing Enter
+on the current target again clears it.
 
 The default Kez Dark theme uses charcoal backgrounds, shaded panes, thin Unicode borders
 and a cheese-yellow accent for the active workspace and focused selection. Kez Light
@@ -27,9 +32,10 @@ selection visible through emphasis. Unset it to enable the shaded backgrounds.
 |---|---|
 | `:env [NAME]` | Inspect environments, installed package names and shared stacks |
 | `:use NAME` | Select the build target; changing targets clears the current configuration |
+| `:unuse`, `:use` | Clear the target and current configuration |
 | `:pkg [PACKAGE...]` | Browse packages or generate a configuration for the named roots |
 | `:config PACKAGE` | Edit a root or dependency package in the current configuration |
-| `:provider INTERFACE IMPLEMENTATION` | Select a declared implementation and regenerate |
+| `:provider INTERFACE [IMPLEMENTATION]` | Open an implementation list, or select one directly, and regenerate |
 | `:plan` | Resolve and display the actual shell commands for the current configuration |
 | `:yaml` | Inspect the complete generated configuration |
 | `:write PATH` | Save the full YAML configuration; `:write!` replaces an existing file |
@@ -137,12 +143,30 @@ the CLI. Settings are also reread, including the default compiler.
 
 Use Tab/Shift-Tab, Left/Right or `h`/`l` to move between the package list and
 details. Use Up/Down or `k`/`j` to move. These arrow bindings support both normal
-and application cursor-key sequences, including modifier forms. In the options pane, `x` toggles an enabled state and Enter
-edits a scalar value. Ctrl-U clears the input; Enter applies it; Esc discards it.
-Patch booleans can also be toggled with Enter. Version changes regenerate the
-configuration while preserving matching choices, including `gcc_runtime`.
-The GNU runtime field accepts `auto`, `system`, `gcc@VERSION`, or an installed
-GCC prefix. When native option value
+and application cursor-key sequences, including modifier forms. In the options pane,
+`x` toggles an enabled state. Enter opens a compact selection box over the current
+field for versions, compilers, GCC runtimes and `implementation/NAME` fields.
+The highlighted choice sits directly over the field's value, like a timer picker.
+Other choices appear above and below it while the configuration stays visible.
+The box shows up to eight choices and scrolls around the highlighted row, reducing
+the visible list near the screen or list edges.
+Use Up/Down or `j`/`k` to choose,
+Enter to apply, and Esc to cancel. Home/End, `gg`/`G` and the paging bindings work
+in lists. Press `/` to filter; type a substring, use arrows to choose a match,
+and press Enter to select it. Ctrl-U clears the filter. An empty result cannot
+be applied, and cancelling or reselecting the current value preserves a reviewed plan.
+
+Version lists include releases from every recipe, including historical version ranges.
+Compiler lists include `system`, recorded compiler installations, and compiler interfaces
+from installed vendor bundles. Runtime lists include `auto`, `system`, and installed
+GCC versions with their driver and runtime libraries. Imported custom values, such as
+an absolute GCC runtime prefix or a local source version, remain in their lists.
+Implementation lists show the abstract package's declared providers and apply to the
+current dependency graph. Version and provider changes regenerate the configuration
+while preserving matching choices, including `gcc_runtime`.
+
+Other scalar values remain text edits: Ctrl-U clears the input, Enter applies it,
+and Esc discards it. Patch booleans can also be toggled with Enter. When native option value
 encodings change across recipes, the new recipe's encoding is retained.
 If a version or provider choice cannot be resolved, inspect its job log and use
 `:reset` to start a fresh configuration. Returning to a previous environment
@@ -150,14 +174,17 @@ starts with recipe defaults; no earlier choices are restored.
 
 `[` and `]` cycle through Options, Dependencies, Plan and YAML. Use
 `:config zlib` to edit a dependency. Dependencies shows resolved packages and
-abstract providers; for example, `:provider mpi openmpi` selects an MPI
-implementation without altering global advice. Optional dependencies are
+abstract providers; for example, `:provider mpi` opens the implementation list,
+while `:provider mpi openmpi` selects one directly without altering global advice.
+The same lists are available through `implementation/mpi` and other provider fields
+in Options. Optional dependencies are
 included during generation so their recipe-default options remain editable.
 
 Run `:plan` after editing. Application packages require a selected environment;
 create one with `:env create NAME` and select it with `:use NAME` before choosing
-packages. Compiler, MPI and vendor targets can be planned without an application
-environment. Commands wrap to the available detail-pane width;
+packages. Compiler, MPI and vendor targets can be planned and installed without an
+application environment. Use `:unuse` to clear an existing target before configuring
+a shared package. Commands wrap to the available detail-pane width;
 Up/Down or `k`/`j` scroll them. PageUp/PageDown and Ctrl-b/Ctrl-f move one page;
 Ctrl-u/Ctrl-d move half a page in normal mode. `gg`/Home jumps to the first item
 or top of output, while `G`/End jumps to the last item or newest output. Ctrl-u

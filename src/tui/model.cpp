@@ -187,15 +187,25 @@ namespace tui {
             if (node[key].IsScalar())
                 result.push_back(
                     {key,
-                     key == "version" ? "Changing versions regenerates the configuration and "
-                                        "preserves matching edits."
-                                      : "Compiler specification, e.g. system or gcc@13.4.0",
+                     key == "version"
+                         ? "Changing versions regenerates the configuration and "
+                           "preserves matching edits."
+                         : "Choose the private system compiler or an installed toolchain.",
                      node, key, key == "version" ? FieldKind::Version : FieldKind::Compiler});
         }
         if (node["gcc_runtime"].IsScalar())
-            result.push_back({"gcc_runtime",
-                              "GNU runtime: auto, system, gcc@VERSION or an installed GCC prefix",
-                              node, "gcc_runtime", FieldKind::Value});
+            result.push_back({"gcc_runtime", "Choose auto, system, or an installed GCC runtime.",
+                              node, "gcc_runtime", FieldKind::Runtime});
+        const auto implementations = node_at(node_at(config, "recipe"), "abstract_packages");
+        if (implementations.IsMap())
+            for (const auto& item : implementations)
+                if (item.second.IsScalar()) {
+                    const auto name = item.first.Scalar();
+                    result.push_back({"implementation/" + name,
+                                      "Choose an implementation for " + name +
+                                          "; this regenerates the current dependency graph.",
+                                      implementations, name, FieldKind::Implementation});
+                }
         if (node["patches"].IsSequence()) {
             for (YAML::Node patch : node["patches"])
                 result.push_back({"patch/" + patch["name"].Scalar(), "Apply this source patch",
@@ -263,7 +273,7 @@ namespace tui {
             "env",     "pkg",     "builds",  "help",        "plan",        "yaml",
             "install", "write ",  "read ",   "config ",     "provider ",   "stop",
             "q",       "q!",      "refresh", "env create ", "env remove ", "log ",
-            "reset",   "write! ", "wq ",     "wq! "};
+            "reset",   "write! ", "wq ",     "wq! ",        "use",         "unuse"};
         for (const auto& alias : aliases) {
             const std::string name = alias.second;
             candidates.insert(std::string(alias.first) +

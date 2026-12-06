@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cmdline_parser/cmdline_parser.hpp>
 #include <cstdlib>
+#include <database/database.hpp>
 #include <filesystem>
 #include <fstream>
 #include <set>
@@ -20,6 +21,7 @@
 #include <tui/jobs.hpp>
 #include <tui/model.hpp>
 #include <tui/presentation.hpp>
+#include <tui/selection.hpp>
 #include <tui/theme.hpp>
 #include <utility>
 #include <utils/bash_utils.hpp>
@@ -27,6 +29,108 @@
 #include <utils/process.hpp>
 
 namespace {
+    tui::Field selection_field(tui::FieldKind kind, const std::string& key,
+                               const std::string& value) {
+        YAML::Node node(YAML::NodeType::Map);
+        node[key] = value;
+        return {key, "", node, key, kind};
+    }
+
+    class TuiSelections : public ::testing::Test {
+       protected:
+        void SetUp() override {
+            const char* existing = std::getenv("KEZ_DB");
+            had_database         = existing != nullptr;
+            old_database         = existing ? existing : "";
+            root = std::filesystem::temp_directory_path() /
+                   ("kez-tui-selections-" + std::to_string(getpid()) + "-" +
+                    ::testing::UnitTest::GetInstance()->current_test_info()->name());
+            std::filesystem::create_directories(root / "database");
+            setenv("KEZ_DB", (root / "database").c_str(), 1);
+            clear_db_cache();
+        }
+        void TearDown() override {
+            clear_db_cache();
+            if (had_database)
+                setenv("KEZ_DB", old_database.c_str(), 1);
+            else
+                unsetenv("KEZ_DB");
+            std::filesystem::remove_all(root);
+        }
+        void put(const std::string& path, const std::string& contents) {
+            std::filesystem::create_directories((root / path).parent_path());
+            write_file(root / path, contents);
+        }
+        std::filesystem::path root;
+        bool had_database = false;
+        std::string old_database;
+    };
+
+    TEST_F(TuiSelections, VersionsIncludeHistoricalRecipesWithoutDuplicatesOrConfigurationChanges) {
+        put("database/tool/latest.yaml", R"(
+recipe:
+  name: tool
+  type: package
+  source:
+    type: tarball
+    releases:
+      - {version: '2.0', url: 'https://example.invalid/tool-2.tar.gz'}
+      - {version: '1.8', url: 'https://example.invalid/tool-1.8.tar.gz'}
+)");
+        put("database/tool/1.0-1.8.yaml", R"(
+recipe:
+  name: tool
+  type: package
+  source:
+    type: tarball
+    releases:
+      - {version: '1.8', url: 'https://example.invalid/tool-1.8.tar.gz'}
+      - {version: '1.2', url: 'https://example.invalid/tool-1.2.tar.gz'}
+)");
+        auto field = selection_field(tui::FieldKind::Version, "version", "1.1@/local/source");
+        const auto before = YAML::Dump(field.node);
+        EXPECT_EQ(tui::selection_values(field, "tool", root / "compilers", root / "vendors"),
+                  std::vector<std::string>({"2.0", "1.8", "1.2", "1.1@/local/source"}));
+        EXPECT_EQ(YAML::Dump(field.node), before);
+    }
+
+    TEST_F(TuiSelections, CompilersUseInstalledLedgersAndRuntimeRequiresCompleteGccFiles) {
+        put("database/gcc/latest.yaml",
+            "recipe: {name: gcc, type: compiler, properties: {c: gcc, cxx: g++}}\n");
+        put("database/llvm/latest.yaml",
+            "recipe: {name: llvm, type: compiler, properties: {c: clang, cxx: clang++}}\n");
+        put("database/sdk-cc/latest.yaml",
+            "recipe: {name: sdk-cc, type: vendor, properties: {parent: sdk, c: cc, cxx: c++}}\n");
+        put("compilers/gcc-16.2.0/state.yaml", "state: [gcc]\n");
+        put("compilers/gcc-16.2.0/gcc/bin/gcc", "");
+        put("compilers/gcc-16.2.0/gcc/lib64/libstdc++.so.6", "");
+        put("compilers/gcc-16.2.0/gcc/lib64/libgcc_s.so.1", "");
+        put("compilers/gcc-14.0/state.yaml", "state: [gcc]\n");
+        put("compilers/gcc-14.0/gcc/bin/gcc", "");
+        put("compilers/gcc-99.0/gcc/bin/gcc", "");
+        put("compilers/llvm-22.0/state.yaml", "state: [llvm]\n");
+        put("vendors/sdk-2026/state.yaml", "state: [sdk]\n");
+        auto field = selection_field(tui::FieldKind::Compiler, "compiler", "system");
+        EXPECT_EQ(tui::selection_values(field, "tool", root / "compilers", root / "vendors"),
+                  std::vector<std::string>(
+                      {"system", "gcc@14.0", "gcc@16.2.0", "llvm@22.0", "sdk-cc@2026"}));
+        field = selection_field(tui::FieldKind::Runtime, "gcc_runtime", "/custom/gcc");
+        EXPECT_EQ(tui::selection_values(field, "tool", root / "compilers", root / "vendors"),
+                  std::vector<std::string>({"auto", "system", "gcc@16.2.0", "/custom/gcc"}));
+    }
+
+    TEST_F(TuiSelections, ImplementationChoicesAndFilteringPreserveDeclaredOrder) {
+        put("database/blas/latest.yaml",
+            "recipe: {name: blas, type: abstract, implementations: [openblas, mkl]}\n");
+        const auto field = selection_field(tui::FieldKind::Implementation, "blas", "mkl");
+        EXPECT_EQ(tui::selection_values(field, "tool", root / "compilers", root / "vendors"),
+                  std::vector<std::string>({"openblas", "mkl"}));
+        const std::vector<std::string> values {"system", "gcc@16.2.0", "llvm@22.0"};
+        EXPECT_EQ(tui::filter_selections(values, ""), std::vector<std::size_t>({0, 1, 2}));
+        EXPECT_EQ(tui::filter_selections(values, "GCC"), std::vector<std::size_t>({1}));
+        EXPECT_TRUE(tui::filter_selections(values, "missing").empty());
+    }
+
     std::string progress_snapshot(const std::vector<std::array<std::string, 4>>& packages) {
         std::string text = "kez-progress-v1";
         text.push_back('\0');
@@ -181,6 +285,9 @@ namespace {
                   std::vector<std::string>({"use simulation"}));
         EXPECT_EQ(tui::completions("pkg hd", {}, {"hdf5", "zlib"}),
                   std::vector<std::string>({"pkg hdf5"}));
+        EXPECT_EQ(tui::completions("unu", {"simulation"}, {}), std::vector<std::string>({"unuse"}));
+        EXPECT_EQ(tui::completions("use", {"simulation"}, {}),
+                  std::vector<std::string>({"use", "use simulation"}));
     }
 
     TEST(TuiModel, ResolvesVimAliasesAndIncludesThemInCompletion) {
@@ -379,12 +486,18 @@ kez:
         ASSERT_EQ(entries.size(), 3U);
         auto runtime = entries[2];
         EXPECT_EQ(runtime.name, "gcc_runtime");
-        EXPECT_EQ(runtime.kind, tui::FieldKind::Value);
+        EXPECT_EQ(runtime.kind, tui::FieldKind::Runtime);
         EXPECT_EQ(runtime.node[runtime.key].Scalar(), "gcc@16.2.0");
         EXPECT_NE(runtime.description.find("system"), std::string::npos);
         runtime.node[runtime.key] = "system";
         EXPECT_EQ(after["kez"]["tool"]["gcc_runtime"].Scalar(), "system");
         EXPECT_EQ(after["kez"]["tool"]["version"].Scalar(), "2");
+        after["recipe"]["abstract_packages"]["mpi"] = "mpich";
+        const auto providers                        = tui::fields(after, "tool");
+        ASSERT_EQ(providers.size(), 4U);
+        EXPECT_EQ(providers[3].kind, tui::FieldKind::Implementation);
+        EXPECT_EQ(providers[3].name, "implementation/mpi");
+        EXPECT_EQ(providers[3].node[providers[3].key].Scalar(), "mpich");
     }
 
     TEST(TuiModel, BoundsAndSanitizesTerminalOutput) {
@@ -404,6 +517,183 @@ kez:
         EXPECT_EQ(tui::wrap_text("界界xy", 3), std::vector<std::string>({"界", "界x", "y"}));
         EXPECT_EQ(tui::input_tail("界界abcd", 5), "…abcd");
         EXPECT_EQ(tui::input_tail("long", 1), "…");
+        std::setlocale(LC_CTYPE, previous.c_str());
+    }
+
+    TEST(TuiPresentation, SelectionBoxOverlaysOnlyACompactPartOfTheConfiguration) {
+        const std::string previous = std::setlocale(LC_CTYPE, nullptr);
+        ASSERT_NE(std::setlocale(LC_CTYPE, "C.UTF-8"), nullptr);
+        tui::Screen screen;
+        screen.workspace     = "pkg";
+        screen.left_title    = "Packages";
+        screen.right_title   = "CONFIG / tool";
+        screen.left          = {"tool", "dependency"};
+        screen.left_selected = 0;
+        screen.focus_details = true;
+        screen.right         = {"Roots tool",    "Options  Deps  Plan  YAML", "",
+                                "version = 2.0", "compiler = system",         "gcc_runtime = auto"};
+        for (int i = 6; i < 22; ++i)
+            screen.right.push_back("background field " + std::to_string(i));
+        screen.right_selected = 4;
+        screen.hints          = "Persistent navigation hints";
+        const auto original   = tui::compose_screen(screen, 32, 110);
+        screen.selection      = {
+            "Choose compiler", {"● system", "  gcc@13.4.0", "  llvm@22.1.0"}, 1, 11};
+        auto popup      = tui::compose_screen(screen, 32, 110);
+        const auto text = output_text(popup.lines);
+        EXPECT_NE(text.find("CONFIG / tool"), std::string::npos);
+        EXPECT_NE(text.find("version"), std::string::npos);
+        EXPECT_NE(text.find("compiler"), std::string::npos);
+        EXPECT_NE(text.find("background field 21"), std::string::npos);
+        EXPECT_NE(text.find("Choose compiler"), std::string::npos);
+        EXPECT_NE(text.find("2/3"), std::string::npos);
+        EXPECT_NE(text.find("gcc@13.4.0"), std::string::npos);
+        int changed       = 0;
+        const auto layout = tui::geometry(32, 110, false);
+        for (std::size_t row = 0; row < popup.lines.size(); ++row) {
+            const auto before = output_text({original.lines[row]});
+            const auto after  = output_text({popup.lines[row]});
+            changed += before != after;
+            EXPECT_EQ(tui::display_text(before, layout.padding + layout.left_box),
+                      tui::display_text(after, layout.padding + layout.left_box));
+        }
+        EXPECT_LE(changed, 6);
+        popup.appearance.background = false;
+        const auto monochrome       = tui::encode_frame(popup, tui::ColorDepth::None);
+        EXPECT_EQ(monochrome.find("38;"), std::string::npos);
+        EXPECT_NE(monochrome.find(";7m"), std::string::npos);
+        screen.selection.items.clear();
+        for (int i = 0; i < 20; ++i)
+            screen.selection.items.push_back("release-" + std::to_string(i));
+        screen.selection.selected = 19;
+        const auto last           = output_text(tui::compose_screen(screen, 32, 110).lines);
+        EXPECT_NE(last.find("release-19"), std::string::npos);
+        EXPECT_EQ(last.find("release-0"), std::string::npos);
+        screen.selection.items.clear();
+        EXPECT_NE(
+            output_text(tui::compose_screen(screen, 32, 110).lines).find("No matching choices."),
+            std::string::npos);
+        std::setlocale(LC_CTYPE, previous.c_str());
+    }
+
+    TEST(TuiPresentation, PickerKeepsItsHighlightedValueOnTheFieldWhileScrolling) {
+        const std::string previous = std::setlocale(LC_CTYPE, nullptr);
+        ASSERT_NE(std::setlocale(LC_CTYPE, "C.UTF-8"), nullptr);
+        tui::Screen screen;
+        screen.workspace     = "pkg";
+        screen.focus_details = true;
+        screen.right.assign(22, "compiler = system");
+        screen.selection.title        = "Choose compiler";
+        screen.selection.value_column = 11;
+        for (int i = 0; i < 20; ++i)
+            screen.selection.items.push_back("  choice-" + std::to_string(i));
+        const auto layout       = tui::geometry(32, 110, false);
+        const auto value_column = layout.padding + layout.left_box + 2 + 2 + 11;
+        for (const auto field : {0U, 4U, 21U})
+            for (const auto selected : {0U, 1U, 9U, 19U}) {
+                screen.right_selected     = field;
+                screen.selection.selected = selected;
+                const auto frame          = tui::compose_screen(screen, 32, 110);
+                const auto text           = output_text({frame.lines[4 + field]});
+                const auto value          = text.find("choice-" + std::to_string(selected));
+                ASSERT_NE(value, std::string::npos);
+                EXPECT_EQ(tui::text_width(text.substr(0, value)), value_column);
+                EXPECT_NE(text.find("compiler"), std::string::npos);
+                std::size_t highlighted = 0;
+                for (std::size_t row = 0; row < frame.lines.size(); ++row)
+                    for (const auto& span : frame.lines[row].spans)
+                        if (span.surface == tui::Surface::Selected) {
+                            EXPECT_EQ(row, 4 + field);
+                            highlighted += tui::text_width(span.text);
+                        }
+                EXPECT_GE(highlighted, 22U);
+            }
+        std::setlocale(LC_CTYPE, previous.c_str());
+    }
+
+    TEST(TuiPresentation, PickerSelectionFillIsVisibleWithEveryThemeAndColorDepth) {
+        const std::string previous = std::setlocale(LC_CTYPE, nullptr);
+        ASSERT_NE(std::setlocale(LC_CTYPE, "C.UTF-8"), nullptr);
+        tui::Screen screen;
+        screen.workspace     = "pkg";
+        screen.focus_details = true;
+        screen.right.assign(12, "compiler = system");
+        screen.right_selected = 4;
+        screen.selection      = {"Choose compiler", {"  alpha", "  beta", "  gamma"}, 1, 11};
+        for (const auto& theme : tui::themes())
+            for (const auto depth :
+                 {tui::ColorDepth::Ansi16, tui::ColorDepth::Ansi256, tui::ColorDepth::TrueColor})
+                for (const auto background : {false, true}) {
+                    SCOPED_TRACE(std::string(theme.id) +
+                                 " depth=" + std::to_string(static_cast<int>(depth)) +
+                                 " background=" + std::to_string(background));
+                    screen.appearance = {theme.id, background};
+                    const auto frame  = tui::compose_screen(screen, 32, 110);
+                    const auto output = tui::encode_frame(frame, depth);
+                    auto fill         = [&](const std::string& label) {
+                        const auto word = output.find(label);
+                        if (word == std::string::npos) return std::string();
+                        const auto start = output.rfind("\033[", word);
+                        const auto end   = output.find('m', start);
+                        const auto color = depth == tui::ColorDepth::Ansi16
+                                               ? output.rfind(';', end)
+                                               : output.find(";48;", start);
+                        return color >= end ? std::string() : output.substr(color, end - color);
+                    };
+                    const auto selected = fill("beta");
+                    EXPECT_FALSE(selected.empty());
+                    EXPECT_NE(selected, fill("alpha"));
+                    EXPECT_NE(selected, fill("gamma"));
+                }
+        std::setlocale(LC_CTYPE, previous.c_str());
+    }
+
+    TEST(TuiPresentation, SelectionOverlaysPreserveUnicodeAndLeaveInputVisibleAtEverySize) {
+        const std::string previous = std::setlocale(LC_CTYPE, nullptr);
+        ASSERT_NE(std::setlocale(LC_CTYPE, "C.UTF-8"), nullptr);
+        tui::Screen screen;
+        screen.workspace     = "pkg";
+        screen.left_title    = "Packages";
+        screen.right_title   = "CONFIG / tool";
+        screen.left          = {"tool"};
+        screen.focus_details = true;
+        screen.editing       = true;
+        screen.prompt        = "/filter界";
+        screen.hints         = "Enter select · Esc cancel";
+        for (int i = 0; i < 50; ++i) {
+            std::string text;
+            for (int j = 0; j < 35; ++j) text += "界é";
+            screen.right.push_back(text);
+        }
+        for (const int columns : {40, 52, 76, 110, 160})
+            for (const int rows : {12, 18, 32, 48})
+                for (const bool low : {false, true}) {
+                    screen.right_selected =
+                        low ? tui::geometry(rows, columns, false).body_height - 1 : 0;
+                    screen.selection.title.clear();
+                    const auto before = tui::compose_screen(screen, rows, columns);
+                    screen.selection  = {"Choose implementation/mpi",
+                                         {"  界é", "  " + std::string(160, 'x'), "  mpich\033[2J"},
+                                         99,
+                                         low ? 1000 : 5};
+                    const auto frame  = tui::compose_screen(screen, rows, columns);
+                    EXPECT_EQ(frame.lines.size(), static_cast<std::size_t>(rows));
+                    for (const auto& line : frame.lines) {
+                        std::size_t cells = 0;
+                        for (const auto& span : line.spans) {
+                            EXPECT_EQ(tui::display_text(span.text, columns), span.text);
+                            cells += tui::text_width(span.text);
+                        }
+                        EXPECT_LE(cells, static_cast<std::size_t>(columns - 1));
+                    }
+                    for (int row = rows - 5; row < rows; ++row)
+                        EXPECT_EQ(output_text({frame.lines[row]}),
+                                  output_text({before.lines[row]}));
+                    EXPECT_EQ(frame.cursor_row, before.cursor_row);
+                    EXPECT_EQ(frame.cursor_column, before.cursor_column);
+                    EXPECT_EQ(tui::encode_frame(frame, tui::ColorDepth::TrueColor).find("\033[2J"),
+                              std::string::npos);
+                }
         std::setlocale(LC_CTYPE, previous.c_str());
     }
 
@@ -684,6 +974,7 @@ kez:
         const auto help   = run_process({binary.string(), "tui", "--help"});
         EXPECT_EQ(help.status, 0);
         EXPECT_NE(help.output.find(":pkg"), std::string::npos);
+        EXPECT_NE(help.output.find(":unuse"), std::string::npos);
         const auto pipe = run_process({binary.string(), "tui"});
         EXPECT_NE(pipe.status, 0);
         EXPECT_NE(pipe.output.find("requires terminal"), std::string::npos);
@@ -757,7 +1048,8 @@ recipe:
             ASSERT_EQ(ioctl(slave, TIOCSWINSZ, &size), 0);
             launch();
         }
-        void launch(const std::string& environment = "alpha") {
+        void launch(const std::string& environment        = "alpha",
+                    const std::string& active_environment = "") {
             output.clear();
             pid = fork();
             ASSERT_GE(pid, 0);
@@ -778,7 +1070,10 @@ recipe:
                 setenv("LC_ALL", "C.UTF-8", 1);
                 setenv("COLORTERM", "truecolor", 1);
                 unsetenv("NO_COLOR");
-                unsetenv("KEZ_ACTIVE_ENV");
+                if (active_environment.empty())
+                    unsetenv("KEZ_ACTIVE_ENV");
+                else
+                    setenv("KEZ_ACTIVE_ENV", active_environment.c_str(), 1);
                 setenv("TMPDIR", (root / "tmp").c_str(), 1);
                 const auto binary = std::string(KEZ_SOURCE_DIR) + "/bin/kez";
                 if (environment.empty())
@@ -944,15 +1239,117 @@ recipe:
         quit();
     }
 
-    TEST_F(TuiTerminal, RuntimeEditsSurviveRegenerationAndFailedPlansRemainNavigable) {
+    TEST_F(TuiTerminal, VersionListsFilterResizeAndPreserveThePlanUntilAChoiceChanges) {
+        send(":pkg toy\r");
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        send(":plan\r");
+        ASSERT_TRUE(until("Plan ready")) << output;
+        send(":config toy\r\r");
+        ASSERT_TRUE(until("Choose version")) << output;
+        winsize small {12, 40, 0, 0};
+        ASSERT_EQ(ioctl(slave, TIOCSWINSZ, &small), 0);
+        kill(pid, SIGWINCH);
+        send("\033[B");
+        ASSERT_TRUE(until("1.1")) << output;
+        send("\033");
+        ASSERT_TRUE(until("Selection cancelled")) << output;
+        send(":install\r");
+        ASSERT_TRUE(until("Enter to confirm")) << output;
+        send("\033");
+        winsize normal {32, 110, 0, 0};
+        ASSERT_EQ(ioctl(slave, TIOCSWINSZ, &normal), 0);
+        kill(pid, SIGWINCH);
+        send("\r");
+        ASSERT_TRUE(until("Choose version")) << output;
+        send("\r");
+        ASSERT_TRUE(until("Selection unchanged")) << output;
+        send(":install\r");
+        ASSERT_TRUE(until("Enter to confirm")) << output;
+        send("\033\r");
+        ASSERT_TRUE(until("Choose version")) << output;
+        send("/not-a-version");
+        ASSERT_TRUE(until("No matching choices")) << output;
+        send("\r");
+        ASSERT_TRUE(until("No matching choices")) << output;
+        send("\0251.1\r");
+        ASSERT_TRUE(until("completed.")) << output;
+        ASSERT_TRUE(saved("selected.yaml")) << output;
+        EXPECT_EQ(
+            YAML::LoadFile((root / "selected.yaml").string())["kez"]["toy"]["version"].Scalar(),
+            "1.1");
+        send(":install\r");
+        ASSERT_TRUE(until("Review a current :plan")) << output;
+        quit();
+    }
+
+    TEST_F(TuiTerminal, CompilerRuntimeAndImplementationListsUseAvailableSelections) {
+        quit();
+        std::filesystem::create_directories(root / "database/math");
+        std::filesystem::create_directories(root / "database/first");
+        std::filesystem::create_directories(root / "database/second");
+        std::filesystem::create_directories(root / "work/compilers/gcc-13.4.0/gcc/bin");
+        std::filesystem::create_directories(root / "work/compilers/gcc-13.4.0/gcc/lib64");
+        write_file(root / "work/compilers/gcc-13.4.0/state.yaml", "state: [gcc]\n");
+        for (const auto file : {"bin/gcc", "lib64/libstdc++.so.6", "lib64/libgcc_s.so.1"})
+            write_file(root / "work/compilers/gcc-13.4.0/gcc" / file, "");
+        write_file(root / "database/math/latest.yaml",
+                   "recipe: {name: math, type: abstract, implementations: [first, second]}\n");
+        write_file(root / "database/first/latest.yaml", "recipe: {name: first, type: package}\n");
+        write_file(root / "database/second/latest.yaml", "recipe: {name: second, type: package}\n");
+        auto recipe = YAML::LoadFile((root / "database/toy/latest.yaml").string());
+        recipe["recipe"]["dependencies"].push_back("math");
+        write_yaml(recipe, (root / "database/toy/latest.yaml").string());
+        launch();
+        send(":pkg toy\r");
+        ASSERT_TRUE(until("failed; see :builds")) << output;
+        // A missing default advisor must still allow choosing a declared provider.
+        send(":provider math\r");
+        ASSERT_TRUE(until("Choose implementation/math")) << output;
+        send("\r");
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        send("lj\r");
+        ASSERT_TRUE(until("Choose compiler")) << output;
+        ASSERT_TRUE(until("gcc@13.4.0")) << output;
+        send("\033[B\r");
+        ASSERT_TRUE(until("Selected compiler = gcc@13.4.0")) << output;
+        send("j\r");
+        ASSERT_TRUE(until("Choose gcc_runtime")) << output;
+        send("G\r");
+        ASSERT_TRUE(until("Selected gcc_runtime = gcc@13.4.0")) << output;
+        send("j\r");
+        ASSERT_TRUE(until("Choose implementation/math")) << output;
+        send("j\r");
+        ASSERT_TRUE(until("completed.")) << output;
+        ASSERT_TRUE(saved("lists.yaml")) << output;
+        const auto config = YAML::LoadFile((root / "lists.yaml").string());
+        EXPECT_EQ(config["kez"]["toy"]["compiler"].Scalar(), "gcc@13.4.0");
+        EXPECT_EQ(config["kez"]["toy"]["gcc_runtime"].Scalar(), "gcc@13.4.0");
+        EXPECT_EQ(config["recipe"]["abstract_packages"]["math"].Scalar(), "second");
+        EXPECT_TRUE(tui::node_at(config["kez"], "second").IsMap());
+        EXPECT_FALSE(tui::node_at(config["kez"], "first").IsDefined());
+        send(":provider math\r");
+        ASSERT_TRUE(until("Choose implementation/math")) << output;
+        send("gg\r");
+        ASSERT_TRUE(until("completed.")) << output;
+        ASSERT_TRUE(saved("provider.yaml")) << output;
+        EXPECT_EQ(
+            YAML::LoadFile((root / "provider.yaml").string())["recipe"]["abstract_packages"]["math"]
+                .Scalar(),
+            "first");
+        quit();
+    }
+
+    TEST_F(TuiTerminal, RuntimeSelectionsSurviveVersionChangesAndFailedPlansRemainNavigable) {
         send(":pkg toy\r");
         ASSERT_TRUE(until("CONFIG / toy")) << output;
         ASSERT_TRUE(until("gcc_runtime = auto")) << output;
         send("ljj\r");
-        ASSERT_TRUE(until("Ctrl-U clears")) << output;
-        send("\025system\r");
-        ASSERT_TRUE(until("Value updated")) << output;
-        send("gg\r\0251.1\r");
+        ASSERT_TRUE(until("Choose gcc_runtime")) << output;
+        send("j\r");
+        ASSERT_TRUE(until("Selected gcc_runtime = system")) << output;
+        send("gg\r");
+        ASSERT_TRUE(until("Choose version")) << output;
+        send("j\r");
         ASSERT_TRUE(until("completed.")) << output;
         ASSERT_TRUE(saved("runtime.yaml")) << output;
         const auto config = YAML::LoadFile((root / "runtime.yaml").string());
@@ -960,17 +1357,153 @@ recipe:
         EXPECT_EQ(config["kez"]["toy"]["gcc_runtime"].Scalar(), "system");
         send(":plan\r");
         ASSERT_TRUE(until("Plan ready")) << output;
-        send(":config toy\rjj\r\025invalid-runtime\r:plan\r");
-        ASSERT_TRUE(until("GCC runtime must be")) << output;
+        send(":config toy\rjjjx\r\025${missing.prefix}\r:plan\r");
         ASSERT_TRUE(until("failed; see :builds")) << output;
         // :plan focused the details; :builds must focus the operation list.
         // Move to the preceding successful plan, then back to the failed one.
         send(":builds\rk\tgg");
         ASSERT_TRUE(until("Instructions for toy")) << output;
         send("hj\tgg");
-        ASSERT_TRUE(until("GCC runtime must be")) << output;
+        ASSERT_TRUE(until("Package config directory not found")) << output;
         send(":install\r");
         ASSERT_TRUE(until("Review a current :plan")) << output;
+        quit();
+    }
+
+    TEST_F(TuiTerminal, StartupOnlyTargetsExplicitOrValidActiveEnvironments) {
+        quit();
+        launch("");
+        ASSERT_TRUE(until("Target: (none)")) << output;
+        send(":env beta\r");
+        ASSERT_TRUE(until("ENVIRONMENT / beta")) << output;
+        send(":refresh\r");
+        ASSERT_TRUE(until("Target: (none)")) << output;
+        quit();
+        launch("", "beta");
+        ASSERT_TRUE(until("Target: beta")) << output;
+        send(":unuse\r:env alpha\r");
+        ASSERT_TRUE(until("Target: (none)")) << output;
+        ASSERT_TRUE(until("ENVIRONMENT / alpha")) << output;
+        quit();
+        launch("", "missing");
+        ASSERT_TRUE(until("Target: (none)")) << output;
+        quit();
+        launch("alpha", "beta");
+        ASSERT_TRUE(until("Target: alpha")) << output;
+        quit();
+    }
+
+    TEST_F(TuiTerminal, EnterTogglesEnvironmentTargetsAndClearsReviewedConfiguration) {
+        send("\r");
+        ASSERT_TRUE(until("Target: (none)")) << output;
+        ASSERT_TRUE(until("Enter selects this target")) << output;
+        send("\r");
+        ASSERT_TRUE(until("Target: alpha")) << output;
+        ASSERT_TRUE(until("Enter clears this target")) << output;
+        send("j\r");
+        ASSERT_TRUE(until("Target: beta")) << output;
+        send("\r");
+        ASSERT_TRUE(until("Target: (none)")) << output;
+        send("\r");
+        ASSERT_TRUE(until("Target: beta")) << output;
+        send(":pkg toy\r");
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        send(":plan\r");
+        ASSERT_TRUE(until("Plan ready")) << output;
+        send(":env beta\r");
+        ASSERT_TRUE(until("ENVIRONMENT / beta")) << output;
+        send("\r");
+        ASSERT_TRUE(until("Target: (none)")) << output;
+        send(":install\r");
+        ASSERT_TRUE(until("Review a current :plan")) << output;
+        send(":write '" + (root / "stale.yaml").string() + "'\r");
+        ASSERT_TRUE(until("Generate this configuration before saving it")) << output;
+        EXPECT_FALSE(std::filesystem::exists(root / "stale.yaml"));
+        // The named command always selects; only Enter toggles a selected environment off.
+        for (int i = 0; i < 2; ++i) {
+            send(":use beta\r");
+            ASSERT_TRUE(until("Target: beta")) << output;
+            ASSERT_TRUE(until("Enter clears this target")) << output;
+        }
+        send("\r");
+        ASSERT_TRUE(until("Target: (none)")) << output;
+        quit();
+    }
+
+    TEST_F(TuiTerminal, ClearingTargetResetsConfigurationAndApplicationPlansNeedASelectedTarget) {
+        send(":pkg toy\r");
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        send(":plan\r");
+        ASSERT_TRUE(until("Plan ready")) << output;
+        send(":unuse\r");
+        ASSERT_TRUE(until("Target: (none)")) << output;
+        ASSERT_TRUE(until("Build target cleared")) << output;
+        send(":install\r");
+        ASSERT_TRUE(until("Review a current :plan")) << output;
+        send(":write '" + (root / "stale.yaml").string() + "'\r");
+        ASSERT_TRUE(until("Generate this configuration before saving it")) << output;
+        EXPECT_FALSE(std::filesystem::exists(root / "stale.yaml"));
+        send(":pkg toy\r");
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        send(":plan\r");
+        ASSERT_TRUE(until("Select a target environment with :use NAME")) << output;
+        send(":use beta\r");
+        ASSERT_TRUE(until("Build target: beta")) << output;
+        send(":pkg toy\r");
+        ASSERT_TRUE(until("CONFIG / toy")) << output;
+        send(":plan\r");
+        ASSERT_TRUE(until("Plan ready")) << output;
+        send(":use\r");
+        ASSERT_TRUE(until("Target: (none)")) << output;
+        send(":refresh\r:use missing\r");
+        ASSERT_TRUE(until("Unknown application environment: missing")) << output;
+        send(":install\r");
+        ASSERT_TRUE(until("Review a current :plan")) << output;
+        EXPECT_FALSE(std::filesystem::exists(root / "work/applications/alpha/tui-installed"));
+        EXPECT_FALSE(std::filesystem::exists(root / "work/applications/beta/tui-installed"));
+        quit();
+    }
+
+    TEST_F(TuiTerminal, UntargetedCompilerMpiAndVendorInstallsUseTheirSharedPrefixes) {
+        const std::vector<std::pair<std::string, std::string>> packages {
+            {"testcc", "compiler"}, {"testmpi", "mpi"}, {"sdk", "vendor"}};
+        for (const auto& [name, type] : packages) {
+            std::filesystem::create_directories(root / "database" / name);
+            write_file(root / "database" / name / "latest.yaml",
+                       "recipe:\n  name: " + name + "\n  type: " + type +
+                           "\n  dependencies: [toy]\n"
+                           "  source:\n    type: tarball\n"
+                           "    releases: [{version: '1.0', url: "
+                           "'https://example.invalid/stack.tar.gz'}]\n"
+                           "  build:\n    postprocessing: echo shared-stack\n");
+        }
+        // Clearing an inherited shell target must also stay effective through worker refreshes.
+        quit();
+        launch("", "beta");
+        ASSERT_TRUE(until("Target: beta")) << output;
+        send(":unuse\r");
+        ASSERT_TRUE(until("Target: (none)")) << output;
+        for (const auto& [name, type] : packages) {
+            send(":pkg " + name + "\r");
+            ASSERT_TRUE(until("CONFIG / " + name)) << output;
+            send(":plan\r");
+            ASSERT_TRUE(until("Plan ready")) << output;
+            // Clearing an already empty target leaves this reviewed plan intact.
+            send(":unuse\r:install\r");
+            ASSERT_TRUE(until("Enter to confirm")) << output;
+            send("\r");
+            ASSERT_TRUE(until("backend finished")) << output;
+            const auto category = type == "compiler" ? "compilers"
+                                  : type == "mpi"    ? "mpis"
+                                                     : "vendors";
+            const auto prefix   = name + (type == "mpi" ? "-1.0-system" : "-1.0");
+            EXPECT_TRUE(
+                std::filesystem::exists(root / "work" / category / prefix / "tui-installed"));
+            EXPECT_FALSE(std::filesystem::exists(root / "work/applications/alpha/tui-installed"));
+            EXPECT_FALSE(std::filesystem::exists(root / "work/applications/beta/tui-installed"));
+            send(":builds\r");
+            ASSERT_TRUE(until("Target: (none)")) << output;
+        }
         quit();
     }
 

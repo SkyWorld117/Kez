@@ -75,6 +75,7 @@ LIB_SOURCES := \
 	$(SRC_DIR)/cli/cli_utils.cpp \
 	$(SRC_DIR)/cli/compiler.cpp \
 	$(SRC_DIR)/tui/model.cpp \
+	$(SRC_DIR)/tui/selection.cpp \
 	$(SRC_DIR)/tui/theme.cpp \
 	$(SRC_DIR)/tui/presentation.cpp \
 	$(SRC_DIR)/tui/terminal.cpp \

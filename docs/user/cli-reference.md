@@ -18,7 +18,10 @@ kez tui --env my-simulation
 ```
 
 Use `:env`, `:pkg`, `:builds`, `:settings` and `:help` to switch workspaces. `:use NAME`
-selects a build target; `:plan` reviews the current configuration and `:install`
+selects an application target; `:unuse` or `:use` without arguments clears it.
+Without `--env` or a valid active shell environment, startup leaves the target unset.
+Compiler, MPI and vendor packages use shared prefixes and need no target environment.
+`:plan` reviews the current configuration and `:install`
 asks for confirmation before starting a local build. The TUI reads Kez's normal
 filesystem state and saves installation configurations through an explicit `:write`.
 `:settings` selects bundled themes and toggles backgrounds, saving display preferences
