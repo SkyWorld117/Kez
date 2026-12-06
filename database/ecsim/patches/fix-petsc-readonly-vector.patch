@@ -1,0 +1,20 @@
+--- a/solvers/PetscSolver.cpp
++++ b/solvers/PetscSolver.cpp
+@@ -120,12 +120,13 @@
+   MatShellGetContext(A, &ctx);
+   
+ 
+-  double *d_y, *d_x;
++  double *d_y;
++  const double *d_x;
+   VecGetArray(y, &d_y);
+-  VecGetArray(x, &d_x);
+-  ctx->EMf->MaxwellImage(d_y, d_x, ctx->grid, ctx->vct, ctx->col); 
++  VecGetArrayRead(x, &d_x);
++  ctx->EMf->MaxwellImage(d_y, const_cast<double *>(d_x), ctx->grid, ctx->vct, ctx->col);
+ 
+-  VecRestoreArray(x, &d_x);
++  VecRestoreArrayRead(x, &d_x);
+   VecRestoreArray(y, &d_y);
+ 
+   return 0;

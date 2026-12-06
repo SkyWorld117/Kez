@@ -40,5 +40,5 @@ recipe:
     properties:
         lib: ${h5hut.prefix}/lib
         libs:
-            default: -lh5hut
+            default: -lH5hut
         include: ${h5hut.prefix}/include

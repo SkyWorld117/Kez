@@ -1,0 +1,147 @@
+---
+recipe:
+    name: ecsim
+    description: >
+        ECsim-X - energy-conserving semi-implicit electromagnetic
+        Particle-In-Cell (PIC) code for kinetic plasma simulations. The code
+        uses an exactly energy-conserving discretisation, an MPI Cartesian
+        domain decomposition, HDF5/H5hut parallel I/O and an optional PETSc
+        GMRES field solver.
+    type: package
+    toolchain: cmake
+
+    source:
+        type: git
+        url: https://github.com/implicitPICcommunity/ECsim-X
+        releases:
+            - version: CPU
+              tag: CPU
+
+    # H5hut's parallel interface requires an MPI-enabled HDF5. The optional
+    # h5hut option is enabled by default, so configurations that expose it
+    # should also enable hdf5.mpi (see archive/piora/ecsim.yaml).
+    dependencies:
+        - mpi
+        - hdf5
+
+    build:
+        configurations:
+            options:
+                - name: petsc
+                  enabled_format: IPIC_PETSC_SOLVER
+                  description: Use PETSc GMRES to solve the field equations
+                  user_configurable: true
+                  enabled:
+                      default: true
+                  enabled_value:
+                      default: ON
+                  disabled_value:
+                      default: OFF
+                  requires:
+                      - petsc
+
+                - name: h5hut
+                  enabled_format: IPIC_H5HUT_OUTPUT
+                  description: Write output through parallel HDF5 and H5hut
+                  user_configurable: true
+                  enabled:
+                      default: true
+                  enabled_value:
+                      default: ON
+                  disabled_value:
+                      default: OFF
+                  requires:
+                      - h5hut
+
+                - name: profiling
+                  enabled_format: PROFILING
+                  description: Instrument the main stages and report timings
+                  user_configurable: true
+                  enabled:
+                      default: false
+                  enabled_value:
+                      default: ON
+                  disabled_value:
+                      default: OFF
+
+                - name: batsrus
+                  enabled_format: IPIC_BATSRUS
+                  description: Compile the BATS-R-US coupling code
+                  user_configurable: true
+                  enabled:
+                      default: false
+                  enabled_value:
+                      default: ON
+                  disabled_value:
+                      default: OFF
+
+                - name: tests
+                  enabled_format: IPIC_TESTS
+                  description: Build the bundled test applications
+                  user_configurable: true
+                  enabled:
+                      default: false
+                  enabled_value:
+                      default: ON
+                  disabled_value:
+                      default: OFF
+
+                # ECsim still declares cmake_minimum_required(VERSION 2.8.5).
+                # CMake 4 refuses such projects unless the policy floor is
+                # raised; the variable is harmless on CMake 3.x.
+                - name: cmake-policy-version
+                  enabled_format: CMAKE_POLICY_VERSION_MINIMUM
+                  description: Minimum CMake policy version accepted by the CMake 4 compatibility mode
+                  enabled_value:
+                      default: '3.5'
+
+                - name: hdf5-prefer-parallel
+                  enabled_format: HDF5_PREFER_PARALLEL
+                  description: Select the MPI-enabled HDF5 installation
+                  enabled_value:
+                      default: ON
+
+                - name: hdf5-root
+                  enabled_format: HDF5_ROOT
+                  description: HDF5 installation prefix
+                  enabled_value:
+                      default: ${hdf5.prefix}
+
+                - name: h5hut-home
+                  enabled_format: H5HUT_HOME
+                  description: H5hut installation prefix
+                  enabled_value:
+                      default: ${h5hut.prefix}
+
+                - name: petsc-dir
+                  enabled_format: PETSC_DIR
+                  description: PETSc installation prefix
+                  enabled_value:
+                      default: ${petsc.prefix}
+
+                - name: c-compiler
+                  enabled_format: CMAKE_C_COMPILER
+                  enabled_value:
+                      default: ${mpi.c}
+
+                - name: cxx-compiler
+                  enabled_format: CMAKE_CXX_COMPILER
+                  enabled_value:
+                      default: ${mpi.cxx}
+
+            environment:
+                - name: H5HUT_DIR
+                  description: H5hut installation prefix used by its CMake find module
+                  default: ${h5hut.prefix}
+
+                - name: PETSC_DIR
+                  description: PETSc installation prefix used by FindPETSc.cmake
+                  default: ${petsc.prefix}
+
+        stages:
+            - target:
+
+        postprocessing: |-
+            mkdir -p ${ecsim.prefix}/bin ${ecsim.prefix}/share/ecsim
+            cp ${source}/build/ECsim ${ecsim.prefix}/bin/ECsim
+            cp -r ${source}/inputfiles/. ${ecsim.prefix}/share/ecsim/

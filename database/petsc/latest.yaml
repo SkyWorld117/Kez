@@ -1,0 +1,45 @@
+---
+recipe:
+    name: petsc
+    description: Portable, Extensible Toolkit for Scientific Computation
+    type: package
+    toolchain: make
+
+    source:
+        type: tarball
+        releases:
+            - version: 3.26.2
+              url: https://web.cels.anl.gov/projects/petsc/download/release-snapshots/petsc-3.26.2.tar.gz
+
+    dependencies:
+        - mpi
+        - blas
+        - lapack
+
+    build:
+        # PETSc's configure script probes the compiler and the BLAS/LAPACK
+        # libraries before generating its makefiles. The architecture tag is
+        # fixed so that the build and install stages can refer to it without
+        # relying on PETSc's default host detection.
+        preprocessing: >-
+            LDFLAGS="-Wl,-rpath,${blas.lib} -Wl,-rpath,${lapack.lib}" ./configure
+            PETSC_ARCH=kez-opt --prefix=${petsc.prefix} --with-cc=${mpi.c}
+            --with-cxx=${mpi.cxx} --with-fc=0 --with-debugging=0
+            --with-shared-libraries=1 --with-scalapack=0 --with-x=0
+            --with-blas-lapack-lib="${blas.ldflags} ${lapack.ldflags} ${blas.libs} ${lapack.libs}"
+            COPTFLAGS="-O3 -march=native -mtune=native"
+            CXXOPTFLAGS="-O3 -march=native -mtune=native"
+
+        stages:
+            - target:
+              configurations:
+                  command: make PETSC_DIR=${source} PETSC_ARCH=kez-opt all
+            - target: install
+              configurations:
+                  command: make PETSC_DIR=${source} PETSC_ARCH=kez-opt install
+
+    properties:
+        include: ${petsc.prefix}/include
+        lib: ${petsc.prefix}/lib
+        libs:
+            default: -lpetsc

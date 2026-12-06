@@ -1,0 +1,186 @@
+---
+recipe:
+    name: exahype
+    description: >
+        ExaHyPE 2 - open-source simulation engine for hyperbolic PDE systems
+        on dynamically adaptive Cartesian meshes. It provides ADER-DG,
+        Runge-Kutta DG and finite-volume discretisations, hybrid MPI/OpenMP
+        parallelism, a Python code-generation API and optional GPU backends.
+    type: package
+    toolchain: cmake
+
+    source:
+        type: git
+        url: https://github.com/ExaHyPE-Engine/ExaHyPE
+        releases:
+            - version: main
+              tag: main
+
+    # ExaHyPE requires libstdc++ >= 12. On hosts whose bootstrap GCC is
+    # older, select a newer Kez compiler in the user configuration (for
+    # example gcc@16.2.0). See archive/piora/exahype.yaml for a complete
+    # configuration that also builds the Python API dependencies.
+    dependencies:
+        - mpi
+        - python@>=3.11
+        - jinja2
+        - mpmath
+        - sympy
+        - numpy
+
+    build:
+        configurations:
+            options:
+                - name: hdf5
+                  enabled_format: PEANO_WITH_HDF5
+                  disabled_format: PEANO_WITH_HDF5
+                  description: Build with parallel HDF5 support
+                  user_configurable: true
+                  enabled:
+                      default: false
+                  enabled_value:
+                      default: ON
+                  disabled_value:
+                      default: OFF
+                  requires:
+                      - hdf5
+
+                - name: netcdf
+                  enabled_format: PEANO_WITH_NETCDF
+                  disabled_format: PEANO_WITH_NETCDF
+                  description: Build with parallel NetCDF-4 support (enable only when a NetCDF installation is available)
+                  user_configurable: true
+                  enabled:
+                      default: false
+                  enabled_value:
+                      default: ON
+                  disabled_value:
+                      default: OFF
+
+                - name: zlib
+                  enabled_format: PEANO_WITH_ZLIB
+                  disabled_format: PEANO_WITH_ZLIB
+                  description: Build with zlib compression support
+                  user_configurable: true
+                  enabled:
+                      default: true
+                  enabled_value:
+                      default: ON
+                  disabled_value:
+                      default: OFF
+                  requires:
+                      - zlib
+
+                - name: fpe
+                  enabled_format: PEANO_WITH_FPE
+                  disabled_format: PEANO_WITH_FPE
+                  description: Trap floating-point exceptions
+                  user_configurable: true
+                  enabled:
+                      default: false
+                  enabled_value:
+                      default: ON
+                  disabled_value:
+                      default: OFF
+
+                - name: tests
+                  enabled_format: BUILD_TESTING
+                  disabled_format: BUILD_TESTING
+                  description: Build the bundled unit tests
+                  user_configurable: true
+                  enabled:
+                      default: false
+                  enabled_value:
+                      default: ON
+                  disabled_value:
+                      default: OFF
+
+                # GCC 16's <format> implementation triggers
+                # -Wnon-virtual-dtor inside the standard library. Peano turns
+                # every warning into an error, so relax just this diagnostic.
+                - name: extra-cxx-flags
+                  enabled_format: PEANO_EXTRA_CXX_FLAGS
+                  description: Extra C++ compiler flags (semicolon-separated)
+                  enabled_value:
+                      default: -Wno-error=non-virtual-dtor
+
+                - name: build-types
+                  enabled_format: SUPPORTED_BUILD_TYPES
+                  description: Semicolon-separated list of build types to generate
+                  enabled_value:
+                      default: Release
+
+                - name: dimensions
+                  enabled_format: SUPPORTED_DIMENSIONS
+                  description: Semicolon-separated list of spatial dimensions to generate
+                  enabled_value:
+                      default: 2;3
+
+            environment:
+                # Use the selected Kez compiler through the MPI wrappers.
+                # ExaHyPE requires libstdc++ >= 12, while the host MPI may
+                # have been built with the bootstrap GCC.
+                - name: OMPI_CC
+                  description: C compiler invoked by the Open MPI wrappers
+                  default: ${compiler.c}
+
+                - name: OMPI_CXX
+                  description: C++ compiler invoked by the Open MPI wrappers
+                  default: ${compiler.cxx}
+
+                - name: MPICH_CC
+                  description: C compiler invoked by the MPICH wrappers
+                  default: ${compiler.c}
+
+                - name: MPICH_CXX
+                  description: C++ compiler invoked by the MPICH wrappers
+                  default: ${compiler.cxx}
+
+        stages:
+            - target:
+              configurations:
+                  environment:
+                      - name: OMPI_CC
+                        description: C compiler invoked by the Open MPI wrappers
+                        default: ${compiler.c}
+
+                      - name: OMPI_CXX
+                        description: C++ compiler invoked by the Open MPI wrappers
+                        default: ${compiler.cxx}
+
+                      - name: MPICH_CC
+                        description: C compiler invoked by the MPICH wrappers
+                        default: ${compiler.c}
+
+                      - name: MPICH_CXX
+                        description: C++ compiler invoked by the MPICH wrappers
+                        default: ${compiler.cxx}
+
+            - target: install
+
+        # ExaHyPE installs its Python packages under <prefix>/api. Register
+        # them in a conventional site-packages directory so that the Kez venv
+        # picks the package up through its managed .pth file. The code
+        # generator expects a Peano build tree; point it at the installed
+        # prefix and make generated projects use the same compiler as the
+        # ExaHyPE build. A static libstdc++ is needed because the host MPI was
+        # built with an older GCC whose wrapper would otherwise link the
+        # bootstrap libstdc++.
+        postprocessing: |-
+            site=${exahype.prefix}/lib/python${python.version.major}.${python.version.minor}/site-packages
+            mkdir -p "$site"
+            cp -a ${source}/api/exahype2 "$site/"
+            printf '%s\n' \
+                'import os as _os' \
+                '_os.environ.setdefault("PEANO_BUILD_DIR", "${exahype.prefix}")' \
+                '_os.environ.setdefault("PEANO_CMAKE_BUILD_DIR", "${exahype.prefix}")' \
+                '_os.environ.setdefault("OMPI_CC", "${compiler.c}")' \
+                '_os.environ.setdefault("OMPI_CXX", "${compiler.cxx}")' \
+                >> "$site/exahype2/__init__.py"
+            if [ -f "${compiler.prefix}/lib64/libstdc++.a" ] && ! grep -q CMAKE_CXX_STANDARD_LIBRARIES ${exahype.prefix}/PeanoConfig.cmake; then
+                printf 'set(CMAKE_CXX_STANDARD_LIBRARIES "%s -lm")\n' "${compiler.prefix}/lib64/libstdc++.a" >> ${exahype.prefix}/PeanoConfig.cmake
+            fi
+
+    properties:
+        include: ${exahype.prefix}/include
+        lib: ${exahype.prefix}/lib

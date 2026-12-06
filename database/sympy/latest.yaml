@@ -1,0 +1,14 @@
+---
+recipe:
+    name: sympy
+    description: Python library for symbolic mathematics
+    type: package
+    toolchain: python
+
+    source:
+        type: pypi
+        releases:
+            - version: 1.14.0
+
+    dependencies:
+        - python@>=3.11

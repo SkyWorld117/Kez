@@ -1,0 +1,14 @@
+---
+recipe:
+    name: mpmath
+    description: Pure Python library for arbitrary-precision floating-point arithmetic
+    type: package
+    toolchain: python
+
+    source:
+        type: pypi
+        releases:
+            - version: 1.3.0
+
+    dependencies:
+        - python@>=3.11

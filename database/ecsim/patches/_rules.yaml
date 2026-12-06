@@ -1,0 +1,4 @@
+---
+patches:
+    - name: fix-petsc-readonly-vector.patch
+      enabled: true

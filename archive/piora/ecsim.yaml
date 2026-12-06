@@ -1,0 +1,254 @@
+---
+kez:
+    ecsim:
+        description: "ECsim-X - energy-conserving semi-implicit electromagnetic Particle-In-Cell (PIC) code for kinetic plasma simulations. The code uses
+            an exactly energy-conserving discretisation, an MPI Cartesian domain decomposition, HDF5/H5hut parallel I/O and an optional PETSc GMRES field
+            solver.\n"
+        version: CPU
+        compiler: system
+        gcc_runtime: auto
+        patches:
+            - name: fix-petsc-readonly-vector.patch
+              enabled: true
+        build:
+            configurations:
+                options:
+                    - name: petsc
+                      description: Use PETSc GMRES to solve the field equations
+                      enabled: true
+                      enabled_value: ON
+                      requires:
+                          - petsc
+                    - name: h5hut
+                      description: Write output through parallel HDF5 and H5hut
+                      enabled: true
+                      enabled_value: ON
+                      requires:
+                          - h5hut
+                    - name: profiling
+                      description: Instrument the main stages and report timings
+                      enabled: false
+                      enabled_value: ON
+                    - name: batsrus
+                      description: Compile the BATS-R-US coupling code
+                      enabled: false
+                      enabled_value: ON
+                    - name: tests
+                      description: Build the bundled test applications
+                      enabled: false
+                      enabled_value: ON
+                    - name: install-prefix
+                      enabled: true
+                      enabled_value: ${ecsim.prefix}
+                    - name: build-type
+                      enabled: true
+                      enabled_value: Release
+                    - name: fortran-compiler
+                      enabled: true
+                      enabled_value: ${mpi.fort}
+                    - name: c-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${hdf5.incflags} ${petsc.incflags} ${h5hut.incflags}
+                    - name: cxx-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${hdf5.incflags} ${petsc.incflags} ${h5hut.incflags}
+                    - name: fortran-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${hdf5.incflags} ${petsc.incflags} ${h5hut.incflags}
+                    - name: cuda-flags
+                      enabled: true
+                      enabled_value: -O3 -Xptxas -O3 ${mpi.incflags} ${hdf5.incflags} ${petsc.incflags} ${h5hut.incflags}
+                    - name: executable-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${hdf5.ldflags} ${petsc.ldflags} ${h5hut.ldflags} ${mpi.libs} ${hdf5.libs} 
+                          ${petsc.libs} ${h5hut.libs}
+                    - name: shared-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${hdf5.ldflags} ${petsc.ldflags} ${h5hut.ldflags} ${mpi.libs} ${hdf5.libs} 
+                          ${petsc.libs} ${h5hut.libs}
+                    - name: module-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${hdf5.ldflags} ${petsc.ldflags} ${h5hut.ldflags} ${mpi.libs} ${hdf5.libs} 
+                          ${petsc.libs} ${h5hut.libs}
+                    - name: build-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${mpi.lib};${hdf5.lib};${petsc.lib};${h5hut.lib}
+                    - name: install-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${mpi.lib};${hdf5.lib};${petsc.lib};${h5hut.lib}
+                    - name: prefix-path
+                      enabled: true
+                      enabled_value: ${mpi.prefix};${hdf5.prefix};${petsc.prefix};${h5hut.prefix}
+    h5hut:
+        description: Parallel file format for storing particles, which is recognized by paraview.
+        version: master
+        compiler: system
+        gcc_runtime: auto
+        build:
+            configurations:
+                options:
+                    - name: mpi
+                      description: enable parallel io, needs to be true if we are using a parallel hdf5
+                      enabled: true
+                      enabled_value:
+                      requires:
+                          - mpi
+                    - name: install-prefix
+                      enabled: true
+                      enabled_value: ${h5hut.prefix}
+                    - name: c-compiler
+                      enabled: true
+                      enabled_value: ${mpi.c}
+                    - name: cxx-compiler
+                      enabled: true
+                      enabled_value: ${mpi.cxx}
+                    - name: fortran-compiler
+                      enabled: true
+                      enabled_value: ${mpi.fort}
+                    - name: cpp-flags
+                      enabled: true
+                      enabled_value: ${hdf5.incflags} ${mpi.incflags}
+                    - name: c-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${hdf5.incflags} ${mpi.incflags}
+                    - name: cxx-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${hdf5.incflags} ${mpi.incflags}
+                    - name: fortran-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${hdf5.incflags} ${mpi.incflags}
+                    - name: linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${hdf5.ldflags} ${mpi.ldflags} ${h5hut.ldflags}
+    petsc:
+        description: Portable, Extensible Toolkit for Scientific Computation
+        version: 3.26.2
+        compiler: system
+        gcc_runtime: auto
+    openblas:
+        description: Optimized BLAS, LAPACK and CBLAS with runtime CPU dispatch
+        version: 0.3.34
+        compiler: system
+        gcc_runtime: auto
+        build:
+            stages:
+                - target:
+                  configurations:
+                      options:
+                          - name: dynamic-arch
+                            description: Build runtime-dispatched CPU kernels (0 selects the build node)
+                            enabled: true
+                            enabled_value: 1
+                          - name: threads
+                            description: Enable threaded BLAS
+                            enabled: true
+                            enabled_value: 1
+                          - name: max-threads
+                            description: Maximum supported runtime thread count
+                            enabled: true
+                            enabled_value: 256
+    hdf5:
+        description: High-performance data management and storage suite
+        version: 2.1.1
+        compiler: system
+        gcc_runtime: auto
+        build:
+            configurations:
+                options:
+                    - name: shared
+                      description: Build shared libraries
+                      enabled: true
+                      enabled_value: ON
+                    - name: cxx
+                      description: Build C++ library
+                      enabled: false
+                      enabled_value: ON
+                    - name: fortran
+                      description: Build Fortran library
+                      enabled: false
+                      enabled_value: ON
+                    - name: high-level
+                      description: Build High Level library
+                      enabled: true
+                      enabled_value: ON
+                    - name: tools
+                      description: Build tools
+                      enabled: true
+                      enabled_value: ON
+                    - name: mpi
+                      description: Enable parallel support
+                      enabled: true
+                      enabled_value: ON
+                      requires:
+                          - mpi
+                    - name: zlib
+                      description: Enable Zlib (deflate) compression filters
+                      enabled: true
+                      enabled_value: ON
+                      requires:
+                          - zlib
+                    - name: install-prefix
+                      enabled: true
+                      enabled_value: ${hdf5.prefix}
+                    - name: build-type
+                      enabled: true
+                      enabled_value: Release
+                    - name: c-compiler
+                      enabled: true
+                      enabled_value: ${mpi.c}
+                    - name: cxx-compiler
+                      enabled: true
+                      enabled_value: ${mpi.cxx}
+                    - name: fortran-compiler
+                      enabled: true
+                      enabled_value: ${mpi.fort}
+                    - name: c-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${zlib.incflags}
+                    - name: cxx-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${zlib.incflags}
+                    - name: fortran-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${zlib.incflags}
+                    - name: cuda-flags
+                      enabled: true
+                      enabled_value: -O3 -Xptxas -O3 ${mpi.incflags} ${zlib.incflags}
+                    - name: executable-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${zlib.ldflags} ${hdf5.ldflags} ${mpi.libs} ${zlib.libs}
+                    - name: shared-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${zlib.ldflags} ${hdf5.ldflags} ${mpi.libs} ${zlib.libs}
+                    - name: module-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${zlib.ldflags} ${hdf5.ldflags} ${mpi.libs} ${zlib.libs}
+                    - name: build-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${mpi.lib};${zlib.lib};${hdf5.lib}
+                    - name: install-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${mpi.lib};${zlib.lib};${hdf5.lib}
+                    - name: prefix-path
+                      enabled: true
+                      enabled_value: ${mpi.prefix};${zlib.prefix}
+    openmpi:
+        description: Open Source Implementation of the Message Passing Interface
+        version: 5.0.11
+        compiler: system
+        gcc_runtime: auto
+recipe:
+    abstract_packages:
+        blas: openblas
+        lapack: openblas
+        mpi: openmpi
+    dependencies:
+        - ecsim
+        - h5hut
+        - petsc
+        - openblas
+        - hdf5
+        - zlib
+        - openmpi
+    targets:
+        - ecsim

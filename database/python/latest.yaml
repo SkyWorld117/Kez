@@ -24,11 +24,17 @@ recipe:
             options:
                 - name: shared
                   enabled_format: enable-shared
-                  description: Build shared library
+                  description: Build the shared libpython library
+                  user_configurable: true
+                  enabled:
+                      default: true
 
                 - name: optimizations
                   enabled_format: enable-optimizations
-                  description: Enable optimizations
+                  description: Enable profile-guided optimizations (runs the full CPython test suite)
+                  user_configurable: true
+                  enabled:
+                      default: true
 
         stages:
             - target:
