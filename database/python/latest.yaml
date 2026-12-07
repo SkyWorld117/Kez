@@ -21,7 +21,21 @@ recipe:
 
     build:
         configurations:
+            environment:
+                # Keep PGO independent of CPython's test suite. Force compilation
+                # even when bytecode is cached, and skip test directories with
+                # intentionally invalid syntax fixtures (including lib2to3).
+                - name: PROFILE_TASK
+                  description: Workload used to generate PGO profiles
+                  default: -m compileall -q -f -x '/(test|tests|idle_test)/' Lib
+
             options:
+                - name: tests
+                  disabled_format: disable-test-modules
+                  description: Build and install CPython's test modules
+                  enabled:
+                      default: false
+
                 - name: shared
                   enabled_format: enable-shared
                   description: Build the shared libpython library
@@ -31,7 +45,7 @@ recipe:
 
                 - name: optimizations
                   enabled_format: enable-optimizations
-                  description: Enable profile-guided optimizations (runs the full CPython test suite)
+                  description: Enable profile-guided optimizations
                   user_configurable: true
                   enabled:
                       default: true
