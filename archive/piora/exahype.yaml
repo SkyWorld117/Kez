@@ -241,8 +241,8 @@ kez:
                       enabled: false
                       enabled_value:
                     - name: optimizations
-                      description: Enable profile-guided optimizations (runs the full CPython test suite)
-                      enabled: false
+                      description: Enable profile-guided optimizations
+                      enabled: true
                       enabled_value:
                     - name: install-prefix
                       enabled: true
