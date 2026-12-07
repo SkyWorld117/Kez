@@ -1,0 +1,14 @@
+---
+recipe:
+    name: ast-comments
+    description: Parse comments in Python ASTs, preserving them across transformations
+    type: package
+    toolchain: python
+
+    source:
+        type: pypi
+        releases:
+            - version: 1.3.0
+
+    dependencies:
+        - python@>=3.11

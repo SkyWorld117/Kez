@@ -1,0 +1,197 @@
+---
+recipe:
+    name: peano
+    description: >
+        Peano 4 - open-source framework for solvers on dynamically adaptive
+        Cartesian meshes. It provides the tarch runtime, the Peano 4 core and
+        toolbox libraries, and the ExaHyPE 2 extension for hyperbolic PDEs.
+        Applications are assembled from Python scripts.
+    type: package
+    toolchain: cmake
+
+    source:
+        type: git
+        url: https://github.com/peano-framework/peano
+        releases:
+            - version: p4
+              tag: p4
+
+    dependencies:
+        - mpi
+        - python@>=3.11
+        - jinja2
+        - mpmath
+        - sympy
+        - numpy
+        # ast-comments is imported by ExaHyPE's DSL parser. matplotlib and
+        # scipy are only needed by optional postprocessing/illustration tools.
+        - ast-comments
+
+    build:
+        configurations:
+            options:
+                - name: mpi
+                  enabled_format: WITH_MPI
+                  disabled_format: WITH_MPI
+                  description: Build with MPI support
+                  user_configurable: true
+                  enabled:
+                      default: true
+                  enabled_value:
+                      default: ON
+                  disabled_value:
+                      default: OFF
+                  requires:
+                      - mpi
+
+                - name: exahype
+                  enabled_format: ENABLE_EXAHYPE
+                  disabled_format: ENABLE_EXAHYPE
+                  description: Build the ExaHyPE 2 extension
+                  user_configurable: true
+                  enabled:
+                      default: true
+                  enabled_value:
+                      default: ON
+                  disabled_value:
+                      default: OFF
+
+                - name: loadbalancing
+                  enabled_format: ENABLE_LOADBALANCING
+                  disabled_format: ENABLE_LOADBALANCING
+                  description: Build the load-balancing toolbox
+                  user_configurable: true
+                  enabled:
+                      default: true
+                  enabled_value:
+                      default: ON
+                  disabled_value:
+                      default: OFF
+
+                - name: blockstructured
+                  enabled_format: ENABLE_BLOCKSTRUCTURED
+                  disabled_format: ENABLE_BLOCKSTRUCTURED
+                  description: Build the block-structured toolbox
+                  user_configurable: true
+                  enabled:
+                      default: true
+                  enabled_value:
+                      default: ON
+                  disabled_value:
+                      default: OFF
+
+                - name: particles
+                  enabled_format: ENABLE_PARTICLES
+                  disabled_format: ENABLE_PARTICLES
+                  description: Build the particles toolbox
+                  user_configurable: true
+                  enabled:
+                      default: false
+                  enabled_value:
+                      default: ON
+                  disabled_value:
+                      default: OFF
+
+                - name: multithreading
+                  enabled_format: WITH_MULTITHREADING
+                  disabled_format: WITH_MULTITHREADING
+                  description: Multithreading backend (omp, tbb, cpp, sycl or no)
+                  user_configurable: true
+                  enabled:
+                      default: true
+                  enabled_value:
+                      default: omp
+                  disabled_value:
+                      default: no
+
+                - name: hdf5
+                  enabled_format: WITH_HDF5
+                  disabled_format: WITH_HDF5
+                  description: Build with HDF5 support (requires an HDF5 package with C and C++ libraries)
+                  user_configurable: true
+                  enabled:
+                      default: false
+                  enabled_value:
+                      default: ON
+                  disabled_value:
+                      default: OFF
+                  requires:
+                      - hdf5
+
+                - name: netcdf
+                  enabled_format: WITH_NETCDF
+                  disabled_format: WITH_NETCDF
+                  description: Build with NetCDF support
+                  user_configurable: true
+                  enabled:
+                      default: false
+                  enabled_value:
+                      default: ON
+                  disabled_value:
+                      default: OFF
+
+                - name: petsc
+                  enabled_format: WITH_PETSC
+                  disabled_format: WITH_PETSC
+                  description: Build with PETSc support
+                  user_configurable: true
+                  enabled:
+                      default: false
+                  enabled_value:
+                      default: ON
+                  disabled_value:
+                      default: OFF
+                  requires:
+                      - petsc
+
+                - name: c-compiler
+                  enabled_format: CMAKE_C_COMPILER
+                  enabled_value:
+                      default: ${mpi.c}
+
+                - name: cxx-compiler
+                  enabled_format: CMAKE_CXX_COMPILER
+                  enabled_value:
+                      default: ${mpi.cxx}
+
+        stages:
+            - target:
+            - target: install
+
+        # The CMake install provides libraries, headers and the legacy
+        # python/ tree, but not the Python packages that live under src/.
+        # Install them into a conventional site-packages directory so the
+        # Kez venv registers them, and point the code generator at the
+        # installed Peano package.
+        postprocessing: |-
+            site=${peano.prefix}/lib/python${python.version.major}.${python.version.minor}/site-packages
+            mkdir -p "$site"
+            for package in dastgen2 exahype2 peano4 tarch toolbox; do
+                cp -a "${source}/src/${package}" "$site/"
+            done
+            for init in "$site/peano4/__init__.py" "$site/exahype2/__init__.py"; do
+                printf '%s\n' \
+                    'import os as _os' \
+                    '_os.environ.setdefault("PEANO_CMAKE_BUILD_DIR", "${peano.prefix}")' \
+                    '_os.environ.setdefault("MPI_HOME", "${mpi.prefix}")' \
+                    '_os.environ.setdefault("MPI_ROOT", "${mpi.prefix}")' \
+                    >> "$init"
+            done
+            # PeanoConfig.cmake calls find_dependency(MPI) before a generated
+            # project has a chance to load the MPI environment. Seed it with
+            # the MPI prefix used to build Peano.
+            config=${peano.prefix}/PeanoConfig.cmake
+            if ! grep -q 'Peano MPI prefix' "$config"; then
+                tmp=$(mktemp)
+                printf '%s\n' \
+                    '# Peano MPI prefix' \
+                    'set(ENV{MPI_HOME} "${mpi.prefix}")' \
+                    'set(ENV{MPI_ROOT} "${mpi.prefix}")' \
+                    > "$tmp"
+                cat "$config" >> "$tmp"
+                mv "$tmp" "$config"
+            fi
+
+    properties:
+        include: ${peano.prefix}/include
+        lib: ${peano.prefix}/lib64

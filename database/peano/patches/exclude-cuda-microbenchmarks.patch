@@ -1,0 +1,12 @@
+--- a/src/exahype2/CMakeLists.txt
++++ b/src/exahype2/CMakeLists.txt
+@@ -4,6 +4,9 @@
+ file(GLOB_RECURSE HEADERS ${HEADER_EXTENSIONS_TO_GLOB})
+ list(FILTER SOURCES EXCLUDE REGEX "\\.template\\.")
+ list(FILTER HEADERS EXCLUDE REGEX "\\.template\\.")
++# CUDA-only microbenchmark sources are not needed by the library build.
++list(FILTER SOURCES EXCLUDE REGEX "/api/microbenchmarks/")
++list(FILTER HEADERS EXCLUDE REGEX "/api/microbenchmarks/")
+ source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${SOURCES})
+ source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${HEADERS})
+ 

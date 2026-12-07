@@ -1,0 +1,4 @@
+---
+patches:
+    - name: exclude-cuda-microbenchmarks.patch
+      enabled: true
