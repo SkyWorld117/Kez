@@ -42,7 +42,7 @@ recipe:
                       default: true
                   disabled_format: GINKGO_BUILD_OMP
                   disabled_value:
-                      default: OFF
+                      default: false
                 - name: reference
                   enabled_format: GINKGO_BUILD_REFERENCE
                   enabled_value:
@@ -54,7 +54,16 @@ recipe:
                 - name: cuda
                   enabled_format: GINKGO_BUILD_CUDA
                   enabled_value:
+                      default: true
+                  description: Build the NVIDIA CUDA solver kernels
+                  user_configurable: true
+                  enabled:
                       default: false
+                  disabled_format: GINKGO_BUILD_CUDA
+                  disabled_value:
+                      default: false
+                  requires:
+                      - cuda
                 - name: hip
                   enabled_format: GINKGO_BUILD_HIP
                   enabled_value:
@@ -67,6 +76,87 @@ recipe:
                   enabled_format: CMAKE_INSTALL_LIBDIR
                   enabled_value:
                       default: lib
+                - name: cuda-prefix
+                  enabled_format: CUDAToolkit_ROOT
+                  enabled_value:
+                      default: ${cuda.prefix}
+                  enabled:
+                      default: false
+                      conditions:
+                          - condition: ${ginkgo.config.cuda} true
+                            value: true
+                  requires:
+                      - cuda
+                - name: cuda-compiler
+                  enabled_format: CMAKE_CUDA_COMPILER
+                  enabled_value:
+                      default: ${cuda.prefix}/bin/nvcc
+                  enabled:
+                      default: false
+                      conditions:
+                          - condition: ${ginkgo.config.cuda} true
+                            value: true
+                  requires:
+                      - cuda
+                - name: cuda-host-compiler
+                  enabled_format: CMAKE_CUDA_HOST_COMPILER
+                  enabled_value:
+                      default: ${compiler.cxx}
+                  enabled:
+                      default: false
+                      conditions:
+                          - condition: ${ginkgo.config.cuda} true
+                            value: true
+                  requires:
+                      - cuda
+                - name: cuda-architectures
+                  enabled_format: CMAKE_CUDA_ARCHITECTURES
+                  enabled_value:
+                      default: native
+                  enabled:
+                      default: false
+                      conditions:
+                          - condition: ${ginkgo.config.cuda} true
+                            value: true
+                  requires:
+                      - cuda
+                  description: CUDA compute capabilities, such as 80 for A100
+                  user_configurable: true
+                - name: thrust-prefix
+                  enabled_format: Thrust_ROOT
+                  enabled_value:
+                      default: ${cuda.lib}/cmake/thrust
+                  enabled:
+                      default: false
+                      conditions:
+                          - condition: ${ginkgo.config.cuda} true
+                            value: true
+                  requires:
+                      - cuda
+                # Keep host and CUDA parsing consistent for dependent types
+                # in the CUDA compiler-generated host code.
+                - name: cuda-cxx-standard
+                  enabled_format: CMAKE_CXX_STANDARD
+                  enabled:
+                      default: false
+                      conditions:
+                          - condition: ${ginkgo.config.cuda} true
+                            value: true
+                  enabled_value:
+                      default: '20'
+                  requires:
+                      - cuda
+                - name: cuda-cuda-standard
+                  enabled_format: CMAKE_CUDA_STANDARD
+                  enabled:
+                      default: false
+                      conditions:
+                          - condition: ${ginkgo.config.cuda} true
+                            value: true
+                  enabled_value:
+                      default: '20'
+                  requires:
+                      - cuda
         stages:
             - target:
             - target: install

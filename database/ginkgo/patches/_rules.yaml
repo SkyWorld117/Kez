@@ -1,0 +1,4 @@
+---
+patches:
+    - name: include-thrust-tuple.patch
+      enabled: true

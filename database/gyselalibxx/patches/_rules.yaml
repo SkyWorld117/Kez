@@ -2,3 +2,5 @@
 patches:
     - name: find-mkl-lapacke-header.patch
       enabled: true
+    - name: capture-polar-continuity.patch
+      enabled: true

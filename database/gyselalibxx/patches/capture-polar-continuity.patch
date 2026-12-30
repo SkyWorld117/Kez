@@ -1,0 +1,29 @@
+--- a/src/pde_solvers/polar_spline_fem_poisson_like_assembler.hpp
++++ b/src/pde_solvers/polar_spline_fem_poisson_like_assembler.hpp
+@@ -596,6 +596,8 @@
+         // Number of tensor product polar bsplines which overlap with polar bsplines which
+         // traverse the singular point
+         const int n_overlapping_singular = idxrange_non_singular_near_centre.size();
++        // Capture the continuity by value for use in the device kernel.
++        const int polar_continuity = PolarBSplinesRTheta::continuity;
+ 
+         const std::source_location location = std::source_location::current();
+ 
+@@ -879,6 +881,8 @@
+         // Number of tensor product polar bsplines which overlap with polar bsplines which
+         // traverse the singular point
+         const int n_overlapping_singular = idxrange_non_singular_near_centre.size();
++        // Capture the continuity by value for use in the device kernel.
++        const int polar_continuity = PolarBSplinesRTheta::continuity;
+ 
+         const std::source_location location = std::source_location::current();
+ 
+@@ -910,7 +914,7 @@
+                     const Idx<KnotsR> end_non_zero_r(
+                             Kokkos::
+                                     min(bspl_r.get_last_support_knot(
+-                                                IdxBSR(PolarBSplinesRTheta::continuity)),
++                                                IdxBSR(polar_continuity)),
+                                         bspl_r.get_last_support_knot(idx_trial_r)));
+ 
+                     const Idx<KnotsTheta> start_non_zero_theta(

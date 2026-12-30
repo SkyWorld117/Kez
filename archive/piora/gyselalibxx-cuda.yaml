@@ -1,0 +1,1058 @@
+---
+kez:
+    gyselalibxx:
+        description: Public Gysela-X kinetic simulation library and example simulations
+        version: 0.8.0
+        compiler: system
+        gcc_runtime: auto
+        patches:
+            - name: find-mkl-lapacke-header.patch
+              enabled: true
+            - name: capture-polar-continuity.patch
+              enabled: true
+        build:
+            configurations:
+                options:
+                    - name: install-prefix
+                      enabled: true
+                      enabled_value: ${gyselalibxx.prefix}
+                    - name: build-type
+                      enabled: true
+                      enabled_value: Release
+                    - name: c-compiler
+                      enabled: true
+                      enabled_value: ${mpi.c}
+                    - name: fortran-compiler
+                      enabled: true
+                      enabled_value: ${mpi.fort}
+                    - name: c-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${paraconf.incflags} ${pdi.incflags} ${kokkos.incflags} 
+                          ${kokkos-kernels.incflags} ${ddc.incflags} ${koliop.incflags} ${lapack.incflags} ${ginkgo.incflags} ${gmgpolar.incflags} 
+                          ${kokkos-fft.incflags} ${fftw3.incflags} ${fftw3-float.incflags} ${libyaml.incflags} ${spdlog.incflags} ${cuda.incflags}
+                    - name: cxx-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${paraconf.incflags} ${pdi.incflags} ${kokkos.incflags} 
+                          ${kokkos-kernels.incflags} ${ddc.incflags} ${koliop.incflags} ${lapack.incflags} ${ginkgo.incflags} ${gmgpolar.incflags} 
+                          ${kokkos-fft.incflags} ${fftw3.incflags} ${fftw3-float.incflags} ${libyaml.incflags} ${spdlog.incflags} ${cuda.incflags}
+                    - name: fortran-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${paraconf.incflags} ${pdi.incflags} ${kokkos.incflags} 
+                          ${kokkos-kernels.incflags} ${ddc.incflags} ${koliop.incflags} ${lapack.incflags} ${ginkgo.incflags} ${gmgpolar.incflags} 
+                          ${kokkos-fft.incflags} ${fftw3.incflags} ${fftw3-float.incflags} ${libyaml.incflags} ${spdlog.incflags} ${cuda.incflags}
+                    - name: cuda-flags
+                      enabled: true
+                      enabled_value: -O3 -Xptxas -O3 ${mpi.incflags} ${paraconf.incflags} ${pdi.incflags} ${kokkos.incflags} 
+                          ${kokkos-kernels.incflags} ${ddc.incflags} ${koliop.incflags} ${lapack.incflags} ${ginkgo.incflags} ${gmgpolar.incflags} 
+                          ${kokkos-fft.incflags} ${fftw3.incflags} ${fftw3-float.incflags} ${libyaml.incflags} ${spdlog.incflags} ${cuda.incflags}
+                    - name: build-rpath
+                      enabled: true
+                      enabled_value: 
+                          ${compiler.lib};${mpi.lib};${paraconf.lib};${pdi.lib};${kokkos.lib};${kokkos-kernels.lib};${ddc.lib};${koliop.lib};${lapack.lib};${ginkgo.lib};${gmgpolar.lib};${kokkos-fft.lib};${fftw3.lib};${fftw3-float.lib};${libyaml.lib};${spdlog.lib};${cuda.lib};${gyselalibxx.lib}
+                    - name: install-rpath
+                      enabled: true
+                      enabled_value: 
+                          ${compiler.lib};${mpi.lib};${paraconf.lib};${pdi.lib};${kokkos.lib};${kokkos-kernels.lib};${ddc.lib};${koliop.lib};${lapack.lib};${ginkgo.lib};${gmgpolar.lib};${kokkos-fft.lib};${fftw3.lib};${fftw3-float.lib};${libyaml.lib};${spdlog.lib};${cuda.lib};${gyselalibxx.lib}
+                    - name: prefix-path
+                      enabled: true
+                      enabled_value: 
+                          ${mpi.prefix};${paraconf.prefix};${pdi.prefix};${kokkos.prefix};${kokkos-kernels.prefix};${ddc.prefix};${koliop.prefix};${lapack.prefix};${ginkgo.prefix};${gmgpolar.prefix};${kokkos-fft.prefix};${fftw3.prefix};${fftw3-float.prefix};${libyaml.prefix};${spdlog.prefix};${cuda.prefix}
+    koliop:
+        description: Kokkos collision operator library
+        version: 0.2.0
+        compiler: system
+        gcc_runtime: auto
+        build:
+            configurations:
+                options:
+                    - name: install-prefix
+                      enabled: true
+                      enabled_value: ${koliop.prefix}
+                    - name: build-type
+                      enabled: true
+                      enabled_value: Release
+                    - name: c-compiler
+                      enabled: true
+                      enabled_value: ${compiler.c}
+                    - name: fortran-compiler
+                      enabled: true
+                      enabled_value: ${compiler.fort}
+                    - name: c-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${kokkos.incflags} ${kokkos-kernels.incflags} ${cuda.incflags}
+                    - name: cxx-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${kokkos.incflags} ${kokkos-kernels.incflags} ${cuda.incflags}
+                    - name: fortran-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${kokkos.incflags} ${kokkos-kernels.incflags} ${cuda.incflags}
+                    - name: cuda-flags
+                      enabled: true
+                      enabled_value: -O3 -Xptxas -O3 ${kokkos.incflags} ${kokkos-kernels.incflags} ${cuda.incflags}
+                    - name: executable-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${kokkos.ldflags} ${kokkos-kernels.ldflags} ${cuda.ldflags} ${koliop.ldflags} ${cuda.libs}
+                    - name: shared-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${kokkos.ldflags} ${kokkos-kernels.ldflags} ${cuda.ldflags} ${koliop.ldflags} ${cuda.libs}
+                    - name: module-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${kokkos.ldflags} ${kokkos-kernels.ldflags} ${cuda.ldflags} ${koliop.ldflags} ${cuda.libs}
+                    - name: build-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${kokkos.lib};${kokkos-kernels.lib};${cuda.lib};${koliop.lib}
+                    - name: install-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${kokkos.lib};${kokkos-kernels.lib};${cuda.lib};${koliop.lib}
+                    - name: prefix-path
+                      enabled: true
+                      enabled_value: ${kokkos.prefix};${kokkos-kernels.prefix};${cuda.prefix}
+    gmgpolar:
+        description: Geometric multigrid solver for polar and curvilinear grids
+        version: 2.4.1
+        compiler: system
+        gcc_runtime: auto
+        build:
+            configurations:
+                options:
+                    - name: install-prefix
+                      enabled: true
+                      enabled_value: ${gmgpolar.prefix}
+                    - name: build-type
+                      enabled: true
+                      enabled_value: Release
+                    - name: c-compiler
+                      enabled: true
+                      enabled_value: ${compiler.c}
+                    - name: fortran-compiler
+                      enabled: true
+                      enabled_value: ${compiler.fort}
+                    - name: c-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${kokkos.incflags} ${cuda.incflags}
+                    - name: cxx-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${kokkos.incflags} ${cuda.incflags}
+                    - name: fortran-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${kokkos.incflags} ${cuda.incflags}
+                    - name: cuda-flags
+                      enabled: true
+                      enabled_value: -O3 -Xptxas -O3 ${kokkos.incflags} ${cuda.incflags}
+                    - name: executable-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${kokkos.ldflags} ${cuda.ldflags} ${gmgpolar.ldflags} ${cuda.libs}
+                    - name: shared-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${kokkos.ldflags} ${cuda.ldflags} ${gmgpolar.ldflags} ${cuda.libs}
+                    - name: module-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${kokkos.ldflags} ${cuda.ldflags} ${gmgpolar.ldflags} ${cuda.libs}
+                    - name: build-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${kokkos.lib};${cuda.lib};${gmgpolar.lib}
+                    - name: install-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${kokkos.lib};${cuda.lib};${gmgpolar.lib}
+                    - name: prefix-path
+                      enabled: true
+                      enabled_value: ${kokkos.prefix};${cuda.prefix}
+    ddc:
+        description: Discrete Domain Computation library with FFT and spline kernels
+        version: 0.15.0
+        compiler: system
+        gcc_runtime: auto
+        patches:
+            - name: find-mkl-lapacke-header.patch
+              enabled: true
+        build:
+            configurations:
+                options:
+                    - name: install-prefix
+                      enabled: true
+                      enabled_value: ${ddc.prefix}
+                    - name: build-type
+                      enabled: true
+                      enabled_value: Release
+                    - name: c-compiler
+                      enabled: true
+                      enabled_value: ${compiler.c}
+                    - name: fortran-compiler
+                      enabled: true
+                      enabled_value: ${compiler.fort}
+                    - name: c-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${kokkos.incflags} ${kokkos-kernels.incflags} ${kokkos-fft.incflags} 
+                          ${ginkgo.incflags} ${lapack.incflags} ${pdi.incflags} ${fftw3.incflags} ${fftw3-float.incflags} ${paraconf.incflags} 
+                          ${libyaml.incflags} ${spdlog.incflags} ${cuda.incflags}
+                    - name: cxx-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${kokkos.incflags} ${kokkos-kernels.incflags} ${kokkos-fft.incflags} 
+                          ${ginkgo.incflags} ${lapack.incflags} ${pdi.incflags} ${fftw3.incflags} ${fftw3-float.incflags} ${paraconf.incflags} 
+                          ${libyaml.incflags} ${spdlog.incflags} ${cuda.incflags}
+                    - name: fortran-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${kokkos.incflags} ${kokkos-kernels.incflags} ${kokkos-fft.incflags} 
+                          ${ginkgo.incflags} ${lapack.incflags} ${pdi.incflags} ${fftw3.incflags} ${fftw3-float.incflags} ${paraconf.incflags} 
+                          ${libyaml.incflags} ${spdlog.incflags} ${cuda.incflags}
+                    - name: cuda-flags
+                      enabled: true
+                      enabled_value: -O3 -Xptxas -O3 ${kokkos.incflags} ${kokkos-kernels.incflags} ${kokkos-fft.incflags} ${ginkgo.incflags} 
+                          ${lapack.incflags} ${pdi.incflags} ${fftw3.incflags} ${fftw3-float.incflags} ${paraconf.incflags} ${libyaml.incflags} 
+                          ${spdlog.incflags} ${cuda.incflags}
+                    - name: build-rpath
+                      enabled: true
+                      enabled_value: 
+                          ${compiler.lib};${kokkos.lib};${kokkos-kernels.lib};${kokkos-fft.lib};${ginkgo.lib};${lapack.lib};${pdi.lib};${fftw3.lib};${fftw3-float.lib};${paraconf.lib};${libyaml.lib};${spdlog.lib};${cuda.lib};${ddc.lib}
+                    - name: install-rpath
+                      enabled: true
+                      enabled_value: 
+                          ${compiler.lib};${kokkos.lib};${kokkos-kernels.lib};${kokkos-fft.lib};${ginkgo.lib};${lapack.lib};${pdi.lib};${fftw3.lib};${fftw3-float.lib};${paraconf.lib};${libyaml.lib};${spdlog.lib};${cuda.lib};${ddc.lib}
+                    - name: prefix-path
+                      enabled: true
+                      enabled_value: 
+                          ${kokkos.prefix};${kokkos-kernels.prefix};${kokkos-fft.prefix};${ginkgo.prefix};${lapack.prefix};${pdi.prefix};${fftw3.prefix};${fftw3-float.prefix};${paraconf.prefix};${libyaml.prefix};${spdlog.prefix};${cuda.prefix}
+    pdi:
+        description: Data interface with MPI and declarative HDF5 plugins
+        version: 1.13.0
+        compiler: system
+        gcc_runtime: auto
+        build:
+            configurations:
+                options:
+                    - name: install-prefix
+                      enabled: true
+                      enabled_value: ${pdi.prefix}
+                    - name: build-type
+                      enabled: true
+                      enabled_value: Release
+                    - name: c-compiler
+                      enabled: true
+                      enabled_value: ${mpi.c}
+                    - name: cxx-compiler
+                      enabled: true
+                      enabled_value: ${mpi.cxx}
+                    - name: fortran-compiler
+                      enabled: true
+                      enabled_value: ${mpi.fort}
+                    - name: c-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${paraconf.incflags} ${libyaml.incflags} ${spdlog.incflags} ${mpi.incflags} 
+                          ${hdf5.incflags}
+                    - name: cxx-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${paraconf.incflags} ${libyaml.incflags} ${spdlog.incflags} ${mpi.incflags} 
+                          ${hdf5.incflags}
+                    - name: fortran-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${paraconf.incflags} ${libyaml.incflags} ${spdlog.incflags} ${mpi.incflags} 
+                          ${hdf5.incflags}
+                    - name: cuda-flags
+                      enabled: true
+                      enabled_value: -O3 -Xptxas -O3 ${paraconf.incflags} ${libyaml.incflags} ${spdlog.incflags} ${mpi.incflags} ${hdf5.incflags}
+                    - name: executable-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${paraconf.ldflags} ${libyaml.ldflags} ${spdlog.ldflags} ${mpi.ldflags} ${hdf5.ldflags} 
+                          ${pdi.ldflags} ${mpi.libs} ${hdf5.libs}
+                    - name: shared-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${paraconf.ldflags} ${libyaml.ldflags} ${spdlog.ldflags} ${mpi.ldflags} ${hdf5.ldflags} 
+                          ${pdi.ldflags} ${mpi.libs} ${hdf5.libs}
+                    - name: module-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${paraconf.ldflags} ${libyaml.ldflags} ${spdlog.ldflags} ${mpi.ldflags} ${hdf5.ldflags} 
+                          ${pdi.ldflags} ${mpi.libs} ${hdf5.libs}
+                    - name: build-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${paraconf.lib};${libyaml.lib};${spdlog.lib};${mpi.lib};${hdf5.lib};${pdi.lib}
+                    - name: install-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${paraconf.lib};${libyaml.lib};${spdlog.lib};${mpi.lib};${hdf5.lib};${pdi.lib}
+                    - name: prefix-path
+                      enabled: true
+                      enabled_value: ${paraconf.prefix};${libyaml.prefix};${spdlog.prefix};${mpi.prefix};${hdf5.prefix}
+    hdf5:
+        description: High-performance data management and storage suite
+        version: 2.1.1
+        compiler: system
+        gcc_runtime: auto
+        build:
+            configurations:
+                options:
+                    - name: shared
+                      description: Build shared libraries
+                      enabled: true
+                      enabled_value: true
+                    - name: cxx
+                      description: Build C++ library
+                      enabled: false
+                      enabled_value: true
+                    - name: fortran
+                      description: Build Fortran library
+                      enabled: false
+                      enabled_value: true
+                    - name: high-level
+                      description: Build High Level library
+                      enabled: true
+                      enabled_value: true
+                    - name: tools
+                      description: Build tools
+                      enabled: true
+                      enabled_value: true
+                    - name: mpi
+                      description: Enable parallel support
+                      enabled: true
+                      enabled_value: true
+                      requires:
+                          - mpi
+                    - name: zlib
+                      description: Enable Zlib (deflate) compression filters
+                      enabled: true
+                      enabled_value: true
+                      requires:
+                          - zlib
+                    - name: install-prefix
+                      enabled: true
+                      enabled_value: ${hdf5.prefix}
+                    - name: build-type
+                      enabled: true
+                      enabled_value: Release
+                    - name: c-compiler
+                      enabled: true
+                      enabled_value: ${mpi.c}
+                    - name: cxx-compiler
+                      enabled: true
+                      enabled_value: ${mpi.cxx}
+                    - name: fortran-compiler
+                      enabled: true
+                      enabled_value: ${mpi.fort}
+                    - name: c-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${zlib.incflags}
+                    - name: cxx-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${zlib.incflags}
+                    - name: fortran-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${mpi.incflags} ${zlib.incflags}
+                    - name: cuda-flags
+                      enabled: true
+                      enabled_value: -O3 -Xptxas -O3 ${mpi.incflags} ${zlib.incflags}
+                    - name: executable-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${zlib.ldflags} ${hdf5.ldflags} ${mpi.libs} ${zlib.libs}
+                    - name: shared-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${zlib.ldflags} ${hdf5.ldflags} ${mpi.libs} ${zlib.libs}
+                    - name: module-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${zlib.ldflags} ${hdf5.ldflags} ${mpi.libs} ${zlib.libs}
+                    - name: build-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${mpi.lib};${zlib.lib};${hdf5.lib}
+                    - name: install-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${mpi.lib};${zlib.lib};${hdf5.lib}
+                    - name: prefix-path
+                      enabled: true
+                      enabled_value: ${mpi.prefix};${zlib.prefix}
+    spdlog:
+        description: Fast C++ logging library
+        version: 1.17.0
+        compiler: system
+        gcc_runtime: auto
+        build:
+            configurations:
+                options:
+                    - name: install-prefix
+                      enabled: true
+                      enabled_value: ${spdlog.prefix}
+                    - name: build-type
+                      enabled: true
+                      enabled_value: Release
+                    - name: c-compiler
+                      enabled: true
+                      enabled_value: ${compiler.c}
+                    - name: cxx-compiler
+                      enabled: true
+                      enabled_value: ${compiler.cxx}
+                    - name: fortran-compiler
+                      enabled: true
+                      enabled_value: ${compiler.fort}
+                    - name: c-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native
+                    - name: cxx-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native
+                    - name: fortran-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native
+                    - name: cuda-flags
+                      enabled: true
+                      enabled_value: -O3 -Xptxas -O3
+                    - name: executable-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${spdlog.ldflags}
+                    - name: shared-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${spdlog.ldflags}
+                    - name: module-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${spdlog.ldflags}
+                    - name: build-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${spdlog.lib}
+                    - name: install-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${spdlog.lib}
+    paraconf:
+        description: Configuration tree library for PDI
+        version: 1.2.1
+        compiler: system
+        gcc_runtime: auto
+        build:
+            configurations:
+                options:
+                    - name: install-prefix
+                      enabled: true
+                      enabled_value: ${paraconf.prefix}
+                    - name: build-type
+                      enabled: true
+                      enabled_value: Release
+                    - name: c-compiler
+                      enabled: true
+                      enabled_value: ${compiler.c}
+                    - name: cxx-compiler
+                      enabled: true
+                      enabled_value: ${compiler.cxx}
+                    - name: fortran-compiler
+                      enabled: true
+                      enabled_value: ${compiler.fort}
+                    - name: c-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${libyaml.incflags}
+                    - name: cxx-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${libyaml.incflags}
+                    - name: fortran-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${libyaml.incflags}
+                    - name: cuda-flags
+                      enabled: true
+                      enabled_value: -O3 -Xptxas -O3 ${libyaml.incflags}
+                    - name: executable-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${libyaml.ldflags} ${paraconf.ldflags}
+                    - name: shared-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${libyaml.ldflags} ${paraconf.ldflags}
+                    - name: module-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${libyaml.ldflags} ${paraconf.ldflags}
+                    - name: build-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${libyaml.lib};${paraconf.lib}
+                    - name: install-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${libyaml.lib};${paraconf.lib}
+                    - name: prefix-path
+                      enabled: true
+                      enabled_value: ${libyaml.prefix}
+    libyaml:
+        description: YAML parser and emitter library
+        version: 0.2.7
+        compiler: system
+        gcc_runtime: auto
+        build:
+            configurations:
+                options:
+                    - name: install-prefix
+                      enabled: true
+                      enabled_value: ${libyaml.prefix}
+                    - name: build-type
+                      enabled: true
+                      enabled_value: Release
+                    - name: c-compiler
+                      enabled: true
+                      enabled_value: ${compiler.c}
+                    - name: cxx-compiler
+                      enabled: true
+                      enabled_value: ${compiler.cxx}
+                    - name: fortran-compiler
+                      enabled: true
+                      enabled_value: ${compiler.fort}
+                    - name: c-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native
+                    - name: cxx-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native
+                    - name: fortran-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native
+                    - name: cuda-flags
+                      enabled: true
+                      enabled_value: -O3 -Xptxas -O3
+                    - name: executable-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${libyaml.ldflags}
+                    - name: shared-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${libyaml.ldflags}
+                    - name: module-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${libyaml.ldflags}
+                    - name: build-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${libyaml.lib}
+                    - name: install-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${libyaml.lib}
+    intel-oneapi-mkl:
+        description: Intel oneAPI Math Kernel Library for high-performance math routines
+        build:
+            configurations:
+                options:
+                    - name: fortran-format
+                      description: Fortran Format [ gf | intel ]
+                      enabled: true
+                      enabled_value: gf
+                    - name: integer-size
+                      description: Use ilp64 interface [ lp64 | ilp64 ]
+                      enabled: true
+                      enabled_value: lp64
+                    - name: threads
+                      description: Use multithreading
+                      enabled: false
+                      enabled_value:
+                    - name: threading-library
+                      description: Multithreading library [ gnu | tbb ]
+                      enabled: true
+                      enabled_value: gnu
+    intel-oneapi:
+        version: 2026.1.0.192
+    level-zero:
+        description: oneAPI Level Zero headers, loader, validation and tracing layers
+        version: 1.36.0
+        compiler: system
+        gcc_runtime: auto
+        build:
+            configurations:
+                options:
+                    - name: tests
+                      description: Build the loader unit tests (requires GoogleTest)
+                      enabled: false
+                      enabled_value: true
+                      disabled_value: false
+                    - name: install-prefix
+                      enabled: true
+                      enabled_value: ${level-zero.prefix}
+                    - name: build-type
+                      enabled: true
+                      enabled_value: Release
+                    - name: c-compiler
+                      enabled: true
+                      enabled_value: ${compiler.c}
+                    - name: cxx-compiler
+                      enabled: true
+                      enabled_value: ${compiler.cxx}
+                    - name: fortran-compiler
+                      enabled: true
+                      enabled_value: ${compiler.fort}
+                    - name: c-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native
+                    - name: cxx-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native
+                    - name: fortran-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native
+                    - name: cuda-flags
+                      enabled: true
+                      enabled_value: -O3 -Xptxas -O3
+                    - name: executable-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${level-zero.ldflags}
+                    - name: shared-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${level-zero.ldflags}
+                    - name: module-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${level-zero.ldflags}
+                    - name: build-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${level-zero.lib}
+                    - name: install-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${level-zero.lib}
+    gcc:
+        description: GNU Compiler Collection
+        version: 16.2.0
+        compiler: system
+        gcc_runtime: auto
+        build:
+            configurations:
+                options:
+                    - name: languages
+                      description: Enable specific programming languages
+                      enabled: true
+                      enabled_value: c,c++,fortran
+                    - name: bootstrap
+                      description: Compare compiler bootstrap stages
+                      enabled: true
+                      enabled_value:
+                      disabled_value:
+                    - name: install-prefix
+                      enabled: true
+                      enabled_value: ${gcc.prefix}
+                    - name: c-compiler
+                      enabled: true
+                      enabled_value: ${compiler.c}
+                    - name: cxx-compiler
+                      enabled: true
+                      enabled_value: ${compiler.cxx}
+                    - name: fortran-compiler
+                      enabled: true
+                      enabled_value: ${compiler.fort}
+                    - name: cpp-flags
+                      enabled: true
+                      enabled_value: ${isl.incflags} ${gmp.incflags} ${mpfr.incflags} ${mpc.incflags} ${zstd.incflags}
+                    - name: c-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${isl.incflags} ${gmp.incflags} ${mpfr.incflags} ${mpc.incflags} ${zstd.incflags}
+                    - name: cxx-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${isl.incflags} ${gmp.incflags} ${mpfr.incflags} ${mpc.incflags} ${zstd.incflags}
+                    - name: fortran-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${isl.incflags} ${gmp.incflags} ${mpfr.incflags} ${mpc.incflags} ${zstd.incflags}
+                    - name: linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${isl.ldflags} ${gmp.ldflags} ${mpfr.ldflags} ${mpc.ldflags} ${zstd.ldflags} ${gcc.ldflags}
+    ginkgo:
+        description: Parallel sparse linear algebra solvers
+        version: 1.11.0
+        compiler: system
+        gcc_runtime: auto
+        patches:
+            - name: include-thrust-tuple.patch
+              enabled: true
+        build:
+            configurations:
+                options:
+                    - name: openmp
+                      description: Enable CPU parallelism with OpenMP
+                      enabled: true
+                      enabled_value: true
+                      disabled_value: false
+                    - name: cuda
+                      description: Build the NVIDIA CUDA solver kernels
+                      enabled: true
+                      enabled_value: true
+                      disabled_value: false
+                      requires:
+                          - cuda
+                    - name: cuda-architectures
+                      description: CUDA compute capabilities, such as 80 for A100
+                      enabled: false
+                      enabled_value: '80'
+                      requires:
+                          - cuda
+                    - name: install-prefix
+                      enabled: true
+                      enabled_value: ${ginkgo.prefix}
+                    - name: build-type
+                      enabled: true
+                      enabled_value: Release
+                    - name: c-compiler
+                      enabled: true
+                      enabled_value: ${compiler.c}
+                    - name: cxx-compiler
+                      enabled: true
+                      enabled_value: ${compiler.cxx}
+                    - name: fortran-compiler
+                      enabled: true
+                      enabled_value: ${compiler.fort}
+                    - name: c-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${cuda.incflags}
+                    - name: cxx-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${cuda.incflags}
+                    - name: fortran-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${cuda.incflags}
+                    - name: cuda-flags
+                      enabled: true
+                      enabled_value: -O3 -Xptxas -O3 ${cuda.incflags}
+                    - name: executable-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${cuda.ldflags} ${ginkgo.ldflags} ${cuda.libs}
+                    - name: shared-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${cuda.ldflags} ${ginkgo.ldflags} ${cuda.libs}
+                    - name: module-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${cuda.ldflags} ${ginkgo.ldflags} ${cuda.libs}
+                    - name: build-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${cuda.lib};${ginkgo.lib}
+                    - name: install-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${cuda.lib};${ginkgo.lib}
+                    - name: prefix-path
+                      enabled: true
+                      enabled_value: ${cuda.prefix}
+    kokkos-fft:
+        description: Portable FFT interface for the Kokkos ecosystem
+        version: 1.1.0
+        compiler: system
+        gcc_runtime: auto
+        build:
+            configurations:
+                options:
+                    - name: install-prefix
+                      enabled: true
+                      enabled_value: ${kokkos-fft.prefix}
+                    - name: build-type
+                      enabled: true
+                      enabled_value: Release
+                    - name: c-compiler
+                      enabled: true
+                      enabled_value: ${compiler.c}
+                    - name: fortran-compiler
+                      enabled: true
+                      enabled_value: ${compiler.fort}
+                    - name: c-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${kokkos.incflags} ${fftw3.incflags} ${fftw3-float.incflags} ${cuda.incflags}
+                    - name: cxx-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${kokkos.incflags} ${fftw3.incflags} ${fftw3-float.incflags} ${cuda.incflags}
+                    - name: fortran-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${kokkos.incflags} ${fftw3.incflags} ${fftw3-float.incflags} ${cuda.incflags}
+                    - name: cuda-flags
+                      enabled: true
+                      enabled_value: -O3 -Xptxas -O3 ${kokkos.incflags} ${fftw3.incflags} ${fftw3-float.incflags} ${cuda.incflags}
+                    - name: executable-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${kokkos.ldflags} ${fftw3.ldflags} ${fftw3-float.ldflags} ${cuda.ldflags} 
+                          ${kokkos-fft.ldflags} ${fftw3.libs} ${fftw3-float.libs} ${cuda.libs}
+                    - name: shared-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${kokkos.ldflags} ${fftw3.ldflags} ${fftw3-float.ldflags} ${cuda.ldflags} 
+                          ${kokkos-fft.ldflags} ${fftw3.libs} ${fftw3-float.libs} ${cuda.libs}
+                    - name: module-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${kokkos.ldflags} ${fftw3.ldflags} ${fftw3-float.ldflags} ${cuda.ldflags} 
+                          ${kokkos-fft.ldflags} ${fftw3.libs} ${fftw3-float.libs} ${cuda.libs}
+                    - name: build-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${kokkos.lib};${fftw3.lib};${fftw3-float.lib};${cuda.lib};${kokkos-fft.lib}
+                    - name: install-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${kokkos.lib};${fftw3.lib};${fftw3-float.lib};${cuda.lib};${kokkos-fft.lib}
+                    - name: prefix-path
+                      enabled: true
+                      enabled_value: ${kokkos.prefix};${fftw3.prefix};${fftw3-float.prefix};${cuda.prefix}
+    fftw3-float:
+        description: Single-precision FFTW discrete Fourier transforms
+        version: 3.3.11
+        compiler: system
+        gcc_runtime: auto
+        build:
+            configurations:
+                options:
+                    - name: x86-256bit
+                      description: Build x86 256-bit vectorized version
+                      enabled: false
+                      enabled_value:
+                      disabled_value:
+                    - name: x86-512bit
+                      description: Build x86 512-bit vectorized version
+                      enabled: false
+                      enabled_value:
+                      disabled_value:
+                    - name: arm-simd
+                      description: Build arm vectorized version
+                      enabled: false
+                      enabled_value:
+                      disabled_value:
+                    - name: mpi
+                      description: Enable MPI support
+                      enabled: false
+                      enabled_value:
+                      requires:
+                          - mpi
+                    - name: openmp
+                      description: Enable OpenMP support
+                      enabled: true
+                      enabled_value:
+                    - name: c-flags
+                      description: C compiler flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native -fPIC
+                    - name: install-prefix
+                      enabled: true
+                      enabled_value: ${fftw3-float.prefix}
+                    - name: c-compiler
+                      enabled: true
+                      enabled_value: ${mpi.c}
+                    - name: cxx-compiler
+                      enabled: true
+                      enabled_value: ${mpi.cxx}
+                    - name: fortran-compiler
+                      enabled: true
+                      enabled_value: ${mpi.fort}
+                    - name: cpp-flags
+                      enabled: true
+                      enabled_value: ${mpi.incflags}
+                    - name: cxx-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${mpi.incflags}
+                    - name: fortran-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${mpi.incflags}
+                    - name: linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${fftw3-float.ldflags}
+    fftw3:
+        description: FFTW is a C library for computing the discrete Fourier transform in one or more dimensions, of arbitrary input size, and of both 
+            real and complex data.
+        version: 3.3.11
+        compiler: system
+        gcc_runtime: auto
+        build:
+            configurations:
+                options:
+                    - name: single-precision
+                      description: Build single-precision version of the library
+                      enabled: false
+                      enabled_value:
+                    - name: long-double-precision
+                      description: Build long double-precision version of the library
+                      enabled: false
+                      enabled_value:
+                    - name: quad-precision
+                      description: Build quad-precision version of the library
+                      enabled: false
+                      enabled_value:
+                    - name: x86-256bit
+                      description: Build x86 256-bit vectorized version
+                      enabled: false
+                      enabled_value:
+                      disabled_value:
+                    - name: x86-512bit
+                      description: Build x86 512-bit vectorized version
+                      enabled: false
+                      enabled_value:
+                      disabled_value:
+                    - name: arm-simd
+                      description: Build arm vectorized version
+                      enabled: false
+                      enabled_value:
+                      disabled_value:
+                    - name: mpi
+                      description: Enable MPI support
+                      enabled: false
+                      enabled_value:
+                      requires:
+                          - mpi
+                    - name: openmp
+                      description: Enable OpenMP support
+                      enabled: true
+                      enabled_value:
+                    - name: c-flags
+                      description: C compiler flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native -fPIC
+                    - name: install-prefix
+                      enabled: true
+                      enabled_value: ${fftw3.prefix}
+                    - name: c-compiler
+                      enabled: true
+                      enabled_value: ${mpi.c}
+                    - name: cxx-compiler
+                      enabled: true
+                      enabled_value: ${mpi.cxx}
+                    - name: fortran-compiler
+                      enabled: true
+                      enabled_value: ${mpi.fort}
+                    - name: cpp-flags
+                      enabled: true
+                      enabled_value: ${mpi.incflags}
+                    - name: cxx-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${mpi.incflags}
+                    - name: fortran-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${mpi.incflags}
+                    - name: linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${mpi.ldflags} ${fftw3.ldflags}
+    openmpi:
+        description: Open Source Implementation of the Message Passing Interface
+        version: 5.0.11
+        compiler: system
+        gcc_runtime: auto
+    kokkos-kernels:
+        description: Portable performance kernels for Kokkos
+        version: 5.3.1
+        compiler: system
+        gcc_runtime: auto
+        build:
+            configurations:
+                options:
+                    - name: install-prefix
+                      enabled: true
+                      enabled_value: ${kokkos-kernels.prefix}
+                    - name: build-type
+                      enabled: true
+                      enabled_value: Release
+                    - name: c-compiler
+                      enabled: true
+                      enabled_value: ${compiler.c}
+                    - name: fortran-compiler
+                      enabled: true
+                      enabled_value: ${compiler.fort}
+                    - name: c-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${kokkos.incflags} ${cuda.incflags}
+                    - name: cxx-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${kokkos.incflags} ${cuda.incflags}
+                    - name: fortran-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${kokkos.incflags} ${cuda.incflags}
+                    - name: cuda-flags
+                      enabled: true
+                      enabled_value: -O3 -Xptxas -O3 ${kokkos.incflags} ${cuda.incflags}
+                    - name: executable-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${kokkos.ldflags} ${cuda.ldflags} ${kokkos-kernels.ldflags} ${cuda.libs}
+                    - name: shared-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${kokkos.ldflags} ${cuda.ldflags} ${kokkos-kernels.ldflags} ${cuda.libs}
+                    - name: module-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${kokkos.ldflags} ${cuda.ldflags} ${kokkos-kernels.ldflags} ${cuda.libs}
+                    - name: build-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${kokkos.lib};${cuda.lib};${kokkos-kernels.lib}
+                    - name: install-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${kokkos.lib};${cuda.lib};${kokkos-kernels.lib}
+                    - name: prefix-path
+                      enabled: true
+                      enabled_value: ${kokkos.prefix};${cuda.prefix}
+    kokkos:
+        description: Portable parallel programming model for manycore architectures
+        version: 5.3.1
+        compiler: system
+        gcc_runtime: auto
+        build:
+            configurations:
+                options:
+                    - name: openmp
+                      description: Enable CPU parallelism with OpenMP
+                      enabled: true
+                      enabled_value: true
+                      disabled_value: false
+                    - name: cuda
+                      description: Build the NVIDIA CUDA backend
+                      enabled: true
+                      enabled_value: true
+                      disabled_value: false
+                      requires:
+                          - cuda
+                    - name: cuda-ampere80
+                      description: Target NVIDIA A100 GPUs with compute capability 8.0
+                      enabled: true
+                      enabled_value: true
+                      requires:
+                          - cuda
+                    - name: install-prefix
+                      enabled: true
+                      enabled_value: ${kokkos.prefix}
+                    - name: build-type
+                      enabled: true
+                      enabled_value: Release
+                    - name: c-compiler
+                      enabled: true
+                      enabled_value: ${compiler.c}
+                    - name: fortran-compiler
+                      enabled: true
+                      enabled_value: ${compiler.fort}
+                    - name: c-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${cuda.incflags}
+                    - name: cxx-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${cuda.incflags}
+                    - name: fortran-flags
+                      enabled: true
+                      enabled_value: -O3 -march=native -mtune=native ${cuda.incflags}
+                    - name: cuda-flags
+                      enabled: true
+                      enabled_value: -O3 -Xptxas -O3 ${cuda.incflags}
+                    - name: executable-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${cuda.ldflags} ${kokkos.ldflags} ${cuda.libs}
+                    - name: shared-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${cuda.ldflags} ${kokkos.ldflags} ${cuda.libs}
+                    - name: module-linker-flags
+                      enabled: true
+                      enabled_value: ${compiler.ldflags} ${cuda.ldflags} ${kokkos.ldflags} ${cuda.libs}
+                    - name: build-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${cuda.lib};${kokkos.lib}
+                    - name: install-rpath
+                      enabled: true
+                      enabled_value: ${compiler.lib};${cuda.lib};${kokkos.lib}
+                    - name: prefix-path
+                      enabled: true
+                      enabled_value: ${cuda.prefix}
+    cuda:
+        description: NVIDIA CUDA Toolkit
+        version: 13.3
+        patches:
+            - name: cccl-host-fpclassify.patch
+              enabled: true
+recipe:
+    abstract_packages:
+        lapack: intel-oneapi-mkl
+        mpi: openmpi
+    dependencies:
+        - gyselalibxx
+        - koliop
+        - gmgpolar
+        - ddc
+        - pdi
+        - hdf5
+        - zlib
+        - spdlog
+        - paraconf
+        - libyaml
+        - intel-oneapi-mkl
+        - intel-oneapi
+        - level-zero
+        - gcc
+        - zstd
+        - mpc
+        - mpfr
+        - gmp
+        - isl
+        - ginkgo
+        - kokkos-fft
+        - fftw3-float
+        - fftw3
+        - openmpi
+        - kokkos-kernels
+        - kokkos
+        - cuda
+    targets:
+        - gyselalibxx

@@ -9,7 +9,6 @@ recipe:
         releases:
             - version: 0.8.0
               url: https://github.com/gyselax/gyselalibxx/archive/refs/tags/v0.8.0.tar.gz
-    # Include the support packages needed by the exported CMake targets.
     dependencies:
         - mpi
         - paraconf@>=1.0,<2
@@ -29,10 +28,15 @@ recipe:
     build:
         configurations:
             options:
+                # GMGPolar requires relocatable CUDA device code. Kokkos
+                # supports that configuration through static libraries.
                 - name: shared
                   enabled_format: BUILD_SHARED_LIBS
                   enabled_value:
                       default: true
+                      conditions:
+                          - condition: ${kokkos.config.cuda} true
+                            value: OFF
                 - name: tests
                   enabled_format: BUILD_TESTING
                   enabled_value:
@@ -77,8 +81,38 @@ recipe:
                   enabled_format: LAPACKE_ROOT
                   enabled_value:
                       default: ${lapack.prefix}
+                - name: cxx-compiler
+                  enabled_format: CMAKE_CXX_COMPILER
+                  enabled_value:
+                      default: ${mpi.cxx}
+                      conditions:
+                          - condition: ${kokkos.config.cuda} true
+                            value: ${kokkos.cxx}
+            environment:
+                - name: CUDA_ROOT
+                  description: CUDA toolkit used by the Kokkos compiler wrapper
+                  default: ${cuda.prefix}
+                  requires:
+                      - cuda
+                - name: NVCC_WRAPPER_DEFAULT_COMPILER
+                  description: Kez host C++ compiler for CUDA translation units
+                  default: ${compiler.cxx}
+                  requires:
+                      - cuda
         stages:
             - target:
+              configurations:
+                  environment:
+                      - name: CUDA_ROOT
+                        description: CUDA toolkit used by the Kokkos compiler wrapper
+                        default: ${cuda.prefix}
+                        requires:
+                            - cuda
+                      - name: NVCC_WRAPPER_DEFAULT_COMPILER
+                        description: Kez host C++ compiler for CUDA translation units
+                        default: ${compiler.cxx}
+                        requires:
+                            - cuda
             - target: install
         postprocessing: "mkdir -p \"${gyselalibxx.prefix}/share/gyselalibxx\"\ncp simulations/geometryXVx/*.yaml \"${gyselalibxx.prefix}/share/gyselalibxx/\""
     properties:

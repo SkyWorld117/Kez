@@ -14,10 +14,15 @@ recipe:
     build:
         configurations:
             options:
+                # GMGPolar requires relocatable CUDA device code. Kokkos
+                # supports that configuration through static libraries.
                 - name: shared
                   enabled_format: BUILD_SHARED_LIBS
                   enabled_value:
                       default: true
+                      conditions:
+                          - condition: ${kokkos.config.cuda} true
+                            value: OFF
                 - name: tests
                   enabled_format: BUILD_TESTING
                   enabled_value:
@@ -34,8 +39,38 @@ recipe:
                   enabled_format: CMAKE_INSTALL_LIBDIR
                   enabled_value:
                       default: lib
+                - name: cxx-compiler
+                  enabled_format: CMAKE_CXX_COMPILER
+                  enabled_value:
+                      default: ${compiler.cxx}
+                      conditions:
+                          - condition: ${kokkos.config.cuda} true
+                            value: ${kokkos.cxx}
+            environment:
+                - name: CUDA_ROOT
+                  description: CUDA toolkit used by the Kokkos compiler wrapper
+                  default: ${cuda.prefix}
+                  requires:
+                      - cuda
+                - name: NVCC_WRAPPER_DEFAULT_COMPILER
+                  description: Kez host C++ compiler for CUDA translation units
+                  default: ${compiler.cxx}
+                  requires:
+                      - cuda
         stages:
             - target:
+              configurations:
+                  environment:
+                      - name: CUDA_ROOT
+                        description: CUDA toolkit used by the Kokkos compiler wrapper
+                        default: ${cuda.prefix}
+                        requires:
+                            - cuda
+                      - name: NVCC_WRAPPER_DEFAULT_COMPILER
+                        description: Kez host C++ compiler for CUDA translation units
+                        default: ${compiler.cxx}
+                        requires:
+                            - cuda
             - target: install
     properties:
         lib: ${gmgpolar.prefix}/lib

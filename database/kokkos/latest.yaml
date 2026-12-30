@@ -12,10 +12,15 @@ recipe:
     build:
         configurations:
             options:
+                # GMGPolar requires relocatable CUDA device code. Kokkos
+                # supports that configuration through static libraries.
                 - name: shared
                   enabled_format: BUILD_SHARED_LIBS
                   enabled_value:
                       default: true
+                      conditions:
+                          - condition: ${kokkos.config.cuda} true
+                            value: OFF
                 - name: tests
                   enabled_format: BUILD_TESTING
                   enabled_value:
@@ -30,7 +35,7 @@ recipe:
                       default: true
                   disabled_format: Kokkos_ENABLE_OPENMP
                   disabled_value:
-                      default: OFF
+                      default: false
                 - name: serial
                   enabled_format: Kokkos_ENABLE_SERIAL
                   enabled_value:
@@ -51,9 +56,89 @@ recipe:
                   enabled_format: CMAKE_INSTALL_LIBDIR
                   enabled_value:
                       default: lib
+                - name: cuda
+                  enabled_format: Kokkos_ENABLE_CUDA
+                  enabled_value:
+                      default: true
+                  description: Build the NVIDIA CUDA backend
+                  user_configurable: true
+                  enabled:
+                      default: false
+                  disabled_format: Kokkos_ENABLE_CUDA
+                  disabled_value:
+                      default: false
+                  requires:
+                      - cuda
+                - name: cuda-ampere80
+                  enabled_format: Kokkos_ARCH_AMPERE80
+                  enabled_value:
+                      default: true
+                  description: Target NVIDIA A100 GPUs with compute capability 8.0
+                  user_configurable: true
+                  enabled:
+                      default: false
+                  requires:
+                      - cuda
+                - name: cxx-compiler
+                  enabled_format: CMAKE_CXX_COMPILER
+                  enabled_value:
+                      default: ${compiler.cxx}
+                      conditions:
+                          - condition: ${kokkos.config.cuda} true
+                            value: ${source}/bin/nvcc_wrapper
+                - name: cuda-constexpr
+                  enabled_format: Kokkos_ENABLE_CUDA_CONSTEXPR
+                  enabled:
+                      default: false
+                      conditions:
+                          - condition: ${kokkos.config.cuda} true
+                            value: true
+                  enabled_value:
+                      default: ON
+                  requires:
+                      - cuda
+                - name: cuda-relocatable-device-code
+                  enabled_format: Kokkos_ENABLE_CUDA_RELOCATABLE_DEVICE_CODE
+                  enabled:
+                      default: false
+                      conditions:
+                          - condition: ${kokkos.config.cuda} true
+                            value: true
+                  enabled_value:
+                      default: ON
+                  requires:
+                      - cuda
+            environment:
+                - name: CUDA_ROOT
+                  description: CUDA toolkit used by the Kokkos compiler wrapper
+                  default: ${cuda.prefix}
+                  requires:
+                      - cuda
+                - name: NVCC_WRAPPER_DEFAULT_COMPILER
+                  description: Kez host C++ compiler for CUDA translation units
+                  default: ${compiler.cxx}
+                  requires:
+                      - cuda
         stages:
             - target:
+              configurations:
+                  environment:
+                      - name: CUDA_ROOT
+                        description: CUDA toolkit used by the Kokkos compiler wrapper
+                        default: ${cuda.prefix}
+                        requires:
+                            - cuda
+                      - name: NVCC_WRAPPER_DEFAULT_COMPILER
+                        description: Kez host C++ compiler for CUDA translation units
+                        default: ${compiler.cxx}
+                        requires:
+                            - cuda
             - target: install
     properties:
         lib: ${kokkos.prefix}/lib
         include: ${kokkos.prefix}/include
+        cxx:
+            default: ${compiler.cxx}
+            conditions:
+                - condition: ${kokkos.config.cuda} true
+                  value: ${kokkos.prefix}/bin/nvcc_wrapper
