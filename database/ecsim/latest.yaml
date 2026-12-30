@@ -145,3 +145,10 @@ recipe:
             mkdir -p ${ecsim.prefix}/bin ${ecsim.prefix}/share/ecsim
             cp ${source}/build/ECsim ${ecsim.prefix}/bin/ECsim
             cp -r ${source}/inputfiles/. ${ecsim.prefix}/share/ecsim/
+            # The CPU parser requires VDF for every species. Use Maxwellians
+            # for the short two-stream check and preserve the original deck.
+            awk '/^ncycles[[:space:]]*=/ { print "ncycles = 10"; next }
+                 /^VDF[[:space:]]*=/ { next }
+                 { print }
+                 /^qom[[:space:]]*=/ { print "VDF = 0 0 0" }' \
+                "${source}/inputfiles/two_stream.inp" > "${ecsim.prefix}/share/ecsim/two_stream_smoke.inp"

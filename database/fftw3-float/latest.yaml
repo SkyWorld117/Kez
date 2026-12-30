@@ -1,0 +1,155 @@
+---
+recipe:
+    name: fftw3-float
+    description: Single-precision FFTW discrete Fourier transforms
+    type: package
+    toolchain: autotools
+    source:
+        type: tarball
+        releases:
+            - version: 3.3.11
+              url: https://www.fftw.org/fftw-3.3.11.tar.gz
+    build:
+        configurations:
+            options:
+                - name: shared
+                  enabled_format: enable-shared
+                  description: Build shared library
+                - name: single-precision
+                  enabled_format: enable-float
+                  description: Build single-precision version of the library
+                  enabled:
+                      default: true
+                - name: x86-256bit
+                  description: Build x86 256-bit vectorized version
+                  user_configurable: true
+                  enabled:
+                      default: false
+                  enabled_format: ''
+                  disabled_format: ''
+                - name: x86-512bit
+                  description: Build x86 512-bit vectorized version
+                  user_configurable: true
+                  enabled:
+                      default: false
+                  enabled_format: ''
+                  disabled_format: ''
+                - name: arm-simd
+                  description: Build arm vectorized version
+                  user_configurable: true
+                  enabled:
+                      default: false
+                  enabled_format: ''
+                  disabled_format: ''
+                - name: sse
+                  enabled_format: enable-sse
+                  description: Build SSE-optimized version of the library [x86_64]
+                  enabled:
+                      default: false
+                      conditions:
+                          - condition: ${fftw3-float.config.single-precision} true && (${fftw3-float.config.x86-256bit} true || 
+                                ${fftw3-float.config.x86-512bit} true)
+                            value: true
+                - name: sse2
+                  enabled_format: enable-sse2
+                  description: Build SSE/SSE2-optimized version of the library [x86_64]
+                  enabled:
+                      default: false
+                      conditions:
+                          - condition: ${fftw3-float.config.x86-256bit} true || ${fftw3-float.config.x86-512bit} true
+                            value: true
+                - name: avx
+                  enabled_format: enable-avx
+                  description: Build AVX-optimized version of the library [x86_64]
+                  enabled:
+                      default: false
+                      conditions:
+                          - condition: ${fftw3-float.config.x86-256bit} true || ${fftw3-float.config.x86-512bit} true
+                            value: true
+                - name: avx2
+                  enabled_format: enable-avx2
+                  description: Build AVX/AVX2-optimized version of the library [x86_64]
+                  enabled:
+                      default: false
+                      conditions:
+                          - condition: ${fftw3-float.config.x86-256bit} true || ${fftw3-float.config.x86-512bit} true
+                            value: true
+                - name: avx512
+                  enabled_format: enable-avx512
+                  description: Build AVX-512-optimized version of the library [x86_64]
+                  enabled:
+                      default: false
+                      conditions:
+                          - condition: ${fftw3-float.config.x86-512bit} true
+                            value: true
+                - name: avx-128-fma
+                  enabled_format: enable-avx-128-fma
+                  description: Build AVX-128-FMA-optimized version of the library [x86_64]
+                  enabled:
+                      default: false
+                      conditions:
+                          - condition: ${fftw3-float.config.x86-256bit} true || ${fftw3-float.config.x86-512bit} true
+                            value: true
+                - name: neon
+                  enabled_format: enable-neon
+                  description: Build NEON-optimized version of the library [arm64]
+                  enabled:
+                      default: false
+                      conditions:
+                          - condition: ${fftw3-float.config.arm-simd} true
+                            value: true
+                - name: sve
+                  enabled_format: enable-sve
+                  description: Build SVE-optimized version of the library [arm64]
+                  enabled:
+                      default: false
+                      conditions:
+                          - condition: ${fftw3-float.config.arm-simd} true
+                            value: true
+                - name: fma
+                  enabled_format: enable-fma
+                  description: Enable FMA if the machine architecture "naturally" prefers it
+                  enabled:
+                      default: true
+                - name: mpi
+                  enabled_format: enable-mpi
+                  description: Enable MPI support
+                  user_configurable: true
+                  enabled:
+                      default: false
+                  requires:
+                      - mpi
+                - name: openmp
+                  enabled_format: enable-openmp
+                  description: Enable OpenMP support
+                  user_configurable: true
+                  enabled:
+                      default: true
+                - name: mpi-c-compiler
+                  enabled_format: MPICC
+                  description: MPI C compiler wrapper
+                  enabled:
+                      default: false
+                      conditions:
+                          - condition: ${fftw3-float.config.mpi} true
+                            value: true
+                  enabled_value:
+                      default: ${mpi.c}
+                - name: c-flags
+                  enabled_format: CFLAGS
+                  description: C compiler flags
+                  user_configurable: true
+                  enabled_value:
+                      default: -O3 -march=native -mtune=native -fPIC
+        stages:
+            - target:
+            - target: install
+    properties:
+        lib: ${fftw3-float.prefix}/lib
+        libs:
+            default: -lfftw3f
+            conditions:
+                - condition: ${fftw3-float.config.openmp} true
+                  action: prepend
+                  value: -lfftw3f_omp
+        include: ${fftw3-float.prefix}/include

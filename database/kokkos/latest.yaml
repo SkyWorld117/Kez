@@ -1,0 +1,59 @@
+---
+recipe:
+    name: kokkos
+    description: Portable parallel programming model for manycore architectures
+    type: package
+    toolchain: cmake
+    source:
+        type: tarball
+        releases:
+            - version: 5.3.1
+              url: https://github.com/kokkos/kokkos/archive/refs/tags/5.3.1.tar.gz
+    build:
+        configurations:
+            options:
+                - name: shared
+                  enabled_format: BUILD_SHARED_LIBS
+                  enabled_value:
+                      default: true
+                - name: tests
+                  enabled_format: BUILD_TESTING
+                  enabled_value:
+                      default: false
+                - name: openmp
+                  enabled_format: Kokkos_ENABLE_OPENMP
+                  enabled_value:
+                      default: true
+                  description: Enable CPU parallelism with OpenMP
+                  user_configurable: true
+                  enabled:
+                      default: true
+                  disabled_format: Kokkos_ENABLE_OPENMP
+                  disabled_value:
+                      default: OFF
+                - name: serial
+                  enabled_format: Kokkos_ENABLE_SERIAL
+                  enabled_value:
+                      default: true
+                - name: kokkos-tests
+                  enabled_format: Kokkos_ENABLE_TESTS
+                  enabled_value:
+                      default: false
+                - name: examples
+                  enabled_format: Kokkos_ENABLE_EXAMPLES
+                  enabled_value:
+                      default: false
+                - name: cxx-standard
+                  enabled_format: CMAKE_CXX_STANDARD
+                  enabled_value:
+                      default: '20'
+                - name: libdir
+                  enabled_format: CMAKE_INSTALL_LIBDIR
+                  enabled_value:
+                      default: lib
+        stages:
+            - target:
+            - target: install
+    properties:
+        lib: ${kokkos.prefix}/lib
+        include: ${kokkos.prefix}/include

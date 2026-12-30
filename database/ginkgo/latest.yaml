@@ -1,0 +1,75 @@
+---
+recipe:
+    name: ginkgo
+    description: Parallel sparse linear algebra solvers
+    type: package
+    toolchain: cmake
+    source:
+        type: tarball
+        releases:
+            - version: 1.11.0
+              url: https://github.com/ginkgo-project/ginkgo/archive/refs/tags/v1.11.0.tar.gz
+    build:
+        configurations:
+            options:
+                - name: shared
+                  enabled_format: BUILD_SHARED_LIBS
+                  enabled_value:
+                      default: true
+                - name: tests
+                  enabled_format: BUILD_TESTING
+                  enabled_value:
+                      default: false
+                - name: solver-tests
+                  enabled_format: GINKGO_BUILD_TESTS
+                  enabled_value:
+                      default: false
+                - name: examples
+                  enabled_format: GINKGO_BUILD_EXAMPLES
+                  enabled_value:
+                      default: false
+                - name: benchmarks
+                  enabled_format: GINKGO_BUILD_BENCHMARKS
+                  enabled_value:
+                      default: false
+                - name: openmp
+                  enabled_format: GINKGO_BUILD_OMP
+                  enabled_value:
+                      default: true
+                  description: Enable CPU parallelism with OpenMP
+                  user_configurable: true
+                  enabled:
+                      default: true
+                  disabled_format: GINKGO_BUILD_OMP
+                  disabled_value:
+                      default: OFF
+                - name: reference
+                  enabled_format: GINKGO_BUILD_REFERENCE
+                  enabled_value:
+                      default: true
+                - name: mpi
+                  enabled_format: GINKGO_BUILD_MPI
+                  enabled_value:
+                      default: false
+                - name: cuda
+                  enabled_format: GINKGO_BUILD_CUDA
+                  enabled_value:
+                      default: false
+                - name: hip
+                  enabled_format: GINKGO_BUILD_HIP
+                  enabled_value:
+                      default: false
+                - name: sycl
+                  enabled_format: GINKGO_BUILD_DPCPP
+                  enabled_value:
+                      default: false
+                - name: libdir
+                  enabled_format: CMAKE_INSTALL_LIBDIR
+                  enabled_value:
+                      default: lib
+        stages:
+            - target:
+            - target: install
+    properties:
+        lib: ${ginkgo.prefix}/lib
+        include: ${ginkgo.prefix}/include

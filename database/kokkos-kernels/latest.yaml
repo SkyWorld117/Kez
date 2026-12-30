@@ -1,0 +1,42 @@
+---
+recipe:
+    name: kokkos-kernels
+    description: Portable performance kernels for Kokkos
+    type: package
+    toolchain: cmake
+    source:
+        type: tarball
+        releases:
+            - version: 5.3.1
+              url: https://github.com/kokkos/kokkos-kernels/archive/refs/tags/5.3.1.tar.gz
+    dependencies:
+        - kokkos@>=5.3,<5.4
+    build:
+        configurations:
+            options:
+                - name: shared
+                  enabled_format: BUILD_SHARED_LIBS
+                  enabled_value:
+                      default: true
+                - name: tests
+                  enabled_format: BUILD_TESTING
+                  enabled_value:
+                      default: false
+                - name: kernel-tests
+                  enabled_format: KokkosKernels_ENABLE_TESTS
+                  enabled_value:
+                      default: false
+                - name: examples
+                  enabled_format: KokkosKernels_ENABLE_EXAMPLES
+                  enabled_value:
+                      default: false
+                - name: libdir
+                  enabled_format: CMAKE_INSTALL_LIBDIR
+                  enabled_value:
+                      default: lib
+        stages:
+            - target:
+            - target: install
+    properties:
+        lib: ${kokkos-kernels.prefix}/lib
+        include: ${kokkos-kernels.prefix}/include

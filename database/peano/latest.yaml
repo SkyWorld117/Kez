@@ -56,6 +56,18 @@ recipe:
                   disabled_value:
                       default: OFF
 
+                - name: exagrype
+                  enabled_format: ENABLE_EXAGRYPE
+                  disabled_format: ENABLE_EXAGRYPE
+                  description: Build the 3D ExaGRyPE relativity application (requires ExaHyPE)
+                  user_configurable: true
+                  enabled:
+                      default: false
+                  enabled_value:
+                      default: ON
+                  disabled_value:
+                      default: OFF
+
                 - name: loadbalancing
                   enabled_format: ENABLE_LOADBALANCING
                   disabled_format: ENABLE_LOADBALANCING
@@ -169,6 +181,11 @@ recipe:
             for package in dastgen2 exahype2 peano4 tarch toolbox; do
                 cp -a "${source}/src/${package}" "$site/"
             done
+            if grep -q '^ENABLE_EXAGRYPE:BOOL=ON$' "${source}/build/CMakeCache.txt"; then
+                cp -a "${source}/src/exagrype" "$site/"
+                mkdir -p "${peano.prefix}/share/peano"
+                cp -a "${source}/benchmarks/exagrype" "${peano.prefix}/share/peano/"
+            fi
             for init in "$site/peano4/__init__.py" "$site/exahype2/__init__.py"; do
                 printf '%s\n' \
                     'import os as _os' \

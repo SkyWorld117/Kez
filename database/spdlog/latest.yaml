@@ -1,0 +1,44 @@
+---
+recipe:
+    name: spdlog
+    description: Fast C++ logging library
+    type: package
+    toolchain: cmake
+    source:
+        type: tarball
+        releases:
+            - version: 1.17.0
+              url: https://github.com/gabime/spdlog/archive/refs/tags/v1.17.0.tar.gz
+    build:
+        configurations:
+            options:
+                - name: shared
+                  enabled_format: BUILD_SHARED_LIBS
+                  enabled_value:
+                      default: true
+                - name: tests
+                  enabled_format: BUILD_TESTING
+                  enabled_value:
+                      default: false
+                - name: shared-logger
+                  enabled_format: SPDLOG_BUILD_SHARED
+                  enabled_value:
+                      default: true
+                - name: examples
+                  enabled_format: SPDLOG_BUILD_EXAMPLE
+                  enabled_value:
+                      default: false
+                - name: logger-tests
+                  enabled_format: SPDLOG_BUILD_TESTS
+                  enabled_value:
+                      default: false
+                - name: libdir
+                  enabled_format: CMAKE_INSTALL_LIBDIR
+                  enabled_value:
+                      default: lib
+        stages:
+            - target:
+            - target: install
+    properties:
+        lib: ${spdlog.prefix}/lib
+        include: ${spdlog.prefix}/include

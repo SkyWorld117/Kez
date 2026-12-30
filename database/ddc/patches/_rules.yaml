@@ -1,0 +1,4 @@
+---
+patches:
+    - name: find-mkl-lapacke-header.patch
+      enabled: true

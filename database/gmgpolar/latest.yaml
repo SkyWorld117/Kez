@@ -1,0 +1,42 @@
+---
+recipe:
+    name: gmgpolar
+    description: Geometric multigrid solver for polar and curvilinear grids
+    type: package
+    toolchain: cmake
+    source:
+        type: tarball
+        releases:
+            - version: 2.4.1
+              url: https://github.com/SciCompMod/GMGPolar/archive/refs/tags/v2.4.1.tar.gz
+    dependencies:
+        - kokkos@>=4.4.1,<6
+    build:
+        configurations:
+            options:
+                - name: shared
+                  enabled_format: BUILD_SHARED_LIBS
+                  enabled_value:
+                      default: true
+                - name: tests
+                  enabled_format: BUILD_TESTING
+                  enabled_value:
+                      default: false
+                - name: solver-tests
+                  enabled_format: GMGPOLAR_BUILD_TESTS
+                  enabled_value:
+                      default: false
+                - name: benchmarks
+                  enabled_format: GMGPOLAR_BUILD_BENCHMARKS
+                  enabled_value:
+                      default: false
+                - name: libdir
+                  enabled_format: CMAKE_INSTALL_LIBDIR
+                  enabled_value:
+                      default: lib
+        stages:
+            - target:
+            - target: install
+    properties:
+        lib: ${gmgpolar.prefix}/lib
+        include: ${gmgpolar.prefix}/include

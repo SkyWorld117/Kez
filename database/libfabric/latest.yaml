@@ -1,0 +1,55 @@
+---
+recipe:
+    name: libfabric
+    description: OpenFabrics Interfaces communication library
+    type: package
+    toolchain: autotools
+
+    source:
+        type: tarball
+        releases:
+            - version: 2.8.0
+              url: https://github.com/ofiwg/libfabric/releases/download/v2.8.0/libfabric-2.8.0.tar.bz2
+
+    dependencies:
+        - rdma-core
+
+    build:
+        configurations:
+            options:
+                - name: verbs
+                  enabled_format: enable-verbs
+                  description: Build the RDMA verbs provider
+
+                # The Cisco usNIC provider pulls in an undeclared host libnl.
+                - name: usnic
+                  enabled_format: disable-usnic
+
+                - name: cuda
+                  enabled_format: with-cuda
+                  disabled_format: without-cuda
+                  description: Support CUDA device memory
+                  user_configurable: true
+                  enabled:
+                      default: false
+                  enabled_value:
+                      default: ${cuda.prefix}
+                  requires:
+                      - cuda
+
+                - name: cuda-dlopen
+                  enabled_format: enable-cuda-dlopen
+                  enabled:
+                      default: false
+                      conditions:
+                          - condition: ${libfabric.config.cuda} true
+                            value: true
+        stages:
+            - target:
+            - target: install
+
+    properties:
+        lib: ${libfabric.prefix}/lib
+        include: ${libfabric.prefix}/include
+        libs:
+            default: -lfabric

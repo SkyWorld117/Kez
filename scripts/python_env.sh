@@ -294,6 +294,11 @@ synchronize() {
         rebuild_virtual_environment "$base_python" "$uv"
         local -a runtime_args=(--allow-root "$target_env"
             --cxx-runtime-root "$cxx_runtime" --profile-root "$target_env")
+        # The copied interpreter's $ORIGIN now points into .venv/bin.
+        # Shared CPython builds still load libpython from the base prefix.
+        if [[ -d $target_env/python/lib ]]; then
+            runtime_args+=(--library-directory "$target_env/python/lib")
+        fi
         if [[ -n ${KEZ_WORKDIR:-} ]]; then
             runtime_args+=(--allow-root "$KEZ_WORKDIR")
             local vendors_prefix

@@ -24,6 +24,11 @@ kez:
                       enabled: true
                       enabled_value: ON
                       disabled_value: OFF
+                    - name: exagrype
+                      description: Build the 3D ExaGRyPE relativity application (requires ExaHyPE)
+                      enabled: true
+                      enabled_value: ON
+                      disabled_value: OFF
                     - name: loadbalancing
                       description: Build the load-balancing toolbox
                       enabled: true

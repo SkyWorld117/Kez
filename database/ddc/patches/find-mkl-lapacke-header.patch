@@ -1,0 +1,11 @@
+--- a/cmake/FindLAPACKE.cmake
++++ b/cmake/FindLAPACKE.cmake
+@@ -137,7 +137,7 @@
+ # ---------------------------------------------------------------------------
+ # Prefer an explicit hint, then probe near the providing library.
+ find_path(LAPACKE_INCLUDE_DIR
+-    NAMES lapacke.h
++    NAMES lapacke.h mkl_lapacke.h
+     HINTS
+         "${LAPACKE_ROOT}"
+         ENV LAPACKE_ROOT

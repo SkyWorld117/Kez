@@ -1259,7 +1259,7 @@ recipe:
         }
     }
 
-    TEST_F(TemporaryUserConfigParserDatabase, UsesMklForBlasWithoutAnMpiSelection) {
+    TEST_F(TemporaryUserConfigParserDatabase, UsesMklInterfaceWithoutAnMpiSelection) {
         configure_repository_advice("openmpi");
         for (const std::string package :
              {"intel-oneapi-mkl", "blas", "lapack", "scalapack", "fftw3-api"}) {
@@ -1273,23 +1273,23 @@ recipe:
     type: script
     releases: [{version: '2026.1'}]
 )");
-        write_package("application", R"(
-recipe:
-  name: application
-  type: package
-  dependencies: [blas, lapack]
-  build:
-    configurations:
-      command: echo ${blas.libs}
-)");
-        const YAML::Node user_config = gen_user_config({"application"}, false, "system");
-        const BashCommandPlan plan   = parse_user_config(user_config, settings());
-        const auto application = std::find_if(plan.begin(), plan.end(), [](const auto& entry) {
-            return entry.package == "application";
-        });
-        ASSERT_NE(application, plan.end());
-        EXPECT_NE(application->commands.front().find("-lmkl_gf_lp64"), std::string::npos);
-        EXPECT_EQ(application->commands.front().find("blacs"), std::string::npos);
+        for (const std::string dependency : {"blas", "lapack", "blas, lapack"}) {
+            SCOPED_TRACE(dependency);
+            const std::string interface = dependency == "lapack" ? "lapack" : "blas";
+            write_package("application",
+                          "recipe:\n  name: application\n  type: package\n  dependencies: [" +
+                              dependency +
+                              "]\n  build:\n    configurations:\n      command: echo ${" +
+                              interface + ".libs}\n");
+            const YAML::Node user_config = gen_user_config({"application"}, false, "system");
+            const BashCommandPlan plan   = parse_user_config(user_config, settings());
+            const auto application = std::find_if(plan.begin(), plan.end(), [](const auto& entry) {
+                return entry.package == "application";
+            });
+            ASSERT_NE(application, plan.end());
+            EXPECT_NE(application->commands.front().find("-lmkl_gf_lp64"), std::string::npos);
+            EXPECT_EQ(application->commands.front().find("blacs"), std::string::npos);
+        }
     }
 
     TEST_F(TemporaryUserConfigParserDatabase, ResolvesDistributionFieldsAndMappedVariants) {
@@ -1398,6 +1398,13 @@ recipe:
 
     TEST_F(TemporaryUserConfigParserDatabase, SelectsHpcBenchmarkArchivesAndSeparatesSourceCaches) {
         write_repository_package("nvidia-hpc-benchmarks");
+        write_package("libfabric", R"(
+recipe:
+  name: libfabric
+  type: package
+  properties:
+    lib: ${libfabric.prefix}/lib
+)");
         write_package("cuda", R"(
 recipe:
   name: cuda
@@ -1407,7 +1414,7 @@ recipe:
 )");
         UserConfigParserSettings parser_settings = settings();
         parser_settings.cache_prefix             = path_ / "cache";
-        write_file(parser_settings.cache_prefix / "nvidia-hpc-benchmarks-26.02.tar.gz",
+        write_file(parser_settings.cache_prefix / "nvidia-hpc-benchmarks-26.11.tar.gz",
                    "obsolete cache without an MPI family");
 
         for (const std::string implementation : {"openmpi", "mvapich"}) {
@@ -1416,7 +1423,7 @@ recipe:
             YAML::Node user_config = gen_user_config({"nvidia-hpc-benchmarks"}, false, "system");
             user_config["kez"]["cuda"]["version"] = "13.2";
             EXPECT_EQ(user_config["kez"]["nvidia-hpc-benchmarks"]["version"].as<std::string>(),
-                      "26.02");
+                      "26.11");
             const std::string family = implementation == "openmpi" ? "openmpi" : "mpich";
             for (const std::string architecture : {"x86_64", "arm64"}) {
                 SCOPED_TRACE(architecture);
@@ -1430,8 +1437,11 @@ recipe:
                 EXPECT_NE(plan[0].commands.front().find("nvidia_hpc_benchmarks_" + family +
                                                         "/linux-" + archive_architecture + "/"),
                           std::string::npos);
+                const auto install = join(plan[0].commands, "\n");
+                EXPECT_NE(install.find("/cuda13/."), std::string::npos) << install;
+                EXPECT_NE(install.find("$libs/nvshmem"), std::string::npos);
                 const std::string cache_file = stored_source(plan[0]);
-                EXPECT_NE(cache_file.find("nvidia-hpc-benchmarks-26.02-" + family + "-" +
+                EXPECT_NE(cache_file.find("nvidia-hpc-benchmarks-26.11-" + family + "-" +
                                           archive_architecture + "-"),
                           std::string::npos);
 

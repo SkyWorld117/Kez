@@ -1,0 +1,102 @@
+---
+recipe:
+    name: pdi
+    description: Data interface with MPI and declarative HDF5 plugins
+    type: package
+    toolchain: cmake
+    source:
+        type: tarball
+        releases:
+            - version: 1.13.0
+              url: https://github.com/pdidev/pdi/archive/refs/tags/1.13.0.tar.gz
+    dependencies:
+        - paraconf@>=1.0,<2
+        - libyaml
+        - spdlog
+        - mpi
+        - hdf5
+    build:
+        configurations:
+            options:
+                - name: shared
+                  enabled_format: BUILD_SHARED_LIBS
+                  enabled_value:
+                      default: true
+                - name: tests
+                  enabled_format: BUILD_TESTING
+                  enabled_value:
+                      default: false
+                - name: dependencies
+                  enabled_format: USE_DEFAULT
+                  enabled_value:
+                      default: SYSTEM
+                - name: fortran
+                  enabled_format: BUILD_FORTRAN
+                  enabled_value:
+                      default: false
+                - name: python
+                  enabled_format: BUILD_PYTHON
+                  enabled_value:
+                      default: false
+                - name: pycall
+                  enabled_format: BUILD_PYCALL_PLUGIN
+                  enabled_value:
+                      default: false
+                - name: netcdf
+                  enabled_format: BUILD_DECL_NETCDF_PLUGIN
+                  enabled_value:
+                      default: false
+                - name: benchmarks
+                  enabled_format: BUILD_BENCHMARKING
+                  enabled_value:
+                      default: false
+                - name: hdf5
+                  enabled_format: BUILD_DECL_HDF5_PLUGIN
+                  enabled_value:
+                      default: true
+                - name: parallel-hdf5
+                  enabled_format: BUILD_HDF5_PARALLEL
+                  enabled_value:
+                      default: ON
+                  enabled:
+                      default: false
+                      conditions:
+                          - condition: ${hdf5.config.mpi} true
+                            value: true
+                  disabled_format: BUILD_HDF5_PARALLEL
+                  disabled_value:
+                      default: OFF
+                - name: mpi
+                  enabled_format: BUILD_MPI_PLUGIN
+                  enabled_value:
+                      default: true
+                - name: set-value
+                  enabled_format: BUILD_SET_VALUE_PLUGIN
+                  enabled_value:
+                      default: true
+                - name: user-code
+                  enabled_format: BUILD_USER_CODE_PLUGIN
+                  enabled_value:
+                      default: true
+                - name: mpi-c
+                  enabled_format: MPI_C_COMPILER
+                  enabled_value:
+                      default: ${mpi.c}
+                - name: mpi-cxx
+                  enabled_format: MPI_CXX_COMPILER
+                  enabled_value:
+                      default: ${mpi.cxx}
+                - name: hdf5-prefix
+                  enabled_format: HDF5_ROOT
+                  enabled_value:
+                      default: ${hdf5.prefix}
+                - name: libdir
+                  enabled_format: CMAKE_INSTALL_LIBDIR
+                  enabled_value:
+                      default: lib
+        stages:
+            - target:
+            - target: install
+    properties:
+        lib: ${pdi.prefix}/lib
+        include: ${pdi.prefix}/include

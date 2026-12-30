@@ -8,23 +8,43 @@ recipe:
         type: tarball
         cache_key: nvidia-hpc-benchmarks-${nvidia-hpc-benchmarks.version}-${mpi.family}-${kez.arch.nvidia-hpc-benchmarks}
         releases:
-            - version: '26.02'
-              url: 
-                  https://developer.download.nvidia.com/compute/nvidia-hpc-benchmarks/redist/nvidia_hpc_benchmarks_${mpi.family}/linux-${kez.arch.nvidia-hpc-benchmarks}/nvidia_hpc_benchmarks_${mpi.family}-linux-${kez.arch.nvidia-hpc-benchmarks}-26.02.04-archive.tar.xz
+            # 26.02.04 omitted libverifiable.so.0 from the NCCL tests.
+            - version: '26.11'
+              url: >-
+                  https://developer.download.nvidia.com/compute/nvidia-hpc-benchmarks/redist/nvidia_hpc_benchmarks_${mpi.family}/linux-${kez.arch.nvidia-hpc-benchmarks}/nvidia_hpc_benchmarks_${mpi.family}-linux-${kez.arch.nvidia-hpc-benchmarks}-26.11.04-archive.tar.xz
 
     dependencies:
         - mpi
         - cuda
+        - libfabric
 
     build:
         postprocessing: |-
-            mkdir -p ${nvidia-hpc-benchmarks.prefix}
-            cp -r ${source}/cuda${cuda.version.major}/* ${nvidia-hpc-benchmarks.prefix}/
-            ${KEZ_HOME}/bin/kez_runtime add-rpath ${nvidia-hpc-benchmarks.prefix}/hpl-linux-${kez.arch.nvidia-hpc-benchmarks}/xhpl --rpath ${mpi.lib}:${cuda.lib}:${nvidia-hpc-benchmarks.lib}/omp:${nvidia-hpc-benchmarks.lib}/nccl:${nvidia-hpc-benchmarks.lib}/nvshmem
-            ${KEZ_HOME}/bin/kez_runtime add-rpath ${nvidia-hpc-benchmarks.prefix}/hpl-mxp-linux-${kez.arch.nvidia-hpc-benchmarks}/xhpl_mxp --rpath ${mpi.lib}:${cuda.lib}:${nvidia-hpc-benchmarks.lib}/omp:${nvidia-hpc-benchmarks.lib}/nccl:${nvidia-hpc-benchmarks.lib}/nvshmem
-            ${KEZ_HOME}/bin/kez_runtime add-rpath ${nvidia-hpc-benchmarks.prefix}/hpcg-linux-${kez.arch.nvidia-hpc-benchmarks}/xhpcg --rpath ${mpi.lib}:${cuda.lib}:${nvidia-hpc-benchmarks.lib}/omp:${nvidia-hpc-benchmarks.lib}/nccl:${nvidia-hpc-benchmarks.lib}/nvshmem
-            ${KEZ_HOME}/bin/kez_runtime add-rpath ${nvidia-hpc-benchmarks.prefix}/stream-gpu-linux-${kez.arch.nvidia-hpc-benchmarks}/stream_test --rpath ${mpi.lib}:${cuda.lib}:${nvidia-hpc-benchmarks.lib}/omp:${nvidia-hpc-benchmarks.lib}/nccl:${nvidia-hpc-benchmarks.lib}/nvshmem
-            ${KEZ_HOME}/bin/kez_runtime add-rpath ${nvidia-hpc-benchmarks.prefix}/stream-gpu-linux-${kez.arch.nvidia-hpc-benchmarks}/stream_test_fp32 --rpath ${mpi.lib}:${cuda.lib}:${nvidia-hpc-benchmarks.lib}/omp:${nvidia-hpc-benchmarks.lib}/nccl:${nvidia-hpc-benchmarks.lib}/nvshmem
+            dest="${nvidia-hpc-benchmarks.prefix}"
+            libs="$dest/lib"
+            mkdir -p "$dest"
+            cp -a "${source}/cuda${cuda.version.major}/." "$dest/"
+
+            # NVIDIA ships libgomp and libiomp5 as aliases of libomp. Resolve
+            # both through one SONAME before Kez selects its GNU runtime.
+            mxp="$dest/hpl-mxp-linux-${kez.arch.nvidia-hpc-benchmarks}/xhpl_mxp"
+            if [[ "$libs/omp/libgomp.so.1" -ef "$libs/omp/libiomp5.so" ]]; then
+                patchelf --replace-needed libgomp.so.1 libomp.so --replace-needed libiomp5.so libomp.so "$mxp"
+            fi
+
+            # Mirror the vendor launchers' library paths for direct execution
+            # and for plugins loaded independently of their parent executable.
+            paths="$libs/omp:$libs/nccl:$libs/nvshmem"
+            for dir in "$libs"/nvpl_*; do
+                if [[ -d "$dir" ]]; then paths="$paths:$dir"; fi
+            done
+            # Both Kez MPI implementations install UCX and PMIx alongside MPI.
+            paths="$paths:${mpi.prefix}/../ucx/lib:${mpi.prefix}/../pmix/lib"
+            while IFS= read -r -d '' file; do
+                if patchelf --print-needed "$file" >/dev/null 2>&1; then
+                    "${KEZ_HOME}/bin/kez_runtime" add-rpath "$file" --rpath "$paths"
+                fi
+            done < <(find "$dest" -type f \( -perm /111 -o -name '*.so*' \) ! -name '*.cubin' -print0)
 
     properties:
         lib: ${nvidia-hpc-benchmarks.prefix}/lib

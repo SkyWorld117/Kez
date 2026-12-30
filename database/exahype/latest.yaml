@@ -31,6 +31,12 @@ recipe:
     build:
         configurations:
             options:
+                - name: libdir
+                  enabled_format: CMAKE_INSTALL_LIBDIR
+                  description: Keep static libraries in the directory advertised to dependents
+                  enabled_value:
+                      default: lib
+
                 - name: hdf5
                   enabled_format: PEANO_WITH_HDF5
                   disabled_format: PEANO_WITH_HDF5
@@ -170,6 +176,8 @@ recipe:
             site=${exahype.prefix}/lib/python${python.version.major}.${python.version.minor}/site-packages
             mkdir -p "$site"
             cp -a ${source}/api/exahype2 "$site/"
+            mkdir -p "${exahype.prefix}/share/exahype"
+            cp -a "${source}/examples/aderdg" "${exahype.prefix}/share/exahype/"
             printf '%s\n' \
                 'import os as _os' \
                 '_os.environ.setdefault("PEANO_BUILD_DIR", "${exahype.prefix}")' \

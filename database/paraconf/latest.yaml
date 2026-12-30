@@ -1,0 +1,46 @@
+---
+recipe:
+    name: paraconf
+    description: Configuration tree library for PDI
+    type: package
+    toolchain: cmake
+    source:
+        type: tarball
+        releases:
+            - version: 1.2.1
+              url: https://github.com/pdidev/paraconf/archive/refs/tags/1.2.1.tar.gz
+    dependencies:
+        - libyaml
+    build:
+        configurations:
+            options:
+                - name: shared
+                  enabled_format: BUILD_SHARED_LIBS
+                  enabled_value:
+                      default: true
+                - name: tests
+                  enabled_format: BUILD_TESTING
+                  enabled_value:
+                      default: false
+                - name: fortran
+                  enabled_format: PARACONF_BUILD_FORTRAN
+                  enabled_value:
+                      default: false
+                - name: examples
+                  enabled_format: PARACONF_BUILD_EXAMPLE
+                  enabled_value:
+                      default: false
+                - name: paraconf-tests
+                  enabled_format: PARACONF_BUILD_TESTING
+                  enabled_value:
+                      default: false
+                - name: libdir
+                  enabled_format: CMAKE_INSTALL_LIBDIR
+                  enabled_value:
+                      default: lib
+        stages:
+            - target:
+            - target: install
+    properties:
+        lib: ${paraconf.prefix}/lib
+        include: ${paraconf.prefix}/include

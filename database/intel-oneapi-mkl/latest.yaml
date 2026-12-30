@@ -53,10 +53,10 @@ recipe:
         libs:
             default: -lmkl_sequential -lmkl_core -lpthread -lm -ldl
             conditions:
-                - condition: ${blas.use-intel-oneapi-mkl} true && ${lapack.use-intel-oneapi-mkl} true
+                - condition: ${blas.use-intel-oneapi-mkl} true || ${lapack.use-intel-oneapi-mkl} true
                   action: prepend
                   value: -lmkl_${intel-oneapi-mkl.config.fortran-format}_${intel-oneapi-mkl.config.integer-size}
-                - condition: ${blas.use-intel-oneapi-mkl} true && ${lapack.use-intel-oneapi-mkl} true && ${intel-oneapi-mkl.config.threads} true
+                - condition: (${blas.use-intel-oneapi-mkl} true || ${lapack.use-intel-oneapi-mkl} true) && ${intel-oneapi-mkl.config.threads} true
                   action: prepend
                   value: -lmkl_${intel-oneapi-mkl.config.threading-library}_thread
                 - condition: ${intel-oneapi-mkl.config.threads} true && ${intel-oneapi-mkl.config.threading-library} true gnu

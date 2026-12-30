@@ -1,0 +1,47 @@
+---
+recipe:
+    name: koliop
+    description: Kokkos collision operator library
+    type: package
+    toolchain: cmake
+    source:
+        type: tarball
+        releases:
+            - version: 0.2.0
+              url: https://gitlab.com/cines/code.gysela/libkoliop/-/archive/v0.2.0/libkoliop-v0.2.0.tar.gz
+    dependencies:
+        - kokkos@>=4.1,<6
+        - kokkos-kernels@>=4.1,<6
+    build:
+        configurations:
+            options:
+                - name: shared
+                  enabled_format: BUILD_SHARED_LIBS
+                  enabled_value:
+                      default: true
+                - name: tests
+                  enabled_format: BUILD_TESTING
+                  enabled_value:
+                      default: false
+                - name: operator-tests
+                  enabled_format: koliop_BUILD_TESTING
+                  enabled_value:
+                      default: false
+                - name: libdir
+                  enabled_format: CMAKE_INSTALL_LIBDIR
+                  enabled_value:
+                      default: lib
+                - name: installed-kokkos
+                  enabled_format: koliop_ENABLE_Kokkos
+                  enabled_value:
+                      default: SYSTEM
+                - name: installed-kokkoskernels
+                  enabled_format: koliop_ENABLE_KokkosKernels
+                  enabled_value:
+                      default: SYSTEM
+        stages:
+            - target:
+            - target: install
+    properties:
+        lib: ${koliop.prefix}/lib
+        include: ${koliop.prefix}/include

@@ -689,6 +689,7 @@ esac
         const std::filesystem::path uv          = directory / "uv";
         std::filesystem::remove_all(directory);
         std::filesystem::create_directories(base_python.parent_path());
+        std::filesystem::create_directories(target / "python/lib");
         std::filesystem::create_directories(runtime / "0");
         write_fake_python(base_python);
         write_fake_uv(uv);
@@ -701,9 +702,10 @@ esac
             "env -u KEZ_SYSTEM " + python_environment_sync_command(target, runtime, uv);
         ASSERT_EQ(std::system(helper.c_str()), 0);
         EXPECT_TRUE(std::filesystem::is_regular_file(target / ".venv/bin/python"));
-        const auto system = std::filesystem::path(std::getenv("KEZ_WORKDIR")) / "env/system";
-        EXPECT_EQ(read_runtime_elf(target / ".venv/bin/python").interpreter,
-                  runtime_loader(system));
+        const auto system      = std::filesystem::path(std::getenv("KEZ_WORKDIR")) / "env/system";
+        const auto interpreter = read_runtime_elf(target / ".venv/bin/python");
+        EXPECT_EQ(interpreter.interpreter, runtime_loader(system));
+        EXPECT_NE(interpreter.rpath.find("$ORIGIN/../../python/lib"), std::string::npos);
         EXPECT_EQ(read_file((target / ".kez-python/requirements.txt").string()), "");
         EXPECT_EQ(read_file((target / ".kez-python/resolved.txt").string()), "");
         EXPECT_FALSE(std::filesystem::exists(target / "uv-compile-ran"));

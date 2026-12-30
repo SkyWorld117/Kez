@@ -1,0 +1,97 @@
+---
+recipe:
+    name: ddc
+    description: Discrete Domain Computation library with FFT and spline kernels
+    type: package
+    toolchain: cmake
+    source:
+        type: tarball
+        releases:
+            - version: 0.15.0
+              url: https://github.com/CExA-project/ddc/archive/refs/tags/v0.15.0.tar.gz
+    # Include the support packages needed by the exported CMake targets.
+    dependencies:
+        - kokkos@>=4.4,<6
+        - kokkos-kernels@>=4.7,<6
+        - kokkos-fft@>=0.3,<2
+        - ginkgo@>=1.8
+        - lapack
+        - pdi@>=1.10.1,<2
+        - fftw3
+        - fftw3-float
+        - paraconf@>=1.0,<2
+        - libyaml
+        - spdlog
+    build:
+        configurations:
+            options:
+                - name: shared
+                  enabled_format: BUILD_SHARED_LIBS
+                  enabled_value:
+                      default: true
+                - name: tests
+                  enabled_format: BUILD_TESTING
+                  enabled_value:
+                      default: false
+                - name: ddc-tests
+                  enabled_format: DDC_BUILD_TESTS
+                  enabled_value:
+                      default: false
+                - name: examples
+                  enabled_format: DDC_BUILD_EXAMPLES
+                  enabled_value:
+                      default: false
+                - name: fft
+                  enabled_format: DDC_BUILD_KERNELS_FFT
+                  enabled_value:
+                      default: true
+                - name: splines
+                  enabled_format: DDC_BUILD_KERNELS_SPLINES
+                  enabled_value:
+                      default: true
+                - name: pdi
+                  enabled_format: DDC_BUILD_PDI_WRAPPER
+                  enabled_value:
+                      default: true
+                - name: installed-kokkos
+                  enabled_format: DDC_Kokkos_DEPENDENCY_POLICY
+                  enabled_value:
+                      default: INSTALLED
+                - name: installed-kokkosfft
+                  enabled_format: DDC_KokkosFFT_DEPENDENCY_POLICY
+                  enabled_value:
+                      default: INSTALLED
+                - name: installed-kokkoskernels
+                  enabled_format: DDC_KokkosKernels_DEPENDENCY_POLICY
+                  enabled_value:
+                      default: INSTALLED
+                - name: libdir
+                  enabled_format: CMAKE_INSTALL_LIBDIR
+                  enabled_value:
+                      default: lib
+                - name: executable-linker-flags
+                  enabled_format: CMAKE_EXE_LINKER_FLAGS
+                  enabled_value:
+                      default: ${compiler.ldflags}
+                - name: shared-linker-flags
+                  enabled_format: CMAKE_SHARED_LINKER_FLAGS
+                  enabled_value:
+                      default: ${compiler.ldflags}
+                - name: module-linker-flags
+                  enabled_format: CMAKE_MODULE_LINKER_FLAGS
+                  enabled_value:
+                      default: ${compiler.ldflags}
+                - name: lapack-prefix
+                  enabled_format: LAPACK_ROOT
+                  enabled_value:
+                      default: ${lapack.prefix}
+                - name: lapacke-prefix
+                  enabled_format: LAPACKE_ROOT
+                  enabled_value:
+                      default: ${lapack.prefix}
+        stages:
+            - target:
+            - target: install
+    properties:
+        lib: ${ddc.prefix}/lib
+        include: ${ddc.prefix}/include
